@@ -1,8 +1,10 @@
-import { formatFrequencyLabel, isBuiltInCardId, type PublicCard } from "@inner-pause/shared";
+import { formatFrequencyLabel, isBuiltInCardId, planFeelingStops, PAUSE_CATEGORY_IDS, type BigMomentMode, type PauseStop, type PublicCard } from "@inner-pause/shared";
 
 import { chakraMap } from "@/data/chakras";
 import { getCard, getCardSound } from "@/lib/content-store";
 import type { PauseCategoryId } from "@/lib/pause-categories";
+import { getPreferences } from "@/lib/preferences-store";
+import { findBuiltInSound, playableSound, soundUrlFor, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 import {
   GENERIC_GUIDANCE_LINES,
   buildGroundPlaybackCues,
@@ -80,10 +82,45 @@ export interface PauseDefinition {
   ambientVolume?: number;
   /** The Home card this Pause was composed from, built-in or admin-created. */
   cardId?: string;
+  /**
+   * Set when the Pause plays a built-in library sound (lib/sound-library.ts)
+   * instead of an admin-uploaded one — the player can switch it live and
+   * layers the frequency beneath it as an undertone.
+   */
+  builtInSoundId?: BuiltInSoundId;
+  /** A Moment's Pause: which kind (letting it out is offered in Coming up and Just happened). */
+  momentMode?: BigMomentMode;
+  /** How present the frequency is beneath the sound, when the Pause sets it (a Practice day). */
+  undertone?: UndertoneLevel;
+  /**
+   * A Pause for several feelings: its centres, played one after another,
+   * sharing its length (shared/src/session-plan.ts). Missing on single
+   * Pauses and on records from before; those are one stop.
+   */
+  blocks?: PauseStop[];
+}
+
+// The user's default built-in sound, for a Pause whose card has none.
+function builtInSoundFields(): Pick<PauseDefinition, "builtInSoundId" | "ambientSoundUrl"> {
+  const sound = findBuiltInSound(getPreferences().defaultSound) ?? findBuiltInSound("rain")!;
+  return { builtInSoundId: sound.id, ambientSoundUrl: soundUrlFor(sound, null) ?? undefined };
+}
+
+// Several centres play the library sound with the frequency beneath it as
+// an undertone that moves from centre to centre. The tuned recordings carry
+// one frequency in the file, so a tuned choice plays Rain instead.
+function plainSoundFields(): Pick<PauseDefinition, "builtInSoundId" | "ambientSoundUrl"> {
+  const sound = playableSound(getPreferences().defaultSound, null, true);
+  return { builtInSoundId: sound.id, ambientSoundUrl: soundUrlFor(sound, null) ?? undefined };
+}
+
+/** The sound a Pause for these feelings will start with (Tell's "Your Pause" screen). */
+export function feelingsPauseSound(stopCount: number): BuiltInSoundId {
+  return (stopCount > 1 ? plainSoundFields().builtInSoundId : builtInSoundFields().builtInSoundId) ?? "rain";
 }
 
 // docs/PRODUCT_FLOW.md §7: Right Now = 10 minutes, uses Arrive by default.
-const RIGHT_NOW_DURATION_SECONDS = 10 * 60;
+export const RIGHT_NOW_DURATION_SECONDS = 10 * 60;
 
 // docs/PRODUCT_FLOW.md §7: full Arrive — two lines, then an explicit
 // "I'm ready" (rendered by the player, not part of this copy).
@@ -125,7 +162,8 @@ export function composeCardPause(card: PublicCard, options: { ambientSoundId?: s
         ? buildThemePlaybackCues(card.id, chakra.name, frequencyLabel)
         : buildGuidanceLinePlaybackCues(GENERIC_GUIDANCE_LINES, chakra.name, frequencyLabel);
   return {
-    ambientSoundUrl: ambient?.url,
+    ...(ambient || options.ambientSoundId === null ? {} : builtInSoundFields()),
+    ...(ambient ? { ambientSoundUrl: ambient.url } : {}),
     ambientTunedUrl: ambient?.tunedUrl ?? undefined,
     ambientPlainUrl: ambient?.plainUrl ?? undefined,
     ambientGainDb: ambient?.gainDb,
@@ -160,9 +198,51 @@ export function composeRightNowPause(
   return composeCardPause(card, options);
 }
 
+// The Home card working a centre, if one does (Throat has none).
+function cardForCentre(chakraId: ChakraId) {
+  return PAUSE_CATEGORY_IDS.map((id) => getCard(id)).find((card) => card && card.chakraId === chakraId && !card.frequencyHz);
+}
+
+/**
+ * A Pause for the feelings picked in Tell: one stop per centre, root to
+ * crown, sharing the Right Now length. One stop on a centre with a Home
+ * card is that card's Pause, exactly as before; otherwise it's "Your Pause".
+ */
+export function composeFeelingsPause(feelings: string[]): PauseDefinition | null {
+  const blocks = planFeelingStops(feelings, RIGHT_NOW_DURATION_SECONDS);
+  if (blocks.length === 0) return null;
+  const first = blocks[0];
+  const card = cardForCentre(first.chakraId);
+  if (blocks.length === 1 && card) return { ...composeCardPause(card), blocks };
+  const chakra = chakraMap[first.chakraId];
+  const base = composeRightNowPause("calm");
+  return {
+    ...base,
+    ambientSoundUrl: undefined,
+    ambientTunedUrl: undefined,
+    ambientPlainUrl: undefined,
+    ambientGainDb: undefined,
+    ambientVolume: undefined,
+    ...(blocks.length > 1 ? plainSoundFields() : builtInSoundFields()),
+    outcomeId: undefined,
+    cardId: undefined,
+    title: "Your Pause",
+    intentLabel: blocks.flatMap((block) => block.feelings).join(" · "),
+    chakraId: first.chakraId,
+    chakraName: chakra.name,
+    traditionalAssociation: chakra.meaning,
+    frequencyLabel: chakra.frequencyLabel,
+    audioPath: chakra.audioPath,
+    // Gentle lines only: the player names each centre as it comes.
+    playbackCues: GENERIC_GUIDANCE_LINES.map((line) => ({ kind: "guidance" as const, lines: [line] })),
+    blocks,
+  };
+}
+
 export function composeGroundPause(): PauseDefinition {
   const chakra = chakraMap[GROUND_CHAKRA_ID];
   return {
+    ...builtInSoundFields(),
     pauseType: "center-pause",
     title: "Ground Pause",
     intentLabel: "Grounding and settling",

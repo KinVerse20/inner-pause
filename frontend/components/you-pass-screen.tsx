@@ -3,50 +3,35 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { PASS_DAYS, PASS_PRICE_INR } from "@inner-pause/shared";
+import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
 
+import { HarmonyFormVisual } from "@/components/harmony-form-visual";
+import { IconCheck } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { YouScreenHeader } from "@/components/settings-row";
 import { getAccount, subscribeAccount, type LocalAccount } from "@/lib/account-store";
-import {
-  activateDevPass,
-  clearPass,
-  expireDevPassForTesting,
-  getPassExpiresAt,
-  getPassState,
-  subscribeEntitlements,
-  type PassState,
-} from "@/lib/entitlements";
+import { subscribeEntitlements } from "@/lib/entitlements";
+import { haptic } from "@/lib/haptics";
 import { PaymentCancelledError, buyPass, getPassOffer, type PassOffer } from "@/lib/pass-client";
+import { formatPassDate, getPassSummary, rupees, type PassSummary } from "@/lib/pass-summary";
 
-const PASS_BENEFITS = [
-  "Unlimited Practice: every course and every session",
-  "Longitudinal pattern analysis across your full history",
-  "Deeper cross-entry connections",
-  "Growth comparisons over time, then and now",
-  "Richer, more personalised Journey interpretation",
+const PASS_INCLUDES = [
+  "Every Pause: Right Now, Ground and Moments",
+  "All five Practice paths, every day of them",
+  "Your journal, Tell and Moments, with nothing held back",
+  "Every feature we add to the Pass, yours too",
 ];
 
-const FREE_INCLUDES = [
-  "Every Pause, Tell and Moments",
-  "Two Practice sessions to try it",
-  "The complete Journal, always",
-  "The complete Highlights history, always",
-  "Basic recent Patterns",
-];
+const ALWAYS_YOURS = "Your journal, Highlights and everything you save stay on your account, with the Pass or without it.";
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
-}
+const GOLD = "#E0A868";
 
-// You -> Inner Pause Pass (docs/PRODUCT_FLOW.md §36): one product, one price,
-// 60 days, no recurring subscription. Bought with Razorpay and held on the
-// account (lib/pass-client.ts). Expiry never touches history: Journal,
-// Highlights, Patterns, Growth and Practice history all stay exactly as they
-// are; only new paid-depth use is gated.
+// You -> Inner Pause Pass (docs/COMMERCIAL_PLAN.md C1, C3): a year of every
+// Pause, paid a year at a time, nothing renews by itself. Shown at the launch
+// offer price with the list price struck out. Bought with Razorpay and held
+// on the account (lib/pass-client.ts).
 export function YouPassScreen() {
-  const [state, setState] = useState<PassState>("free");
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [summary, setSummary] = useState<PassSummary | null>(null);
   const [account, setAccount] = useState<LocalAccount | null>(null);
   const [offer, setOffer] = useState<PassOffer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,8 +39,7 @@ export function YouPassScreen() {
 
   useEffect(() => {
     const refresh = () => {
-      setState(getPassState());
-      setExpiresAt(getPassExpiresAt());
+      setSummary(getPassSummary());
       setAccount(getAccount());
     };
     refresh();
@@ -70,12 +54,22 @@ export function YouPassScreen() {
     };
   }, []);
 
+  const price = offer?.priceInr ?? PASS_PRICE_INR;
+  const listPrice = offer?.listPriceInr ?? PASS_LIST_PRICE_INR;
+  const onOffer = price < listPrice;
+  const percentOff = onOffer ? Math.round((1 - price / listPrice) * 100) : 0;
+  const standing = summary?.standing ?? "trial";
+  const owned = standing === "active" || standing === "lifetime";
+  const renewing = standing === "ending" || standing === "expired";
+
   const purchase = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const pass = await buyPass(offer?.durationDays ?? PASS_DAYS);
-      setMessage({ tone: "success", text: pass.expiresAt ? `Thank you. Your Pass is active until ${formatDate(pass.expiresAt)}.` : "Thank you. Your Pass is active." });
+      const pass = await buyPass();
+      haptic("success");
+      const until = pass.expiresAt ? ` until ${formatPassDate(new Date(pass.expiresAt))}` : "";
+      setMessage({ tone: "success", text: `Thank you. Your Pass is on${until}.` });
     } catch (error) {
       if (!(error instanceof PaymentCancelledError)) {
         setMessage({ tone: "error", text: error instanceof Error ? error.message : "Something went wrong. Please try again." });
@@ -85,148 +79,127 @@ export function YouPassScreen() {
     }
   };
 
-  const price = offer?.priceInr ?? PASS_PRICE_INR;
-  const days = offer?.durationDays ?? PASS_DAYS;
-  const buyLabel = state === "active" ? `Add ${days} more days · ₹${price}` : state === "expired" ? `Renew · ₹${price}` : `Get the Pass · ₹${price}`;
+  const buyLabel = busy
+    ? "Opening payment…"
+    : offer?.available === false
+      ? "Payments open soon"
+      : `${renewing ? "Renew for a year" : "Get the Pass"} · ${rupees(price)}`;
 
   return (
     <PauseShell>
       <div className="space-y-6 pb-4 pt-2">
         <YouScreenHeader title="Inner Pause Pass" />
 
-        <section className="space-y-2 rounded-[var(--ds-radius-md)] px-4 py-4" style={{ background: "var(--ds-surface)" }}>
-          {state === "active" ? (
+        <section
+          className="relative overflow-hidden rounded-[var(--ds-radius-lg)] px-5 pb-6 pt-7 text-center"
+          style={{
+            background: `radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, ${GOLD} 30%, transparent) 0%, transparent 70%), var(--ds-surface)`,
+            boxShadow: "var(--ds-elevation-1)",
+          }}
+        >
+          <HarmonyFormVisual playing className="ds-only-light mx-auto w-24" />
+          <HarmonyFormVisual playing dark className="ds-only-dark mx-auto w-24" />
+          <p className="ds-label mt-4 uppercase" style={{ color: `color-mix(in srgb, ${GOLD} 45%, var(--ds-text))` }}>
+            Inner Pause Pass
+          </p>
+          {owned ? (
             <>
-              <p className="text-[0.98rem] font-semibold" style={{ color: "var(--ds-success)" }}>
-                Pass active
+              <h2 className="ds-h2 mt-1">{standing === "lifetime" ? "Yours for life" : summary?.endsAt ? `Yours until ${formatPassDate(summary.endsAt)}` : "Yours"}</h2>
+              <p className="mx-auto mt-1 max-w-[17rem] text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                Thank you. Every Pause is open to you
+                {standing === "active" ? ". We'll email you a week before it ends; nothing renews by itself." : "."}
               </p>
-              {expiresAt ? (
-                <p className="text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                  Runs through {formatDate(expiresAt)}.
+            </>
+          ) : (
+            <>
+              {onOffer ? (
+                <p className="mt-3 inline-flex rounded-full px-3 py-1 text-[0.78rem] font-semibold" style={{ background: `color-mix(in srgb, ${GOLD} 24%, var(--ds-surface))`, color: `color-mix(in srgb, ${GOLD} 40%, var(--ds-text))` }}>
+                  Launch offer · {percentOff}% off
                 </p>
               ) : null}
-            </>
-          ) : state === "expired" ? (
-            <>
-              <p className="text-[0.98rem] font-semibold" style={{ color: "var(--ds-warning)" }}>
-                Pass expired
+              <p className="mt-2 flex items-baseline justify-center gap-2.5">
+                {onOffer ? (
+                  <s className="text-[1.15rem] font-medium" style={{ color: "var(--ds-text-muted)" }} aria-label={`Regular price ${rupees(listPrice)}`}>
+                    {rupees(listPrice)}
+                  </s>
+                ) : null}
+                <span className="text-[2.1rem] font-semibold tracking-[-0.02em]">{rupees(price)}</span>
               </p>
-              <p className="text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                Nothing was deleted or hidden. Your Journal, Highlights, Practice history and saved Pauses are all still here. Only
-                the Pass features below are paused until you renew.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-[0.98rem] font-semibold">Free</p>
-              <p className="text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                Pauses, Tell, Moments and your Journal are free, always. The Pass adds unlimited Practice and deeper Journey insight.
+              <p className="text-[0.95rem] font-medium">for one year</p>
+              <p className="mx-auto mt-2 max-w-[18rem] text-[0.85rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                {standing === "ending" && summary?.endsAt
+                  ? `Your Pass ends on ${formatPassDate(summary.endsAt)}. Renewing now adds a year to that date.`
+                  : standing === "expired"
+                    ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted: your whole story is still here.`
+                    : standing === "trial"
+                      ? `You have ${summary?.trialLeft} of ${TRIAL_PAUSES} trial Pauses left. Each Pause you start uses one, however long you listen.`
+                      : `You've used your ${TRIAL_PAUSES} trial Pauses.`}
               </p>
             </>
           )}
         </section>
 
-        <section className="space-y-3 rounded-[var(--ds-radius-md)] px-4 py-4" style={{ background: "var(--ds-surface)" }}>
-          <p className="text-[0.95rem] font-semibold">
-            ₹{price} for {days} days
-          </p>
-          <p className="text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-            One payment, no subscription. It never renews by itself. Pay with UPI, card, netbanking or wallet.
-          </p>
-          {account ? (
-            <button
-              type="button"
-              onClick={() => void purchase()}
-              disabled={busy || offer?.available === false}
-              className="ds-filled ds-tap w-full disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              {busy ? "Opening payment…" : offer?.available === false ? "Payments open soon" : buyLabel}
-            </button>
-          ) : (
-            <>
-              <Link href="/auth?redirectTo=/profile/pass" className="ds-filled ds-tap flex w-full justify-center">
-                Sign in to get the Pass
+        <section aria-labelledby="pass-includes" className="ds-card px-5 py-4">
+          <h2 id="pass-includes" className="ds-h3">
+            For {PASS_DURATION_DAYS === 365 ? "a year" : `${PASS_DURATION_DAYS} days`}, the Pass gives you
+          </h2>
+          <ul className="mt-3 space-y-2.5">
+            {PASS_INCLUDES.map((item) => (
+              <li key={item} className="flex gap-3 text-[0.9rem] leading-6">
+                <span className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in srgb, ${GOLD} 25%, var(--ds-surface))`, color: `color-mix(in srgb, ${GOLD} 80%, var(--ds-text))` }} aria-hidden="true">
+                  <IconCheck className="h-2.5 w-2.5" />
+                </span>
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {!owned || renewing ? (
+          <section className="space-y-3">
+            {account ? (
+              <button type="button" onClick={() => void purchase()} disabled={busy || offer?.available === false} className="ds-filled ds-tap w-full disabled:cursor-not-allowed disabled:opacity-55">
+                {buyLabel}
+              </button>
+            ) : (
+              <>
+                <Link href="/auth?redirectTo=/profile/pass" className="ds-filled ds-tap flex w-full justify-center">
+                  Sign in to get the Pass
+                </Link>
+                <p className="text-center text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
+                  The Pass is kept on your account, so it works on any device you sign in on.
+                </p>
+              </>
+            )}
+            <p className="text-center text-[0.75rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
+              Pay with UPI, card, netbanking or wallet. One payment for the year; it doesn&rsquo;t renew by itself. By buying, you agree to the{" "}
+              <Link href="/terms" className="underline underline-offset-2">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/refund-policy" className="underline underline-offset-2">
+                Refund policy
               </Link>
-              <p className="text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
-                The Pass is kept on your account, so it works on any device you sign in on.
-              </p>
-            </>
-          )}
-          {message ? (
-            <p role={message.tone === "error" ? "alert" : "status"} className="text-[0.82rem]" style={{ color: message.tone === "error" ? "var(--ds-error)" : "var(--ds-success)" }}>
-              {message.text}
+              .
             </p>
-          ) : null}
-          <p className="text-[0.75rem]" style={{ color: "var(--ds-text-muted)" }}>
-            By buying, you agree to the{" "}
-            <Link href="/terms" className="underline underline-offset-2">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link href="/refund-policy" className="underline underline-offset-2">
-              Refund policy
-            </Link>
-            .
-          </p>
-        </section>
-
-        <section className="space-y-2">
-          <h2 className="px-1 text-[0.82rem] font-semibold">Free, always</h2>
-          <ul className="space-y-1.5 rounded-[var(--ds-radius-md)] px-4 py-3.5" style={{ background: "var(--ds-surface)" }}>
-            {FREE_INCLUDES.map((item) => (
-              <li key={item} className="text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                {item}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="space-y-2">
-          <h2 className="px-1 text-[0.82rem] font-semibold">Pass unlocks</h2>
-          <ul className="space-y-1.5 rounded-[var(--ds-radius-md)] px-4 py-3.5" style={{ background: "var(--ds-surface)" }}>
-            {PASS_BENEFITS.map((item) => (
-              <li key={item} className="text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                {item}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {process.env.NODE_ENV === "development" ? (
-          <section
-            aria-label="Dev: Pass testing"
-            className="space-y-2 rounded-[var(--ds-radius-sm)] border border-dashed px-3 py-3 text-xs"
-            style={{ borderColor: "var(--ds-border)", color: "var(--ds-text-muted)" }}
-          >
-            <p className="font-semibold">DEV — Pass testing (works in development only)</p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => activateDevPass()}
-                className="ds-tap min-h-11 rounded-full border px-3 font-medium"
-                style={{ borderColor: "var(--ds-border)" }}
-              >
-                Activate Pass
-              </button>
-              <button
-                type="button"
-                onClick={() => expireDevPassForTesting()}
-                className="ds-tap min-h-11 rounded-full border px-3 font-medium"
-                style={{ borderColor: "var(--ds-border)" }}
-              >
-                Force expired
-              </button>
-              <button
-                type="button"
-                onClick={() => clearPass()}
-                className="ds-tap min-h-11 rounded-full border px-3 font-medium"
-                style={{ borderColor: "var(--ds-border)" }}
-              >
-                Reset to free
-              </button>
-            </div>
           </section>
         ) : null}
+
+        {message ? (
+          <p role={message.tone === "error" ? "alert" : "status"} className="text-center text-[0.85rem]" style={{ color: message.tone === "error" ? "var(--ds-error)" : "var(--ds-success)" }}>
+            {message.text}
+          </p>
+        ) : null}
+
+        <section aria-labelledby="always-yours" className="rounded-[var(--ds-radius-lg)] px-5 py-4" style={{ background: "var(--ds-accent-soft)" }}>
+          <h2 id="always-yours" className="ds-h3">
+            Always yours
+          </h2>
+          <p className="mt-1.5 text-[0.88rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+            {ALWAYS_YOURS}
+          </p>
+        </section>
+
       </div>
     </PauseShell>
   );

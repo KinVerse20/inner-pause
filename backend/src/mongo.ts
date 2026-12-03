@@ -17,7 +17,16 @@ export interface UserDocument {
   passwordChangedAt?: Date;
   /** The Inner Pause Pass (pass-store.ts): when the current one ends. */
   passExpiresAt?: Date;
+  /** The lifetime Pass (pass-store.ts): never ends. No longer sold; earlier ones are kept. */
+  passLifetime?: boolean;
   passActivatedAt?: Date;
+  /** The ad that brought them (utm_* tags from /install), if any. */
+  signupSource?: Record<string, string>;
+  /** The trial (pass-store.ts): the Pauses it has counted, at most TRIAL_PAUSES. */
+  trialPauseIds?: string[];
+  /** The end date the "Pass ends soon" emails were sent for, and the last one sent (days before: 7, then 1). */
+  passReminderSentFor?: Date;
+  passReminderDays?: number;
 }
 
 export function getMongoUri() {
@@ -49,4 +58,12 @@ export async function usersCollection(): Promise<Collection<UserDocument>> {
 export async function pingMongo() {
   const database = await getDb();
   await database.command({ ping: 1 });
+}
+
+/** Closes the connection (tests; a graceful shutdown). The next getDb() reconnects. */
+export async function closeMongo() {
+  const open = client;
+  client = null;
+  db = null;
+  await open?.close();
 }

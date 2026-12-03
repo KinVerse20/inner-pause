@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { IconBell } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { YouScreenHeader } from "@/components/settings-row";
 import { ToggleSwitch } from "@/components/toggle-switch";
@@ -14,9 +15,10 @@ import {
   subscribeNotificationPreferences,
   type NotificationPreferencesState,
 } from "@/lib/notification-preferences";
+import { followPracticeNotificationsSetting } from "@/lib/programme-notifications";
 
-// You -> Notifications (docs/PRODUCT_FLOW.md §31): preference/state
-// storage only — no real push infrastructure in this slice. Declining the
+// You -> Notifications (docs/PRODUCT_FLOW.md §31). Practice is delivered by
+// web push (lib/programme-notifications.ts); its toggle starts and stops it. Declining the
 // prompt is respected and never re-pressured; this screen is always
 // available to change the choice later regardless of the initial answer.
 export function YouNotificationsScreen() {
@@ -33,14 +35,14 @@ export function YouNotificationsScreen() {
   return (
     <PauseShell>
       <div className="space-y-6 pb-4 pt-2">
-        <YouScreenHeader title="Notifications" />
+        <YouScreenHeader title="Notifications" Icon={IconBell} tone="var(--ds-outcome-confidence)" />
 
         {state.permission === "not-asked" ? (
           <section className="space-y-3 rounded-[var(--ds-radius-md)] px-4 py-4" style={{ background: "var(--ds-surface)" }}>
             <p className="text-[0.9rem] font-semibold">Want Pause to occasionally bring you something good?</p>
             <p className="text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
               Small reminders to breathe, notice, smile or slow down. They&apos;re not here to bring you back to the
-              app — they&apos;re here to help you pause wherever you are.
+              app. They&apos;re here to help you pause wherever you are.
             </p>
             <div className="flex gap-2.5 pt-1">
               <button
@@ -64,7 +66,7 @@ export function YouNotificationsScreen() {
         ) : (
           <section className="space-y-2.5 rounded-[var(--ds-radius-md)] px-4 py-4" style={{ background: "var(--ds-surface)" }}>
             <p className="text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
-              {state.permission === "enabled" ? "Notifications are on." : "You said not now — that's respected."}
+              {state.permission === "enabled" ? "Notifications are on." : "You said not now. That's respected."}
             </p>
             <button
               type="button"
@@ -92,7 +94,10 @@ export function YouNotificationsScreen() {
                 </span>
                 <ToggleSwitch
                   checked={state.categories[category.id]}
-                  onChange={(value) => setCategoryEnabled(category.id, value)}
+                  onChange={(value) => {
+                    setCategoryEnabled(category.id, value);
+                    if (category.id === "practice") void followPracticeNotificationsSetting(value);
+                  }}
                   label={category.label}
                 />
               </div>

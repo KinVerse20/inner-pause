@@ -33,23 +33,47 @@ Any SMTP provider works. On AWS, use Amazon SES:
 Until these are set, the live app tells people that reset by email isn't
 available yet and to email the support address.
 
-## 3. Razorpay (the Inner Pause Pass, ₹199 for 60 days)
+## 3. Razorpay (the Inner Pause Pass, ₹1,000 a year)
 
 1. Create a Razorpay account and complete KYC. Razorpay reviews the website:
    the Terms (`/terms`), Privacy Policy (`/privacy-policy`), Refund and
    cancellation policy (`/refund-policy`) and contact details (You → Help)
    are in the app for this.
-2. Start with Test Mode keys (`rzp_test_…`): set `RAZORPAY_KEY_ID` and
-   `RAZORPAY_KEY_SECRET`, buy a Pass with a test card or UPI ID, and check it
-   unlocks Practice.
-3. Dashboard → Webhooks → Add: URL `https://<your-domain>/api/pass/webhook`,
-   events `payment.captured` and `order.paid`, and a secret, which goes in
-   `RAZORPAY_WEBHOOK_SECRET`. This grants the Pass even if someone closes the
-   app straight after paying.
-4. Switch to Live Mode keys when ready.
+2. Start with Test Mode keys (`rzp_test_…`) in `/opt/innerpause/.env`:
+   `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Restart the API.
+3. Dashboard (Test Mode) → Webhooks → Add: URL
+   `https://<your-domain>/api/pass/webhook`, events `payment.captured` and
+   `order.paid`, and a secret, which goes in `RAZORPAY_WEBHOOK_SECRET`. This
+   grants the Pass even if someone closes the app straight after paying.
+4. **Test checklist**, on a phone, with a new account:
+   - Start 2 Pauses (each counts once you confirm starting it); the third
+     shows "Ready to keep going?".
+   - You → Inner Pause Pass shows ~~₹2,000~~ ₹1,000. Pay with Razorpay's
+     test UPI ID `success@razorpay` (or a test card). The page says "Your
+     Pass is on until …" a year from today, and Pauses play again.
+   - Dashboard → Payments shows ₹1,000 captured; Webhooks shows the event
+     delivered with 200.
+   - Pay again with `failure@razorpay`: "Payment failed", nothing changes.
+   - Close the payment window without paying: nothing changes, no message.
+5. Switch to Live Mode: generate live keys (`rzp_live_…`) and add the same
+   webhook again in Live Mode (it has its own secret). Put all three in
+   `.env`, restart the API, and make one real ₹1,000 payment with your own
+   account. Refund it from the Dashboard if you like (the Pass stays on that
+   account).
+6. Set `ADMIN_EMAILS` to the founder's account email (comma separated for
+   more than one), so /admin works and bug reports arrive by email. The
+   account itself is an ordinary sign up with that email; restart the API
+   after changing the list. Admin accounts have everything without buying
+   (they read as a Pass for life) and are never charged.
 
-The price and length are in `shared/src/brand.ts` (`PASS_PRICE_INR`,
-`PASS_DAYS`).
+The prices are in `shared/src/brand.ts`: `PASS_PRICE_INR` (charged, ₹1,000
+during the launch offer) and `PASS_LIST_PRICE_INR` (₹2,000, shown struck out).
+To end the offer, set `PASS_PRICE_INR` to the list price. A payment adds 365
+days to the account's `passExpiresAt` (from its end date if the Pass is still
+on), so buying early never loses days. Nothing renews by itself: the server
+emails 7 days and 1 day before the end (needs the email settings in step 2).
+Accounts that bought the earlier lifetime Pass keep `passLifetime` and can't
+be charged again.
 
 ## 4. Sound storage on S3
 
@@ -74,5 +98,6 @@ rebuilt automatically if missing.
   business; ideally have a lawyer review them. They are written to match
   what the app does today.
 - Set a long random `AUTH_SECRET` (changing it later signs everyone out).
-- Set `ADMIN_EMAILS` to the admin accounts only.
+- For Practice reminders, set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`, once; changing them later drops every reminder). Reminders need the site on HTTPS.
+- For the optional journal backup, set `JOURNAL_ENCRYPTION_KEY` (`openssl rand -base64 32`) and keep it safe with your other secrets: losing or changing it makes existing backups unreadable.
 - Run `npm audit --omit=dev` and keep Next.js up to date.

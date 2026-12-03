@@ -4,12 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { LandscapeScene } from "@/components/landscape-scene";
 import { IconApple, IconChevronRight, IconGoogle, IconMail } from "@/components/pause-icons";
+import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { Reveal } from "@/components/reveal";
 import { applyServerAccount } from "@/lib/account-store";
 import { login, requestPasswordReset, signup } from "@/lib/auth-client";
+import { syncJournalNow } from "@/lib/journal-sync";
+import { connectPendingReminder } from "@/lib/programme-notifications";
 import { setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
+
+// Flip on once Apple/Google sign-in is wired to the backend.
+const SOCIAL_SIGN_IN_ENABLED = false;
 
 export function AuthScreen() {
   const router = useRouter();
@@ -19,7 +24,8 @@ export function AuthScreen() {
   const requested = searchParams.get("redirectTo") ?? "";
   const redirectTo = requested.startsWith("/") && !requested.startsWith("//") && !requested.startsWith("/\\") ? requested : "/";
   const routeMessage = searchParams.get("message");
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">("signup");
+  // Entry's "I have an account" opens straight on sign-in.
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">(searchParams.get("mode") === "login" ? "login" : "signup");
   const [showEmail, setShowEmail] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,8 +36,12 @@ export function AuthScreen() {
 
   const rememberUser = (user: { id: string; email: string; fullName: string }) => {
     setMvpAuthenticatedUser(user.id);
-    upsertProfile({ fullName: user.fullName, email: user.email });
+    // Signed in means past Entry too, so Home doesn't send them back to it.
+    upsertProfile({ fullName: user.fullName, email: user.email, onboardingCompleted: true });
     applyServerAccount(user);
+    // A Practice reminder chosen while signed out connects now.
+    void connectPendingReminder();
+    void syncJournalNow();
   };
 
   const submit = async () => {
@@ -88,11 +98,13 @@ export function AuthScreen() {
   return (
     <div
       className="relative min-h-dvh overflow-hidden"
-      style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}
+      style={{
+        // The same soft wash as Entry, so signing in feels like the same place.
+        background: "radial-gradient(90% 45% at 50% 18%, var(--ds-accent-soft) 0%, var(--ds-bg) 70%)",
+        color: "var(--ds-text)",
+        fontFamily: "var(--ds-font-sans)",
+      }}
     >
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%]">
-        <LandscapeScene variant="dawn" className="h-full w-full opacity-70" />
-      </div>
 
       <div className="relative mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]">
         <header className="flex items-center justify-between">
@@ -106,22 +118,30 @@ export function AuthScreen() {
           </Link>
         </header>
 
-        <Reveal className="mt-8">
-          <h1 className="ds-display text-[2rem] sm:text-[2.25rem]">{headline}</h1>
+        <Reveal className="mt-4 grid justify-items-center text-center">
+          <HarmonyFormVisual playing className="ds-only-light w-24" />
+          <HarmonyFormVisual playing dark className="ds-only-dark w-24" />
+          <h1 className="ds-display mt-5 text-[2rem] sm:text-[2.25rem]">{headline}</h1>
           <p className="mt-2 text-[0.95rem]" style={{ color: "var(--ds-text-secondary)" }}>
             {subhead}
           </p>
         </Reveal>
 
         <Reveal className="mt-8 space-y-3" delay={0.1}>
-          <button type="button" onClick={() => showProviderNotice("Apple")} className="ds-outlined ds-tap w-full">
-            <IconApple className="h-5 w-5" />
-            Continue with Apple
-          </button>
-          <button type="button" onClick={() => showProviderNotice("Google")} className="ds-outlined ds-tap w-full">
-            <IconGoogle className="h-5 w-5" />
-            Continue with Google
-          </button>
+          {/* Apple and Google appear once they are actually connected; a
+              button that only says "not connected yet" is a dead end. */}
+          {SOCIAL_SIGN_IN_ENABLED ? (
+            <>
+              <button type="button" onClick={() => showProviderNotice("Apple")} className="ds-outlined ds-tap w-full">
+                <IconApple className="h-5 w-5" />
+                Continue with Apple
+              </button>
+              <button type="button" onClick={() => showProviderNotice("Google")} className="ds-outlined ds-tap w-full">
+                <IconGoogle className="h-5 w-5" />
+                Continue with Google
+              </button>
+            </>
+          ) : null}
           <button
             type="button"
             onClick={() => {
@@ -201,7 +221,7 @@ export function AuthScreen() {
 
         <div className="relative z-10 mt-auto space-y-2 bg-gradient-to-t from-[var(--ds-bg)] via-[var(--ds-bg)] to-transparent pt-10 pb-2 text-center text-sm" style={{ color: "var(--ds-text-secondary)" }}>
           {mode === "login" ? (
-            <button type="button" onClick={() => setMode("signup")} className="ds-tap inline-flex min-h-11 items-center font-medium">
+            <button type="button" onClick={() => setMode("signup")} className="ds-tap inline-flex min-h-11 items-center gap-1 font-medium">
               New here? <span style={{ color: "var(--ds-accent)" }}>Create an account</span>
             </button>
           ) : (
@@ -211,7 +231,7 @@ export function AuthScreen() {
                 setMode("login");
                 setShowEmail(true);
               }}
-              className="ds-tap inline-flex min-h-11 items-center font-medium"
+              className="ds-tap inline-flex min-h-11 items-center gap-1 font-medium"
             >
               Already have an account? <span style={{ color: "var(--ds-accent)" }}>Sign in</span>
             </button>

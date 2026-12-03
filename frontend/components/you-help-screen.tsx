@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { SUPPORT_EMAIL } from "@inner-pause/shared";
 
-import { IconChevronDown } from "@/components/pause-icons";
+import { AboutStory } from "@/components/about-story";
+import { IconChevronDown, IconChevronRight } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { SettingsRow, SettingsSectionTitle, YouScreenHeader } from "@/components/settings-row";
 import { submitFeedback, type FeedbackKind } from "@/lib/feedback-store";
@@ -19,9 +21,9 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     title: "Why Inner Pause",
     body: [
       "Inner Pause exists because most days don't give you a real moment to feel what you're actually feeling.",
-      "Emotional practice matters because noticing and naming what's happening is what lets it move — not staying busy past it.",
+      "Emotional practice matters because noticing and naming what's happening is what lets it move, not staying busy past it.",
       "Sound is the way in, because it works before words do: it can settle a body that isn't ready to talk yet.",
-      "And what you do after a Pause matters more than the Pause itself — this is meant to support your life, not replace it.",
+      "And what you do after a Pause matters more than the Pause itself. This is meant to support your life, not replace it.",
     ],
   },
   {
@@ -29,7 +31,8 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     title: "How it works",
     body: [
       "Pick what you're feeling, or tell Pause in your own words. A short sound experience meets you where you are.",
-      "Afterward, you can say what helped. Over time, Journey remembers the pattern — never the other way around.",
+      "Afterward, you can say what helped. Over time, Journey keeps your story: what you felt and what helped.",
+      "The Guide tab walks through every part, step by step.",
     ],
   },
   {
@@ -37,7 +40,7 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     title: "Sound & Traditions",
     body: [
       "Inner Pause draws on traditional chakra associations and frequency work alongside a modern understanding of how sound affects the body.",
-      "These traditions are old and the modern evidence for sound-based practices is still developing — we try to hold both honestly, without overstating either.",
+      "These traditions are old and the modern evidence for sound-based practices is still developing. We try to hold both honestly, without overstating either.",
       "Nothing here is a medical claim. It's one way of paying attention to yourself, offered transparently.",
     ],
   },
@@ -66,6 +69,21 @@ export function YouHelpScreen() {
     <PauseShell>
       <div className="space-y-6 pb-4 pt-2">
         <YouScreenHeader title="Help / About" />
+
+        <AboutStory />
+
+        <Link href="/chakras" className="ds-tap ds-card flex items-center gap-3.5 px-4 py-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full" style={{ background: "var(--ds-accent-soft)" }} aria-hidden="true">
+            <span className="h-3 w-3 rounded-full" style={{ background: "conic-gradient(#c45b5b, #d7823d, #d4a128, #4eaa75, #4499c7, #6665bd, #8d64bd, #c45b5b)" }} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="ds-h3 block">The seven energy centres</span>
+            <span className="block text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
+              What each Pause&rsquo;s frequency is traditionally linked to
+            </span>
+          </span>
+          <IconChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ds-text-muted)" }} />
+        </Link>
 
         <section className="space-y-2">
           {SECTIONS.map((section) => {
@@ -147,6 +165,7 @@ export function YouHelpScreen() {
         <section className="space-y-2">
           <SettingsSectionTitle>Contact and legal</SettingsSectionTitle>
           <div className="rounded-[var(--ds-radius-md)] px-4 py-1" style={{ background: "var(--ds-surface)" }}>
+            <SettingsRow href="/profile/report-bug" label="Report a bug" description="If it's real, a month of Pass is on us" />
             <SettingsRow href={`mailto:${SUPPORT_EMAIL}`} label="Contact us" description={SUPPORT_EMAIL} />
             <SettingsRow href="/terms" label="Terms of Service" />
             <SettingsRow href="/privacy-policy" label="Privacy Policy" />

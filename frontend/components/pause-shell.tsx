@@ -2,30 +2,48 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useState, ViewTransition, type ComponentType, type ReactNode } from "react";
 
-import { IconHomeTab, IconJourneyTab, IconPracticeTab, IconYouTab } from "@/components/pause-icons";
+import { NavGuideIcon, NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
+import { MiniPlayer } from "@/components/mini-player";
+import { sessionIsActive, usePauseSession } from "@/components/pause-session";
+import { haptic } from "@/lib/haptics";
 import { composeGroundPause } from "@/lib/pause-engine";
 import { createPauseRecord } from "@/lib/pause-storage";
+import { EXPAND, expandName, markPageTransition } from "@/lib/view-transition";
 
-const destinations: Array<{ href: string; label: string; Icon: ComponentType<{ className?: string }> }> = [
-  { href: "/", label: "Home", Icon: IconHomeTab },
-  { href: "/practice", label: "Practice", Icon: IconPracticeTab },
-  { href: "/journey", label: "Journey", Icon: IconJourneyTab },
-  { href: "/profile", label: "You", Icon: IconYouTab },
+type TabIcon = ComponentType<{ active: boolean; className?: string }>;
+
+// Moments has its own tab (letting out lives there); Guide explains the
+// app (components/guide-screen.tsx). The last tab is You,
+// where people expect it (Instagram, Headspace, Calm): your Journey diary,
+// with settings behind its gear (/profile).
+const destinations: Array<{ href: string; label: string; Icon: TabIcon }> = [
+  { href: "/", label: "Home", Icon: NavHomeIcon },
+  { href: "/moments", label: "Moments", Icon: NavMomentsIcon },
+  { href: "/practice", label: "Practice", Icon: NavPracticeIcon },
+  { href: "/guide", label: "Guide", Icon: NavGuideIcon },
+  { href: "/journey", label: "You", Icon: NavYouIcon },
 ];
 
-export function PauseShell({ children }: { children: ReactNode }) {
+// Every tab opens onto a soft wash of brand color at the top (a glow, not
+// a fill); Home gets the warmer "sunrise" version. Purely decorative.
+export function PauseShell({ children, glow = "soft" }: { children: ReactNode; glow?: "soft" | "sunrise" }) {
+  // Room for the mini player too, so it never covers the end of a page.
+  const miniPlayer = sessionIsActive(usePauseSession());
   return (
     <div
-      className="min-h-dvh overflow-x-hidden"
+      className="relative min-h-dvh overflow-x-hidden"
       style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}
     >
+      <div className={`app-glow app-glow--${glow}`} aria-hidden="true" />
       <main
-        className="mx-auto min-h-dvh w-full max-w-[30rem] px-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6 md:max-w-[40rem]"
-        style={{ paddingBottom: "calc(7.5rem + env(safe-area-inset-bottom))" }}
+        className="relative mx-auto min-h-dvh w-full max-w-[30rem] px-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6 md:max-w-[40rem]"
+        style={{ paddingBottom: `calc(${miniPlayer ? "13rem" : "7.5rem"} + env(safe-area-inset-bottom))` }}
       >
-        {children}
+        {/* Slides forward or back when a You row or back link says so
+            (markPageTransition in lib/view-transition.ts). */}
+        <div className="page-content">{children}</div>
       </main>
       <PauseBottomNav />
     </div>
@@ -36,17 +54,40 @@ function PauseBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const [starting, setStarting] = useState(false);
+  const session = usePauseSession();
+  const running = sessionIsActive(session) ? session.record : null;
+
+  // Have the player ready before anyone taps: it only grows out of a tile
+  // or this button if it can render in the same moment (no loading step).
+  useEffect(() => {
+    router.prefetch("/pause/player");
+  }, [router]);
 
   const handlePause = () => {
     if (starting) return;
     setStarting(true);
+    haptic("moment");
+    // A Pause is already going: open it rather than starting another.
+    if (running) {
+      router.push(`/pause/player?session=${running.id}`);
+      return;
+    }
     const record = createPauseRecord(composeGroundPause());
-    router.push(`/pause/player?session=${record.id}`);
+    markPageTransition("hold");
+    router.push(`/pause/player?session=${record.id}&from=pause-action`, { transitionTypes: EXPAND });
   };
 
+  // Named so the tab bar holds still while page content slides beneath it.
   return (
-    <nav className="ds-nav fixed inset-x-0 bottom-0 z-40">
-      <div className="mx-auto grid max-w-[30rem] grid-cols-5 items-end px-1 pb-[calc(0.55rem+env(safe-area-inset-bottom))] pt-2 md:max-w-[40rem]">
+    <nav className="ds-nav fixed inset-x-0 bottom-0 z-40" style={{ viewTransitionName: "ip-bottom-nav" }}>
+      <MiniPlayer />
+      {/* Two tabs left of Pause, three right: the left ones take as much width
+          in all as the right ones (sized to their labels), so Pause stays in
+          the middle. */}
+      <div
+        className="mx-auto grid max-w-[30rem] items-end px-1 pb-[calc(0.55rem+env(safe-area-inset-bottom))] pt-2 md:max-w-[40rem]"
+        style={{ gridTemplateColumns: "minmax(0,3fr) minmax(0,3fr) minmax(0,3.4fr) minmax(0,2.4fr) minmax(0,1.9fr) minmax(0,1.7fr)" }}
+      >
         {destinations.slice(0, 2).map((item) => (
           <NavDestination key={item.href} item={item} active={isActive(pathname, item.href)} />
         ))}
@@ -57,10 +98,19 @@ function PauseBottomNav() {
             onClick={handlePause}
             disabled={starting}
             aria-label={starting ? "Preparing your Pause" : "Start a Pause"}
-            className="ds-fab-glow ds-tap -mt-8 grid h-[3.75rem] w-[3.75rem] shrink-0 place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+            className="ds-tap -mt-7 grid justify-items-center gap-1 rounded-[var(--ds-radius-md)] text-[0.75rem] font-medium"
+            style={{ color: "var(--ds-text)" }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG, no benefit from next/image's raster pipeline */}
-            <img src="/branding/innerpause-pause-action.svg" alt="" width={60} height={60} className="h-full w-full" />
+            <ViewTransition name={expandName("pause-action")} share="expand" default="none">
+            <span
+              className="grid h-[3.75rem] w-[3.75rem] place-items-center rounded-full transition-[filter] duration-[var(--ds-duration-base)]"
+              style={{ boxShadow: "0 8px 20px rgba(29, 27, 76, 0.24)", filter: starting ? "brightness(0.92)" : undefined }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG, no benefit from next/image's raster pipeline */}
+              <img src="/branding/innerpause-pause-action.svg" alt="" width={60} height={60} className="h-full w-full" />
+            </span>
+            </ViewTransition>
+            <span aria-hidden="true">Pause</span>
           </button>
         </div>
 
@@ -73,30 +123,33 @@ function PauseBottomNav() {
 }
 
 function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  if (href === "/") return pathname === "/";
+  // Settings live under You.
+  if (href === "/journey") return pathname.startsWith("/journey") || pathname.startsWith("/profile");
+  return pathname.startsWith(href);
 }
 
-function NavDestination({
-  item,
-  active,
-}: {
-  item: { href: string; label: string; Icon: ComponentType<{ className?: string }> };
-  active: boolean;
-}) {
+// A tab: outline icon at rest, filled when it's where you are. Hover
+// tints its pill (pointer devices), a press sinks it with a light tap, and
+// the active pill glides between tabs (view-transition name "ip-nav-pill").
+function NavDestination({ item, active }: { item: { href: string; label: string; Icon: TabIcon }; active: boolean }) {
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className="ds-tap relative grid min-h-11 place-items-center gap-0.5 rounded-[var(--ds-radius-sm)] py-1 text-center text-[0.75rem] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+      onClick={() => {
+        if (!active) haptic("tap");
+      }}
+      className="ds-nav-item relative grid min-h-12 w-full min-w-0 grid-cols-[minmax(0,1fr)] place-items-center gap-0.5 rounded-[var(--ds-radius-sm)] py-1 text-center text-[0.68rem] min-[370px]:text-[0.75rem]"
       style={{ color: active ? "var(--ds-accent)" : "var(--ds-text-muted)" }}
     >
       <span
         className="ds-nav-indicator"
-        style={active ? { background: "var(--ds-accent-soft)" } : undefined}
+        style={active ? { background: "var(--ds-accent-soft)", viewTransitionName: "ip-nav-pill" } : undefined}
       >
-        <item.Icon className="h-5 w-5" />
+        <item.Icon active={active} className="h-[1.4rem] w-[1.4rem]" />
       </span>
-      <span className="font-medium">{item.label}</span>
+      <span className={`max-w-full whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}>{item.label}</span>
     </Link>
   );
 }

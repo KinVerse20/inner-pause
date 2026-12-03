@@ -6,7 +6,9 @@ import { IconClose, IconMic, IconPencil } from "@/components/pause-icons";
 import { dismissReturnToMe, getActiveReturnToMe, markReturnToMeSurfaced, respondToReturnToMe } from "@/lib/return-to-me";
 import { createTellEntry, linkTellEntryToMoment, NOT_ROUTED_INTERPRETATION } from "@/lib/tell-storage";
 import { useVoiceTranscription } from "@/lib/use-voice-transcription";
+import { SpeechLanguageToggle } from "@/components/speech-language-toggle";
 import type { MomentRecord } from "@/lib/moment-storage";
+import { useAppAccess } from "@/lib/trial";
 
 // Return to Me (docs/PRODUCT_FLOW.md §15): a contextual in-app surface, not
 // a tab, not a permanent Home card — mounted on the Moments screen only
@@ -19,17 +21,20 @@ export function ReturnToMeBanner() {
   const [writeText, setWriteText] = useState("");
   const [saving, setSaving] = useState(false);
   const voice = useVoiceTranscription();
+  // A check in is something new to write, so it waits for the trial or the Pass.
+  const access = useAppAccess();
 
   // One-time read from an external system (localStorage) on mount — no
   // async boundary to defer into, since the read itself is synchronous.
   useEffect(() => {
+    if (access !== "ok") return;
     const active = getActiveReturnToMe();
     if (active) markReturnToMeSurfaced(active.id);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMoment(active);
-  }, []);
+  }, [access]);
 
-  if (!moment) return null;
+  if (!moment || access !== "ok") return null;
 
   const currentText = composeMode === "speak" ? voice.transcript : writeText;
 
@@ -103,10 +108,11 @@ export function ReturnToMeBanner() {
         </div>
       ) : (
         <div className="space-y-2.5">
+          {composeMode === "speak" ? <SpeechLanguageToggle language={voice.language} onChange={voice.setLanguage} /> : null}
           <textarea
             value={currentText}
             onChange={(event) => (composeMode === "speak" ? voice.setTranscript(event.target.value) : setWriteText(event.target.value))}
-            placeholder="Your words will appear here — edit anytime before saving."
+            placeholder="Your words will appear here. Edit them before saving."
             rows={3}
             autoFocus={composeMode === "write"}
             className="w-full resize-none rounded-[var(--ds-radius-sm)] border bg-transparent p-3 text-sm leading-6 outline-none placeholder:text-[var(--ds-text-muted)]"

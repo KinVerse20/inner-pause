@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Tailwind v4 draws borders/dividers in currentColor by default, which
+   turns every list divider into a dark ink line. Default them to the
+   design-system border instead; explicit border colors still win. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--ds-border, currentColor);
+  }
+}
+
 :root {
   --background: #f8f4ff;
   --foreground: #120b4f;
@@ -144,25 +157,30 @@
    ============================================================================ */
 :root {
   /* Color roles — light is the default experience (BRAND_IDENTITY.md §4.2).
-     Primary CTA is brand navy (sheet + Material 3 filled buttons), not indigo. */
-  --ds-bg: #f6f0e6;
-  --ds-surface: #fffbf6;
+     Locked by the brand doc: change BRAND_IDENTITY.md first, then here. */
+  --ds-bg: #faf7f2;
+  --ds-surface: #ffffff;
   --ds-surface-raised: #ffffff;
-  --ds-border: #e4d9cb;
-  --ds-text: #1b2742;
-  --ds-text-secondary: #4a5568;
-  /* Locked Neutral 500. Measures ~4.5:1 against --ds-bg — a floor, not a
-     default (BRAND_IDENTITY.md §4.3): fine at 14px-medium and above, prefer
-     --ds-text-secondary for anything smaller. */
-  --ds-text-muted: #64748b;
-  --ds-accent: #1d1b4c;
-  --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-bg));
-  --ds-accent-on: #faf7f2;
+  --ds-border: #cbd5e1;
+  --ds-text: #0f172a;
+  --ds-text-secondary: #334155;
+  /* Neutral 500, darker than #64748b, which measured 4.45:1 against --ds-bg,
+     just under WCAG AA, and less on tinted cards (npm run test:ui). Still a
+     floor, not a default (BRAND_IDENTITY.md §4.3). */
+  --ds-text-muted: #526074;
+  --ds-accent: #4338ca;
+  --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 10%, var(--ds-bg));
+  --ds-accent-on: #f8fafc;
   --ds-accent-secondary: #7c6aed;
   --ds-success: #4f8f6d;
   --ds-warning: #c98a4b;
   --ds-error: #b4483f;
   --ds-chakra: #7c6aed;
+  /* Brand navy: the immersive player surface and the identity color. */
+  --ds-navy: #1d1b4c;
+  --ds-on-navy: #f8fafc;
+  --ds-on-navy-muted: rgba(248, 250, 252, 0.72);
+  --ds-focus-ring: color-mix(in srgb, var(--ds-accent) 55%, transparent);
 
   /* Right Now outcome tints — icon accents only, never full tile backgrounds
      (DESIGN_SYSTEM.md §11). Four brand-derived families
@@ -174,16 +192,22 @@
   --ds-outcome-confidence: #b4587a;
   --ds-outcome-calm: #7c6aed;
   --ds-outcome-release: #6b9080;
+  /* Text on a filled outcome colour (the Practice trail's Today): white
+     where it reads, ink on the lighter amber and green. */
+  --ds-on-outcome-focus: #0f172a;
+  --ds-on-outcome-reset: #0f172a;
+  --ds-on-outcome-release: #0f172a;
 
-  --ds-radius-sm: 0.75rem;
-  --ds-radius-md: 1.25rem;
-  --ds-radius-lg: 1.75rem;
+  --ds-radius-sm: 0.85rem;
+  --ds-radius-md: 1.15rem;
+  --ds-radius-lg: 1.6rem;
 
-  --ds-shadow-raised: 0 8px 24px rgba(29, 27, 76, 0.08);
-  --ds-elevation-1: 0 1px 2px rgba(29, 27, 76, 0.06), 0 2px 8px rgba(29, 27, 76, 0.04);
-  --ds-elevation-2: 0 4px 12px rgba(29, 27, 76, 0.08), 0 1px 3px rgba(29, 27, 76, 0.05);
+  --ds-shadow-raised: 0 10px 28px rgba(29, 27, 76, 0.08);
+  --ds-elevation-1: 0 1px 2px rgba(29, 27, 76, 0.05), 0 4px 14px rgba(29, 27, 76, 0.05);
+  --ds-elevation-2: 0 6px 18px rgba(29, 27, 76, 0.08), 0 1px 3px rgba(29, 27, 76, 0.05);
 
-  --ds-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Ease-in-out only — no bounce, no overshoot (DESIGN_SYSTEM.md §10). */
+  --ds-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ds-duration-micro: 120ms;
   --ds-duration-base: 260ms;
   --ds-duration-slow: 520ms;
@@ -199,15 +223,15 @@
     --ds-surface-raised: #2c2860;
     --ds-border: rgba(196, 181, 253, 0.18);
     --ds-text: #f8fafc;
-    --ds-text-secondary: #c4b5fd;
-    --ds-text-muted: #9c93c4;
-    --ds-accent: #e8e4f5;
-    --ds-accent-soft: color-mix(in srgb, #c4b5fd 18%, var(--ds-bg));
+    --ds-text-secondary: #d2c8fe;
+    --ds-text-muted: #aaa2d0;
+    --ds-accent: #a594f9;
+    --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 16%, var(--ds-bg));
     --ds-accent-on: #1d1b4c;
     --ds-accent-secondary: #c4b5fd;
     --ds-success: #6cae8b;
     --ds-warning: #e0a868;
-    --ds-error: #d97b70;
+    --ds-error: #e8968c;
     --ds-chakra: #c4b5fd;
 
     --ds-outcome-sleep: #a692ea;
@@ -233,15 +257,15 @@
   --ds-surface-raised: #2c2860;
   --ds-border: rgba(196, 181, 253, 0.18);
   --ds-text: #f8fafc;
-  --ds-text-secondary: #c4b5fd;
-  --ds-text-muted: #9c93c4;
-  --ds-accent: #e8e4f5;
-  --ds-accent-soft: color-mix(in srgb, #c4b5fd 18%, var(--ds-bg));
+  --ds-text-secondary: #d2c8fe;
+  --ds-text-muted: #aaa2d0;
+  --ds-accent: #a594f9;
+  --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 16%, var(--ds-bg));
   --ds-accent-on: #1d1b4c;
   --ds-accent-secondary: #c4b5fd;
   --ds-success: #6cae8b;
   --ds-warning: #e0a868;
-  --ds-error: #d97b70;
+  --ds-error: #e8968c;
   --ds-chakra: #c4b5fd;
 
   --ds-outcome-sleep: #a692ea;
@@ -255,16 +279,16 @@
 }
 
 :root[data-theme="light"] {
-  --ds-bg: #f6f0e6;
-  --ds-surface: #fffbf6;
+  --ds-bg: #faf7f2;
+  --ds-surface: #ffffff;
   --ds-surface-raised: #ffffff;
-  --ds-border: #e4d9cb;
-  --ds-text: #1b2742;
-  --ds-text-secondary: #4a5568;
-  --ds-text-muted: #64748b;
-  --ds-accent: #1d1b4c;
-  --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-bg));
-  --ds-accent-on: #faf7f2;
+  --ds-border: #cbd5e1;
+  --ds-text: #0f172a;
+  --ds-text-secondary: #334155;
+  --ds-text-muted: #526074;
+  --ds-accent: #4338ca;
+  --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 10%, var(--ds-bg));
+  --ds-accent-on: #f8fafc;
   --ds-accent-secondary: #7c6aed;
   --ds-success: #4f8f6d;
   --ds-warning: #c98a4b;
@@ -277,6 +301,11 @@
   --ds-outcome-confidence: #b4587a;
   --ds-outcome-calm: #7c6aed;
   --ds-outcome-release: #6b9080;
+  /* Text on a filled outcome colour (the Practice trail's Today): white
+     where it reads, ink on the lighter amber and green. */
+  --ds-on-outcome-focus: #0f172a;
+  --ds-on-outcome-reset: #0f172a;
+  --ds-on-outcome-release: #0f172a;
 
   --ds-shadow-raised: 0 10px 28px rgba(29, 27, 76, 0.08);
 }
@@ -293,23 +322,58 @@
   50% { transform: scale(1.04); opacity: 1; }
 }
 
-.ds-tap {
-  transition: transform var(--ds-duration-micro) var(--ds-ease), background-color var(--ds-duration-base) var(--ds-ease), border-color var(--ds-duration-base) var(--ds-ease), opacity var(--ds-duration-base) var(--ds-ease), box-shadow var(--ds-duration-base) var(--ds-ease), filter var(--ds-duration-base) var(--ds-ease);
+/* ---------------------------------------------------------------------------
+   Interaction feedback — one system for every pressable element.
+   Every button, link-card, row and chip carries .ds-tap, so a press always
+   answers within ~120ms: a small scale-down, a softened surface, and (via
+   lib/haptics.ts) a light haptic where the device supports it. Hover is for
+   fine pointers only, so touch screens never get "stuck" hover states.
+   --------------------------------------------------------------------------- */
+.ds-tap,
+.ds-filled,
+.ds-outlined,
+.ds-tonal,
+.ds-icon-btn,
+.ds-chip {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  transition:
+    transform var(--ds-duration-micro) var(--ds-ease),
+    background-color var(--ds-duration-base) var(--ds-ease),
+    border-color var(--ds-duration-base) var(--ds-ease),
+    box-shadow var(--ds-duration-base) var(--ds-ease),
+    opacity var(--ds-duration-base) var(--ds-ease);
 }
 
-.ds-tap:active {
-  transform: scale(0.975);
+:is(.ds-tap, .ds-filled, .ds-outlined, .ds-tonal, .ds-icon-btn, .ds-chip):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+:is(.ds-tap, .ds-filled, .ds-outlined, .ds-tonal, .ds-icon-btn, .ds-chip):is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Keyboard focus is always visible, never on mouse/touch press. */
+:where(a, button, [role="button"], [role="tab"], [role="option"], input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--ds-focus-ring);
+  outline-offset: 3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .ds-filled:hover {
-    filter: brightness(1.08);
+    background: color-mix(in srgb, var(--ds-accent) 90%, var(--ds-text));
   }
-  .ds-outlined:hover {
-    background: var(--ds-accent-soft);
+  .ds-outlined:hover,
+  .ds-tonal:hover,
+  .ds-icon-btn:hover,
+  .ds-chip:hover {
+    background: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-surface));
   }
   .ds-card-lift:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     box-shadow: var(--ds-elevation-2);
   }
 }
@@ -318,105 +382,78 @@
   background: var(--ds-surface);
   border-radius: var(--ds-radius-lg);
   box-shadow: var(--ds-elevation-1);
-  border: 1px solid color-mix(in srgb, var(--ds-text) 5%, transparent);
-  transition: transform 420ms var(--ds-ease), box-shadow 420ms var(--ds-ease);
+  border: 1px solid color-mix(in srgb, var(--ds-text) 6%, transparent);
+  transition: transform var(--ds-duration-base) var(--ds-ease), box-shadow var(--ds-duration-base) var(--ds-ease);
 }
 
 .ds-nav {
   /* Nearly opaque, so content scrolling underneath never shows through —
      the blur only softens what little does, where it's supported. */
   background: color-mix(in srgb, var(--ds-surface) 95%, transparent);
-  backdrop-filter: blur(28px) saturate(1.2);
-  -webkit-backdrop-filter: blur(28px) saturate(1.2);
-  box-shadow: 0 -1px 0 color-mix(in srgb, var(--ds-text) 6%, transparent);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--ds-text) 7%, transparent);
 }
 
-.ds-fab-glow {
-  animation: ds-fab-glow 5.6s ease-in-out infinite;
-}
-
-@keyframes ds-fab-glow {
-  0%, 100% { filter: drop-shadow(0 8px 16px rgba(29, 27, 76, 0.22)); }
-  50% { filter: drop-shadow(0 10px 22px rgba(29, 27, 76, 0.34)); }
-}
-
+/* Moments card art (components/landscape-scene.tsx) — static by design.
+   Your environment is suggested, never animated as a scene
+   (DESIGN_SYSTEM.md §8); used on Moments cards only. */
 .landscape-scene {
   display: block;
 }
 
-.landscape-orb {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: landscape-glow 8s ease-in-out infinite;
+/* Button & field primitives on Inner Pause tokens. */
+/* Type scale — BRAND_IDENTITY.md §5. Inter only. .ds-display is the
+   screen-defining headline (H1 weight/tracking); size is set per screen.
+   True Display (800) is reserved for brand moments: .ds-brand-display. */
+.ds-display,
+.ds-h1 {
+  font-family: var(--ds-font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
 }
 
-.landscape-hills {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: landscape-drift 18s ease-in-out infinite;
-}
+.ds-h1 { font-size: 1.75rem; }
 
-.landscape-water {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: landscape-flow 11s ease-in-out infinite;
-}
-
-.landscape-trees {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: landscape-sway 9s ease-in-out infinite;
-}
-
-@keyframes landscape-glow {
-  0%, 100% { opacity: 0.92; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.06); }
-}
-
-@keyframes landscape-drift {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(6px); }
-}
-
-@keyframes landscape-flow {
-  0%, 100% { transform: translateX(0) translateY(0); }
-  50% { transform: translateX(-8px) translateY(2px); }
-}
-
-@keyframes landscape-sway {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(1.4deg); }
-}
-
-.ds-grain {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  opacity: 0.035;
-  z-index: 3;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-:root[data-theme="dark"] .ds-grain {
-  opacity: 0.07;
-  mix-blend-mode: overlay;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ds-grain {
-    opacity: 0.07;
-    mix-blend-mode: overlay;
-  }
-}
-
-/* Material 3 patterns mapped onto Inner Pause tokens — filled/outlined
-   buttons, tonal cards, nav indicator pills, chips. No extra library. */
-.ds-display {
+.ds-brand-display {
   font-family: var(--ds-font-display);
   font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.08;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.ds-h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.25;
+}
+
+.ds-h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ds-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.ds-caption {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  color: var(--ds-text-muted);
+}
+
+.ds-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .ds-filled {
@@ -432,7 +469,6 @@
   background: var(--ds-accent);
   color: var(--ds-accent-on);
   box-shadow: var(--ds-elevation-1);
-  transition: filter 420ms var(--ds-ease), box-shadow 420ms var(--ds-ease), transform 280ms var(--ds-ease);
 }
 
 .ds-outlined {
@@ -448,7 +484,6 @@
   font-weight: 600;
   background: var(--ds-surface);
   color: var(--ds-text);
-  transition: background-color 420ms var(--ds-ease), border-color 420ms var(--ds-ease), transform 280ms var(--ds-ease);
 }
 
 .ds-tonal {
@@ -476,10 +511,46 @@
 .ds-nav-indicator {
   display: grid;
   height: 2rem;
-  width: 4rem;
+  /* Narrower on small phones, where six items share the bar. (Not min():
+     the CSS build simplifies min(4rem, 100% ...) to 4rem.) */
+  width: calc(100% - 0.25rem);
+  max-width: 4rem;
   place-items: center;
   border-radius: 1rem;
-  transition: background-color 380ms var(--ds-ease);
+  transition: background-color 380ms var(--ds-ease), transform 160ms var(--ds-ease);
+}
+
+/* Tabs answer the pointer: a faint pill on hover (mouse and trackpad only,
+   so it never sticks on touch), a small sink on press. */
+@media (hover: hover) and (pointer: fine) {
+  .ds-nav-item:not([aria-current="page"]):hover .ds-nav-indicator {
+    background: color-mix(in srgb, var(--ds-accent-soft) 70%, transparent);
+  }
+  .ds-nav-item:not([aria-current="page"]):hover {
+    color: var(--ds-text-secondary) !important;
+  }
+}
+.ds-nav-item {
+  -webkit-tap-highlight-color: transparent;
+}
+.ds-nav-item:active .ds-nav-indicator {
+  transform: scale(0.9);
+}
+.ds-nav-item:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-nav-item:active .ds-nav-indicator {
+    transform: none;
+  }
+}
+
+/* The active pill glides to the tab you chose. */
+::view-transition-group(ip-nav-pill) {
+  z-index: 51;
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .ds-field {
@@ -510,7 +581,6 @@
   font-weight: 500;
   color: var(--ds-text-secondary);
   background: transparent;
-  transition: background-color 360ms var(--ds-ease), border-color 360ms var(--ds-ease), color 360ms var(--ds-ease), transform 280ms var(--ds-ease);
 }
 
 .ds-chip[aria-pressed="true"] {
@@ -546,9 +616,303 @@
   50% { transform: scale(1.03); }
 }
 
+/* ---------------------------------------------------------------------------
+   Journey as a journal (components/journey-story.tsx)
+   --------------------------------------------------------------------------- */
+/* Keepsake paper: a touch warmer than the surface, soft lift, a strip of
+   tape — your own words, kept. */
+.journal-paper {
+  background:
+    radial-gradient(90% 70% at 100% 0%, color-mix(in srgb, var(--paper-tint, #f3e6cf) 12%, transparent) 0%, transparent 70%),
+    color-mix(in srgb, var(--ds-surface) 92%, #f3e6cf);
+  box-shadow: 0 1px 2px rgba(29, 27, 76, 0.05), 0 8px 22px -10px rgba(29, 27, 76, 0.18);
+  border: 1px solid color-mix(in srgb, var(--ds-text) 5%, transparent);
+}
+:root[data-theme="dark"] .journal-paper {
+  background: color-mix(in srgb, var(--ds-surface) 94%, #c4b5fd);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .journal-paper {
+    background: color-mix(in srgb, var(--ds-surface) 94%, #c4b5fd);
+  }
+}
+.journal-tape {
+  position: absolute;
+  top: -0.45rem;
+  left: 50%;
+  width: 3.6rem;
+  height: 1rem;
+  transform: translateX(-50%) rotate(-2deg);
+  background: color-mix(in srgb, var(--paper-tint, var(--ds-accent-secondary)) 30%, transparent);
+  border-radius: 2px;
+}
+/* Ruled lines under the writing, like a page. */
+.journal-lines {
+  background-image: linear-gradient(transparent calc(2rem - 1px), color-mix(in srgb, var(--ds-text) 9%, transparent) calc(2rem - 1px));
+  background-size: 100% 2rem;
+  background-attachment: local;
+}
+
+/* Moments as polaroids: white frame, deeper bottom, the slightest tilt. */
+.polaroid {
+  padding: 0.6rem 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--ds-surface-raised);
+  box-shadow: 0 2px 4px rgba(29, 27, 76, 0.06), 0 14px 30px -12px rgba(29, 27, 76, 0.28);
+  transform: rotate(var(--tilt, 0deg));
+}
+.polaroid:active {
+  transform: rotate(var(--tilt, 0deg)) scale(0.98);
+}
+
+/* The thread that ties a day together. */
+.story-thread {
+  position: relative;
+  padding-left: 1.5rem;
+}
+.story-thread::before {
+  content: "";
+  position: absolute;
+  left: 0.35rem;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 1.5px;
+  background: color-mix(in srgb, var(--ds-accent-secondary) 30%, transparent);
+  border-radius: 1px;
+}
+.story-node {
+  position: relative;
+}
+.story-node::before {
+  content: "";
+  position: absolute;
+  left: -1.42rem;
+  top: 1.1rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 999px;
+  background: var(--ds-bg);
+  border: 2px solid var(--ds-accent-secondary);
+}
+/* A Practice path's trail, swiped side to side: edges fade to say there's
+   more, and no scrollbar shows. */
+.path-trail-scroller {
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
+}
+.path-trail-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* A Pause in the diary: a small stamp in its feeling's colour, dashed
+   edge like a postage stamp, a slight hand-placed tilt. */
+.pause-stamp {
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--stamp-tone) 11%, var(--ds-surface));
+  border: 1.5px dashed color-mix(in srgb, var(--stamp-tone) 38%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ds-text) 6%, transparent);
+  transform: rotate(-1.2deg);
+}
+.pause-stamp:nth-child(even) {
+  transform: rotate(1.4deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pause-stamp:hover {
+    transform: rotate(0deg) translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause-stamp,
+  .pause-stamp:nth-child(even) {
+    transform: none;
+  }
+}
+
+.story-node--small::before {
+  top: 0.75rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  left: -1.35rem;
+  border-width: 0;
+  background: color-mix(in srgb, var(--ds-accent-secondary) 55%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .polaroid,
+  .polaroid:active {
+    transform: none;
+  }
+}
+
+/* Bottom sheets: the panel rises from where the thumb is, the backdrop
+   fades; both ease-in-out, nothing bounces. */
+.sheet-panel {
+  animation: sheet-rise 320ms var(--ds-ease) both;
+}
+.sheet-backdrop {
+  animation: ds-page-enter 240ms var(--ds-ease) both;
+}
+@keyframes sheet-rise {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel,
+  .sheet-backdrop {
+    animation: none;
+  }
+}
+
+/* Theme-specific variants (e.g. the light vs dark Harmony Form mark):
+   follows an explicit You → Preferences theme first, then the OS. */
+.ds-only-dark { display: none; }
+:root[data-theme="dark"] .ds-only-dark { display: revert; }
+:root[data-theme="dark"] .ds-only-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ds-only-dark { display: revert; }
+  :root:not([data-theme="light"]) .ds-only-light { display: none; }
+}
+
+/* Guided breathing drives the whole form: it opens over the 4s in-breath
+   and settles over the 6s out-breath (components/breathing-guide.tsx). */
+.harmony-breath {
+  transform: scale(0.96);
+  transition: transform 6s cubic-bezier(0.37, 0, 0.63, 1);
+  will-change: transform;
+}
+
+.harmony-breath--in {
+  transform: scale(1.05);
+  transition-duration: 4s;
+}
+
+.harmony-breath--rest {
+  transform: scale(1);
+  transition-duration: 1.2s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .harmony-form-ring {
     animation: none !important;
+  }
+  .harmony-breath,
+  .harmony-breath--in {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Home outcome tiles: a whisper of the outcome's tint from the corner the
+   motif sits in, the motif itself at low opacity. On press or hover the
+   motif drifts a few pixels, so the card answers without shouting. */
+.outcome-tile {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(110% 85% at 100% 0%, color-mix(in srgb, var(--tile-color) 22%, transparent) 0%, transparent 62%),
+    linear-gradient(165deg, color-mix(in srgb, var(--tile-color) 5%, var(--ds-surface)) 0%, color-mix(in srgb, var(--tile-color) 11%, var(--ds-surface)) 100%);
+  border-color: color-mix(in srgb, var(--tile-color) 16%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   Color, lively but on-brand (BRAND_IDENTITY.md §4.4, revised 2026-11-22):
+   the six tints may now appear as soft washes (about 5-22%) behind content,
+   never as solid fills, and never behind body text at a strength that
+   costs contrast. Text and buttons keep their neutral/accent roles.
+   --------------------------------------------------------------------------- */
+
+/* A glow of brand color at the top of every tab: lavender from the right,
+   warm peach from the left. Home's "sunrise" is a little warmer. */
+.app-glow {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 30rem;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 92% 0%, color-mix(in srgb, var(--ds-accent-secondary) 16%, transparent) 0%, transparent 70%),
+    radial-gradient(55% 45% at 0% 6%, color-mix(in srgb, #f3c7a0 26%, transparent) 0%, transparent 72%);
+}
+.app-glow--sunrise {
+  height: 34rem;
+  background:
+    radial-gradient(62% 55% at 95% 0%, color-mix(in srgb, var(--ds-accent-secondary) 22%, transparent) 0%, transparent 70%),
+    radial-gradient(60% 50% at 0% 4%, color-mix(in srgb, #f3c7a0 40%, transparent) 0%, transparent 72%),
+    radial-gradient(45% 35% at 50% 0%, color-mix(in srgb, #e0a868 14%, transparent) 0%, transparent 75%);
+}
+:root[data-theme="dark"] .app-glow {
+  background:
+    radial-gradient(65% 55% at 92% 0%, color-mix(in srgb, #7c6aed 30%, transparent) 0%, transparent 70%),
+    radial-gradient(55% 45% at 0% 6%, color-mix(in srgb, #4338ca 34%, transparent) 0%, transparent 72%);
+}
+:root[data-theme="dark"] .app-glow--sunrise {
+  background:
+    radial-gradient(65% 55% at 95% 0%, color-mix(in srgb, #7c6aed 34%, transparent) 0%, transparent 70%),
+    radial-gradient(58% 48% at 0% 4%, color-mix(in srgb, #b4587a 22%, transparent) 0%, transparent 72%),
+    radial-gradient(45% 35% at 50% 0%, color-mix(in srgb, #e0a868 12%, transparent) 0%, transparent 75%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-glow {
+    background:
+      radial-gradient(65% 55% at 92% 0%, color-mix(in srgb, #7c6aed 30%, transparent) 0%, transparent 70%),
+      radial-gradient(55% 45% at 0% 6%, color-mix(in srgb, #4338ca 34%, transparent) 0%, transparent 72%);
+  }
+  :root:not([data-theme="light"]) .app-glow--sunrise {
+    background:
+      radial-gradient(65% 55% at 95% 0%, color-mix(in srgb, #7c6aed 34%, transparent) 0%, transparent 70%),
+      radial-gradient(58% 48% at 0% 4%, color-mix(in srgb, #b4587a 22%, transparent) 0%, transparent 72%),
+      radial-gradient(45% 35% at 50% 0%, color-mix(in srgb, #e0a868 12%, transparent) 0%, transparent 75%);
+  }
+}
+
+/* A warm wash for summary/feature cards (Journey month, You profile). */
+.ds-wash {
+  background:
+    radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--ds-accent-secondary) 14%, transparent) 0%, transparent 65%),
+    radial-gradient(80% 70% at 0% 100%, color-mix(in srgb, #f3c7a0 22%, transparent) 0%, transparent 70%),
+    var(--ds-surface);
+}
+
+/* Completion: a warm gold glow — the one celebratory color. */
+.celebrate-glow {
+  background: radial-gradient(circle, color-mix(in srgb, #e0a868 70%, transparent) 0%, color-mix(in srgb, #e0a868 26%, transparent) 42%, transparent 70%);
+}
+
+/* Icon circles stay crisp on a tinted tile. */
+.outcome-tile .ds-outcome-icon {
+  background: color-mix(in srgb, var(--tile-color) 18%, var(--ds-surface-raised));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tile-color) 18%, transparent);
+}
+.outcome-tile > :not(.tile-motif) {
+  position: relative;
+  z-index: 1;
+}
+.tile-motif {
+  z-index: 0;
+  color: var(--tile-color);
+  opacity: 0.2;
+  transition: transform 520ms var(--ds-ease), opacity 520ms var(--ds-ease);
+}
+:root[data-theme="dark"] .tile-motif { opacity: 0.3; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tile-motif { opacity: 0.3; }
+}
+.outcome-tile:active .tile-motif {
+  transform: translate(-3px, 3px) scale(1.04);
+  opacity: 0.32;
+}
+@media (hover: hover) and (pointer: fine) {
+  .outcome-tile:hover .tile-motif {
+    transform: translate(-3px, 3px) scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-motif {
+    transition: none;
+  }
+  .outcome-tile:active .tile-motif,
+  .outcome-tile:hover .tile-motif {
+    transform: none;
   }
 }
 
@@ -620,26 +984,26 @@
   box-shadow: 0 14px 28px -18px rgba(20, 16, 50, 0.5);
 }
 
+/* Content settles in — short and small so a screen is usable at once
+   (Doherty threshold: everything readable within ~300ms). */
 .ds-settle {
-  animation: ds-settle 520ms var(--ds-ease) both;
+  animation: ds-settle 360ms var(--ds-ease) both;
 }
 
-.ds-stagger > .ds-settle:nth-child(1) { animation-delay: 0.04s; }
-.ds-stagger > .ds-settle:nth-child(2) { animation-delay: 0.11s; }
-.ds-stagger > .ds-settle:nth-child(3) { animation-delay: 0.18s; }
-.ds-stagger > .ds-settle:nth-child(4) { animation-delay: 0.25s; }
-.ds-stagger > .ds-settle:nth-child(5) { animation-delay: 0.32s; }
-.ds-stagger > .ds-settle:nth-child(6) { animation-delay: 0.39s; }
-.ds-stagger > .ds-settle:nth-child(7) { animation-delay: 0.46s; }
-.ds-stagger > .ds-settle:nth-child(8) { animation-delay: 0.53s; }
+.ds-stagger > .ds-settle:nth-child(1) { animation-delay: 0s; }
+.ds-stagger > .ds-settle:nth-child(2) { animation-delay: 0.04s; }
+.ds-stagger > .ds-settle:nth-child(3) { animation-delay: 0.08s; }
+.ds-stagger > .ds-settle:nth-child(4) { animation-delay: 0.12s; }
+.ds-stagger > .ds-settle:nth-child(5) { animation-delay: 0.16s; }
+.ds-stagger > .ds-settle:nth-child(n+6) { animation-delay: 0.2s; }
 
 @keyframes ds-settle {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .ds-page-enter {
-  animation: ds-page-enter 480ms var(--ds-ease) both;
+  animation: ds-page-enter 320ms var(--ds-ease) both;
 }
 
 @keyframes ds-page-enter {
@@ -649,20 +1013,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ds-breathe,
-  .ds-fab-glow,
-  .landscape-orb,
-  .landscape-hills,
-  .landscape-water,
-  .landscape-trees,
   .ds-settle,
   .ds-page-enter {
     animation: none !important;
   }
-  .ds-tap {
-    transition: none !important;
+  /* Keep the color/opacity feedback, drop the movement. */
+  :is(.ds-tap, .ds-filled, .ds-outlined, .ds-tonal, .ds-icon-btn, .ds-chip) {
+    transition-property: background-color, border-color, opacity !important;
   }
-  .ds-tap:active {
-    transform: none;
+  :is(.ds-tap, .ds-filled, .ds-outlined, .ds-tonal, .ds-icon-btn, .ds-chip):active {
+    transform: none !important;
   }
   .ds-card-lift:hover {
     transform: none;
@@ -676,25 +1036,12 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Native scrolling everywhere — no scroll hijacking (feels wrong on phones). */
 html {
-  scroll-behavior: smooth;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ds-accent) 32%, transparent) transparent;
-}
-
-html.lenis {
-  scroll-behavior: auto;
-  height: auto;
-}
-
-html.lenis, html.lenis body {
-  height: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
+  scrollbar-color: color-mix(in srgb, var(--ds-text) 22%, transparent) transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 * {
@@ -706,9 +1053,6 @@ body {
   color: var(--ds-text);
   font-family: var(--ds-font-sans);
   min-height: 100%;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
 }
 
 .mvp-bg {
@@ -906,11 +1250,17 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Clip, not hidden: hidden would make body a scroll box of its own, and the
+   wheel would stop there instead of scrolling the page. */
 html,
 body {
   max-width: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
+}
+
+/* No pull-to-refresh. */
+html {
+  overscroll-behavior-y: contain;
 }
 
 @supports (padding: env(safe-area-inset-top)) {
@@ -1683,6 +2033,195 @@ body {
   }
 
   .chakra-scene-layer {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* View transitions (lib/view-transition.ts)                           */
+/* ------------------------------------------------------------------ */
+
+/* Taps during a transition reach the live page. */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Tap-to-expand: a tile, card or button grows into the screen it opens.
+   Both snapshots fill the moving box (cropped from the top). Sits above
+   everything else. */
+::view-transition-group(.expand) {
+  z-index: 60;
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+::view-transition-image-pair(.expand) {
+  overflow: hidden;
+}
+::view-transition-old(.expand),
+::view-transition-new(.expand) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  animation-timing-function: var(--ds-ease);
+}
+/* The source steps aside quickly (a stretched snapshot reads as blur); the
+   destination fills in as it grows. */
+::view-transition-old(.expand) {
+  animation-duration: 100ms;
+}
+::view-transition-new(.expand) {
+  animation-duration: 200ms;
+}
+/* Opening the player, the page you tapped on (and the tab bar) stay put
+   underneath until the player covers them; closing it, the page you return
+   to is already in place as it shrinks away. */
+:root[data-page-transition="hold"] .page-content {
+  view-transition-name: page-content;
+  view-transition-class: hold;
+}
+::view-transition-old(.hold),
+::view-transition-new(.hold) {
+  animation: none;
+}
+:root:active-view-transition-type(expand)::view-transition-old(ip-bottom-nav) {
+  display: block;
+}
+
+/* A row's label rising into the page title it opens. */
+::view-transition-group(.title-morph) {
+  z-index: 55;
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+::view-transition-old(.title-morph),
+::view-transition-new(.title-morph) {
+  height: 100%;
+  animation-duration: 200ms;
+}
+
+/* Drilling in slides content left; coming back slides it right. Named only
+   while a direction is marked (markPageTransition), so both pages pair. */
+:root[data-page-transition="forward"] .page-content {
+  view-transition-name: page-content;
+  view-transition-class: nav-forward;
+}
+:root[data-page-transition="back"] .page-content {
+  view-transition-name: page-content;
+  view-transition-class: nav-back;
+}
+::view-transition-old(.nav-forward) {
+  --vt-slide: -48px;
+  animation: 150ms ease-in both vt-fade reverse, 380ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --vt-slide: 48px;
+  animation: 210ms ease-out 120ms both vt-fade, 380ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide;
+}
+::view-transition-old(.nav-back) {
+  --vt-slide: 48px;
+  animation: 150ms ease-in both vt-fade reverse, 380ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --vt-slide: -48px;
+  animation: 210ms ease-out 120ms both vt-fade, 380ms cubic-bezier(0.32, 0.72, 0, 1) both vt-slide;
+}
+@keyframes vt-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes vt-slide {
+  from { translate: var(--vt-slide); }
+  to { translate: 0; }
+}
+
+/* The tab bar holds still while content moves. */
+::view-transition-group(ip-bottom-nav) {
+  z-index: 50;
+  animation: none;
+}
+::view-transition-old(ip-bottom-nav) {
+  display: none;
+}
+::view-transition-new(ip-bottom-nav) {
+  animation: none;
+}
+
+/* A sheet that grows from its card skips its own rise. */
+.sheet-panel.sheet-panel--morph {
+  animation: none;
+}
+
+/* Reduced motion: nothing moves or grows; things just crossfade. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+  /* Nothing grows: the shared thing just fades into place over the page's crossfade. */
+  ::view-transition-old(.expand),
+  ::view-transition-old(.title-morph) {
+    display: none;
+  }
+  ::view-transition-old(.nav-forward),
+  ::view-transition-old(.nav-back) {
+    animation: 180ms ease-in both vt-fade reverse;
+  }
+  ::view-transition-new(.nav-forward),
+  ::view-transition-new(.nav-back) {
+    animation: 180ms ease-out both vt-fade;
+  }
+}
+
+/* /welcome (components/welcome-screen.tsx): soft lights drifting behind the
+   hero, the rings breathing, and the try-it breath circle. All still with
+   reduced motion. */
+.welcome-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.welcome-orb--a {
+  width: 18rem;
+  height: 18rem;
+  left: -6rem;
+  top: 2rem;
+  background: #6d5bd0;
+  animation: welcome-drift 16s ease-in-out infinite alternate;
+}
+.welcome-orb--b {
+  width: 16rem;
+  height: 16rem;
+  right: -5rem;
+  bottom: -4rem;
+  background: #e0a868;
+  opacity: 0.28;
+  animation: welcome-drift 20s ease-in-out infinite alternate-reverse;
+}
+@keyframes welcome-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(3rem, 2rem, 0) scale(1.15); }
+}
+.welcome-breathe {
+  width: 100%;
+  animation: welcome-breathe 10s ease-in-out infinite;
+}
+@keyframes welcome-breathe {
+  0%, 100% { transform: scale(0.9); }
+  40% { transform: scale(1.04); }
+}
+.welcome-breath-ring {
+  background: radial-gradient(circle, color-mix(in srgb, var(--ds-accent) 28%, transparent) 0%, color-mix(in srgb, var(--ds-accent) 10%, transparent) 60%, transparent 72%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ds-accent) 35%, transparent);
+  transition-property: transform;
+  transition-timing-function: ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-orb,
+  .welcome-breathe {
+    animation: none;
+  }
+  .welcome-breath-ring {
     transition: none;
   }
 }

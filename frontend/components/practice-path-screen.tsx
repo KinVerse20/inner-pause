@@ -2,141 +2,725 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
-import { ChakraGlyph, MoodLineIcon } from "@/components/chakra-symbol";
-import { ChakraInspirationTag } from "@/components/chakra-inspiration-tag";
-import { GlassCard, GoldButton, MvpShell } from "@/components/mvp-shell";
-import { getSessionKey, isSessionUnlocked } from "@/lib/progress";
-import { getPathCompletedCount, getPathStatus, PracticePath } from "@/lib/practice-paths";
-import { useProgressStore } from "@/lib/use-progress-store";
-import { ChakraDefinition, SessionDefinition } from "@/lib/types";
+import { IconCheck, IconChevronRight, IconPencil } from "@/components/pause-icons";
+import { PathScene } from "@/components/path-scene";
+import { DayAnatomy, DayPeek, PathBuild } from "@/components/path-preview";
+import { PathTrail } from "@/components/path-trail";
+import { chakraIdFromName, findChakra } from "@/lib/chakra-guide";
+import { PauseShell } from "@/components/pause-shell";
+import { haptic } from "@/lib/haptics";
+import { composeRightNowPause } from "@/lib/pause-engine";
+import { findBuiltInSound, soundUrlFor } from "@/lib/sound-library";
+import { nextDayOpensTomorrow, resumeAt } from "@/lib/listening";
+import { createPauseRecord, getPauseRecord, subscribePauseRecords } from "@/lib/pause-storage";
+import { PATH_LENGTH_DAYS, PATH_PRESENTATION } from "@/lib/practice-path-presentation";
+import { findProgramme, type Programme, type ProgrammeId } from "@/lib/programme-data";
+import { daysAway, taskFor, tasksThatWorked } from "@/lib/practice-tasks";
+import { disableProgrammeReminder, enableProgrammeReminder, notificationSupport, updateReminderTask } from "@/lib/programme-notifications";
+import {
+  currentProgrammeDay,
+  longestProgrammeStreak,
+  programmeStreak,
+  readProgrammeState,
+  settlePracticeDays,
+  writeProgrammeState,
+  type ProgrammeEnrollment,
+  type ProgrammeState,
+  type TaskAnswer,
+} from "@/lib/programme-storage";
 
-const sessionMoodIcons = ["grounded", "calm", "focus", "emotionally-lighter", "positive"] as const;
+// One Practice path (Kinverse's 14-day programme, our design system).
+// Start with a daily reminder time, then each day: a quick check in (how
+// the last task went, how you are, no typing needed), the sound Pause with
+// the day's exercise as its gentle thought, and a small task to carry into
+// your day, which the next check in asks about. Rhythm (streak) is shown
+// gently and never as a failure.
+type Stage = "overview" | "dashboard" | "checkin" | "complete";
 
-export function PracticePathScreen({ path }: { path: PracticePath }) {
+// How you are today: a few plain words, one tap.
+const FEELINGS = ["Steady", "Okay", "Tense", "Low", "Tired"];
+
+const TASK_ANSWERS: Array<{ id: TaskAnswer; label: string }> = [
+  { id: "yes", label: "Yes" },
+  { id: "partly", label: "Partly" },
+  { id: "not-yet", label: "Not yet" },
+];
+
+function newId() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `p-${Date.now()}`;
+}
+
+function latestEnrollment(state: ProgrammeState, id: ProgrammeId) {
+  return state.enrollments.filter((item) => item.issueId === id).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+}
+
+// The day just counted, if its "You showed up" hasn't been shown yet.
+function markCelebrated(state: ProgrammeState, enrollmentId: string): ProgrammeState {
+  return {
+    ...state,
+    enrollments: state.enrollments.map((enrollment) =>
+      enrollment.id === enrollmentId
+        ? { ...enrollment, completions: enrollment.completions.map((item) => (item.celebrated === false ? { ...item, celebrated: true } : item)) }
+        : enrollment,
+    ),
+  };
+}
+
+export function PracticePathScreen({ pathId }: { pathId: string }) {
   const router = useRouter();
-  const progress = useProgressStore();
-  const { chakra } = path;
+  const path = findProgramme(pathId);
+  const [state, setState] = useState<ProgrammeState>({ enrollments: [] });
+  const [stage, setStage] = useState<Stage>("overview");
+  const [loaded, setLoaded] = useState(false);
+  const [reminderTime, setReminderTime] = useState("20:00");
+  // The day open in the preview trail, before starting.
+  const [previewDay, setPreviewDay] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [note, setNote] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [taskAnswer, setTaskAnswer] = useState<TaskAnswer | undefined>(undefined);
+  const [feeling, setFeeling] = useState<string | undefined>(undefined);
+  const [rating, setRating] = useState<1 | 2 | 3 | 4 | 5>(3);
 
-  const completed = getPathCompletedCount(progress, path.id);
-  const total = chakra.sessions.length;
-  const status = getPathStatus(progress, path.id);
-  const progressPercent = (completed / total) * 100;
+  // Read local state after mount. A day counts once half its session has
+  // been listened to in one calendar day (lib/listening.ts), which can
+  // happen while its Pause plays on elsewhere in the app; the first time
+  // this screen sees a newly counted day, it says so. Survives React's
+  // development double-run of effects.
+  const justCompletedRef = useRef(false);
+  const [, setListeningTick] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    const refresh = (opening: boolean) => {
+      let next = settlePracticeDays() ?? readProgrammeState();
+      const enrollment = latestEnrollment(next, path.id);
+      if (enrollment?.completions.some((item) => item.celebrated === false)) {
+        next = markCelebrated(next, enrollment.id);
+        writeProgrammeState(next);
+        // The last day: nothing left to remind you of. Otherwise the
+        // reminder now asks about the task this day gave you.
+        if (enrollment.status === "completed") void disableProgrammeReminder();
+        else if (enrollment.reminderEnabled) {
+          const done = Math.max(...enrollment.completions.map((item) => item.day));
+          const actions = path.days.map((item) => item.action);
+          void updateReminderTask({ pathId: path.id, reminderTime: enrollment.reminderTime, task: taskFor(actions, enrollment.checkIns, done).task });
+        }
+        justCompletedRef.current = true;
+        haptic("success");
+        setStage("complete");
+      } else if (opening) {
+        setStage(justCompletedRef.current ? "complete" : enrollment ? "dashboard" : "overview");
+      }
+      setState(next);
+      setLoaded(true);
+    };
+    refresh(true);
+    // Listening saved while you're here (the Pause playing on) updates the day.
+    const onChange = () => {
+      setListeningTick((tick) => tick + 1);
+      refresh(false);
+    };
+    const unsubscribe = subscribePauseRecords(onChange);
+    return unsubscribe;
+  }, [path]);
 
-  const nextSession = chakra.sessions.find(
-    (session, index) => isSessionUnlocked(progress, chakra, index) && !progress.completedSessionKeys.includes(getSessionKey(chakra.id, session.id)),
-  );
+  if (!path) return null;
+  const { tone, Icon, category } = PATH_PRESENTATION[path.id];
+  const chakraId = chakraIdFromName(path.chakra);
+  const centre = chakraId ? findChakra(chakraId) : undefined;
+  const enrollment = latestEnrollment(state, path.id);
+  const dayNumber = enrollment ? currentProgrammeDay(enrollment) : 1;
+  const day = path.days[dayNumber - 1];
+  const savedCheckIn = enrollment?.checkIns.find((item) => item.day === dayNumber);
+  // The tasks the days give you (lib/practice-tasks.ts): a "Not yet" keeps one a day longer.
+  const actions = path.days.map((item) => item.action);
+  const checkIns = enrollment?.checkIns ?? [];
+  // The task the last day gave you, quoted back in today's check in (none on Day 1).
+  const lastTask = dayNumber > 1 ? taskFor(actions, checkIns, dayNumber - 1).task : undefined;
+  // The day just completed, and the task it gave.
+  const lastDone = enrollment?.completions.length ? Math.max(...enrollment.completions.map((item) => item.day)) : 0;
+  const given = lastDone ? taskFor(actions, checkIns, lastDone) : null;
+  // Back after a day or more away: a kind word, never a broken streak.
+  const lastActivity = enrollment ? (enrollment.completions.map((item) => item.completedAt).sort().at(-1) ?? enrollment.startedAt) : null;
+  const away = lastActivity && enrollment?.status === "active" ? daysAway(lastActivity) : 0;
+  // Day 14: the tasks you said you did, kept.
+  const keepsake = enrollment ? tasksThatWorked(actions, checkIns) : [];
+  // One day a day: done for today, the next opens tomorrow.
+  const opensTomorrow = enrollment ? enrollment.status === "active" && nextDayOpensTomorrow(enrollment.completions, PATH_LENGTH_DAYS) : false;
+
+  // Stopped part way: pick up where you left off.
+  const pendingRecord = enrollment?.pendingPause?.day === dayNumber ? getPauseRecord(enrollment.pendingPause.pauseRecordId) : undefined;
+  const pickUpAt = pendingRecord ? resumeAt(pendingRecord) : 0;
+  const partway = pendingRecord && pickUpAt > 0 ? pendingRecord : undefined;
+
+  const go = (next: Stage) => {
+    haptic("tap");
+    setStage(next);
+    window.scrollTo({ top: 0 });
+  };
+
+  // Today's card and today's stop on the trail both begin here.
+  const beginToday = () => {
+    setNote(savedCheckIn?.text ?? "");
+    setNoteOpen(Boolean(savedCheckIn?.text));
+    setTaskAnswer(savedCheckIn?.taskAnswer);
+    setFeeling(savedCheckIn?.feeling);
+    setRating(savedCheckIn?.rating ?? 3);
+    go("checkin");
+  };
+
+  const save = (next: ProgrammeState) => {
+    writeProgrammeState(next);
+    setState(next);
+  };
+
+  const startPath = async () => {
+    if (busy) return;
+    haptic("tap");
+    setBusy(true);
+    setNotice("");
+    let permission: NotificationPermission | "unsupported" = notificationSupport() ? Notification.permission : "unsupported";
+    // On only when a reminder will actually arrive: connected, or waiting
+    // for sign-in. Allowed notifications alone aren't enough.
+    let reminderOn = false;
+    try {
+      const result = await enableProgrammeReminder({ pathId: path.id, reminderTime });
+      permission = result.permission;
+      reminderOn = result.pushReady || Boolean(result.waitingForSignIn);
+      setNotice(result.message);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Your path is saved. The reminder could not be connected.");
+    }
+    const created: ProgrammeEnrollment = {
+      id: newId(),
+      issueId: path.id,
+      startedAt: new Date().toISOString(),
+      reminderTime,
+      reminderEnabled: reminderOn,
+      notificationPermission: permission,
+      checkIns: [],
+      completions: [],
+      status: "active",
+    };
+    save({ enrollments: [created, ...state.enrollments], activeEnrollmentId: created.id });
+    haptic("success");
+    setBusy(false);
+    setStage("dashboard");
+    window.scrollTo({ top: 0 });
+  };
+
+  // Saves the check in and starts the day's Pause, in one tap.
+  const checkInAndBegin = () => {
+    if (!enrollment || busy) return;
+    const checked: ProgrammeState = {
+      ...state,
+      enrollments: state.enrollments.map((item) =>
+        item.id === enrollment.id
+          ? {
+              ...item,
+              checkIns: [
+                ...item.checkIns.filter((entry) => entry.day !== dayNumber),
+                {
+                  day: dayNumber,
+                  text: note.trim(),
+                  rating,
+                  ...(lastTask && taskAnswer ? { taskAnswer } : {}),
+                  ...(feeling ? { feeling } : {}),
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+            }
+          : item,
+      ),
+    };
+    save(checked);
+    startDayPause(checked);
+  };
+
+  const pickUp = () => {
+    if (!partway || busy) return;
+    haptic("moment");
+    setBusy(true);
+    router.push(`/pause/player?session=${partway.id}&resume=1`);
+  };
+
+  const startDayPause = (current: ProgrammeState = state) => {
+    if (!enrollment || !day || busy) return;
+    haptic("moment");
+    setBusy(true);
+    // The day's Pause already exists: carry on with it, so every sitting
+    // today adds up (from the start if what's left can't make up the half).
+    if (pendingRecord) {
+      router.push(`/pause/player?session=${pendingRecord.id}&resume=1`);
+      return;
+    }
+    const base = composeRightNowPause(category);
+    // The day's own sound and tone, as the path was written: it grows
+    // from soft to clear over the two weeks.
+    const daySound = findBuiltInSound(day.sound);
+    const record = createPauseRecord({
+      ...base,
+      ...(daySound
+        ? {
+            builtInSoundId: daySound.id,
+            ambientSoundUrl: soundUrlFor(daySound, null) ?? undefined,
+            ambientTunedUrl: undefined,
+            ambientPlainUrl: undefined,
+            ambientGainDb: undefined,
+            ambientVolume: undefined,
+          }
+        : {}),
+      undertone: day.preset,
+      pauseType: "practice",
+      title: `${path.title} · Day ${dayNumber}`,
+      intentLabel: day.intention,
+      durationSeconds: day.minutes * 60,
+      requiresArrive: true,
+      arrivalGuidance: [day.title, "Let your body settle. Then begin."],
+      // The day's exercise is the first gentle thought of the Pause.
+      playbackCues: [{ kind: "guidance", lines: [day.exercise] }, ...base.playbackCues],
+      returnTo: `/practice/${path.id}`,
+    });
+    save({
+      ...current,
+      activeEnrollmentId: enrollment.id,
+      enrollments: current.enrollments.map((item) =>
+        item.id === enrollment.id ? { ...item, pendingPause: { day: dayNumber, pauseRecordId: record.id } } : item,
+      ),
+    });
+    router.push(`/pause/player?session=${record.id}`);
+  };
+
+  const restart = () => {
+    setReminderTime(enrollment?.reminderTime ?? "20:00");
+    // The completed run stays in history; starting again adds a new one.
+    go("overview");
+  };
+
+  const tint = `color-mix(in srgb, var(--ds-outcome-${tone}) 13%, var(--ds-surface))`;
+  const back = stage === "checkin" ? () => go("dashboard") : null;
 
   return (
-    <MvpShell>
-      <div className="mx-auto max-w-xl space-y-3.5">
-        <button
-          type="button"
-          onClick={() => router.push("/practice")}
-          className="grid h-10 w-10 place-items-center rounded-full border border-[var(--ip-border)] bg-white/70 text-[var(--ip-ink)]"
-          aria-label="Back to Practice Paths"
-        >
-          <span aria-hidden="true">‹</span>
-        </button>
-
-        <GlassCard className="p-5 text-center">
-          <span
-            className="mx-auto grid h-20 w-20 place-items-center rounded-full border"
-            style={{ borderColor: `${chakra.color}55`, color: chakra.color, background: `${chakra.color}14` }}
-          >
-            <ChakraGlyph chakraId={chakra.id} className="h-11 w-11" />
-          </span>
-          <h1 className="mt-3 font-serif text-2xl text-[var(--ip-ink)]">{path.label}</h1>
-          <p className="mt-1 text-sm leading-5 text-[var(--ip-body)]">{path.tagline}</p>
-          <div className="mt-2 flex justify-center">
-            <ChakraInspirationTag chakraId={chakra.id} />
-          </div>
-
-          <div className="mt-4">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-medium text-[var(--ip-ink)]">Day {completed} / {total}</span>
-              <span className="text-[var(--ip-muted)]">{status === "completed" ? "Completed" : "In progress"}</span>
-            </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--ip-lavender)]">
-              <div className="h-full rounded-full" style={{ width: `${progressPercent}%`, backgroundColor: chakra.color }} />
-            </div>
-          </div>
-
-          {nextSession ? (
-            <Link href={`/session/${chakra.id}/${nextSession.id}/setup`} className="mt-4 block">
-              <GoldButton className="w-full">Continue</GoldButton>
+    <PauseShell>
+      <div key={stage} className="ds-settle space-y-6 pb-4 pt-2">
+        <header className="flex items-center justify-between gap-2">
+          {back ? (
+            <button type="button" onClick={back} aria-label="Back" className="ds-icon-btn" style={backStyle}>
+              <IconChevronRight className="h-4 w-4" style={{ transform: "scaleX(-1)" }} />
+            </button>
+          ) : (
+            <Link href="/practice" aria-label="Back to Practice" className="ds-icon-btn" style={backStyle}>
+              <IconChevronRight className="h-4 w-4" style={{ transform: "scaleX(-1)" }} />
             </Link>
-          ) : null}
-        </GlassCard>
+          )}
+          <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style={{ background: tint }}>
+            <Icon className="h-3.5 w-3.5" />
+            <span className="ds-label">{path.title}</span>
+          </span>
+        </header>
 
-        <div className="space-y-2">
-          {chakra.sessions.map((session, index) => (
-            <PathSessionRow
-              key={session.id}
-              chakra={chakra}
-              session={session}
-              index={index}
-              completed={progress.completedSessionKeys.includes(getSessionKey(chakra.id, session.id))}
-              unlocked={isSessionUnlocked(progress, chakra, index)}
-            />
-          ))}
-        </div>
+        {!loaded ? null : stage === "overview" ? (
+          <>
+            {/* The whole path before you start: where it goes, what a day holds. */}
+            <span className="relative block h-36 overflow-hidden rounded-[var(--ds-radius-lg)]" aria-hidden="true">
+              <PathScene pathId={path.id} className="absolute inset-0 h-full w-full" />
+            </span>
+            <div>
+              <p className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
+                A 14-day path
+              </p>
+              <h1 className="ds-display mt-2 text-[1.85rem]">{path.title}</h1>
+              <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                {path.description}
+              </p>
+              {chakraId ? (
+                <Link
+                  href={`/chakras/${chakraId}?from=practice`}
+                  className="ds-tap mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[0.8rem] font-medium"
+                  style={{ background: tint }}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ background: findChakra(chakraId)?.color }} aria-hidden="true" />
+                  Inspired by the {findChakra(chakraId)?.name} · {path.frequencyHz} Hz
+                  <IconChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : null}
+            </div>
+
+            <section aria-labelledby="preview-title" className="space-y-3">
+              <div className="flex items-baseline justify-between">
+                <h2 id="preview-title" className="ds-h3">
+                  Your 14 days
+                </h2>
+                <span className="ds-caption">Swipe, and tap a day to look ahead</span>
+              </div>
+              <div className="overflow-hidden rounded-[var(--ds-radius-lg)] px-2 py-3" style={{ background: `color-mix(in srgb, var(--ds-outcome-${tone}) 7%, var(--ds-surface))` }}>
+                <PathTrail
+                  path={path}
+                  enrollment={null}
+                  today={null}
+                  tone={tone}
+                  onBeginToday={() => {}}
+                  preview={{
+                    selected: previewDay,
+                    onSelect: (selectedDay) => {
+                      setPreviewDay(selectedDay);
+                      // The day's card sits under the trail: bring it into view if it isn't.
+                      window.requestAnimationFrame(() =>
+                        document.getElementById("day-peek")?.scrollIntoView({
+                          block: "nearest",
+                          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                        }),
+                      );
+                    },
+                  }}
+                />
+              </div>
+              <div id="day-peek" className="scroll-mb-28">{path.days[previewDay - 1] ? <DayPeek day={path.days[previewDay - 1]} tone={tone} total={path.days.length} /> : null}</div>
+            </section>
+
+            <DayAnatomy path={path} tone={tone} />
+            <PathBuild path={path} tone={tone} centre={centre} />
+            <section className="ds-card px-5 py-4">
+              <label htmlFor="reminder-time" className="ds-h3 block">
+                A daily time for your Practice
+              </label>
+              <p className="mt-1 text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
+                We&rsquo;ll send a gentle reminder. You can change it anytime.
+              </p>
+              <input
+                id="reminder-time"
+                type="time"
+                value={reminderTime}
+                onChange={(event) => setReminderTime(event.target.value)}
+                className="ds-field ds-num mt-3 text-[1.05rem]"
+              />
+            </section>
+            {notice ? <p role="status" className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>{notice}</p> : null}
+            <button type="button" onClick={() => void startPath()} disabled={busy} className="ds-filled w-full">
+              {busy ? "Setting up your path" : `Start ${path.title}`}
+            </button>
+          </>
+        ) : null}
+
+        {loaded && stage === "dashboard" && enrollment ? (
+          <>
+            <span className="relative block h-28 overflow-hidden rounded-[var(--ds-radius-lg)]" aria-hidden="true">
+              <PathScene pathId={path.id} className="absolute inset-0 h-full w-full" />
+            </span>
+            <div>
+              <h1 className="ds-display text-[1.85rem]">{path.title}</h1>
+              <p className="mt-1.5 text-[0.95rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                Small actions, repeated gently.
+              </p>
+            </div>
+            {/* Back after time away: no rhythm count to make it feel broken. */}
+            <dl className={`ds-card grid ${away > 0 ? "grid-cols-2" : "grid-cols-3"} divide-x py-4 text-center`}>
+              <Stat value={enrollment.completions.length} label={`of ${PATH_LENGTH_DAYS} days`} />
+              {away > 0 ? null : <Stat value={programmeStreak(enrollment)} label="day rhythm" />}
+              <Stat value={longestProgrammeStreak(enrollment)} label="longest" />
+            </dl>
+            {enrollment.status === "completed" ? (
+              <section className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: tint }}>
+                <p className="ds-label uppercase">14 days complete</p>
+                <h2 className="ds-h2 mt-2">You built this, day by day.</h2>
+                <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                  Revisit any day below, or begin the path again whenever you like.
+                </p>
+                <button type="button" onClick={restart} className="ds-outlined mt-4 w-full">
+                  Begin again
+                </button>
+              </section>
+            ) : opensTomorrow ? (
+              <section className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: tint }}>
+                <p className="ds-label uppercase" style={{ color: "var(--ds-text-secondary)" }}>
+                  Day {dayNumber} · Tomorrow
+                </p>
+                <h2 className="ds-h2 mt-2">Day {dayNumber} opens tomorrow.</h2>
+                <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                  Carry today&rsquo;s task with you.
+                </p>
+                {given ? (
+                  <p className="mt-3 rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.95rem] leading-6" style={{ background: "var(--ds-surface)" }}>
+                    {given.task}
+                  </p>
+                ) : null}
+              </section>
+            ) : day && partway ? (
+              <section className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: tint }}>
+                <p className="ds-label ds-num uppercase" style={{ color: "var(--ds-text-secondary)" }}>
+                  Day {dayNumber} · {Math.floor(pickUpAt / 60)} of {day.minutes} min
+                </p>
+                <h2 className="ds-h2 mt-2">{day.title}</h2>
+                <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                  {day.intention}
+                </p>
+                <button type="button" onClick={pickUp} disabled={busy} className="ds-filled mt-4 w-full">
+                  Pick up where you left off
+                </button>
+              </section>
+            ) : day && away > 0 ? (
+              <section className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: tint }}>
+                <p className="ds-label uppercase" style={{ color: "var(--ds-text-secondary)" }}>
+                  Welcome back
+                </p>
+                <h2 className="ds-h2 mt-2">Pick up at Day {dayNumber}?</h2>
+                <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                  Your path waited for you. {day.title}.
+                </p>
+                <p className="ds-caption ds-num mt-3">
+                  {day.minutes} min · {path.frequencyHz} Hz
+                </p>
+                <button type="button" onClick={beginToday} className="ds-filled mt-4 w-full">
+                  Pick up at Day {dayNumber}
+                </button>
+              </section>
+            ) : day ? (
+              <section className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: tint }}>
+                <p className="ds-label uppercase" style={{ color: "var(--ds-text-secondary)" }}>
+                  Day {dayNumber}
+                </p>
+                <h2 className="ds-h2 mt-2">{day.title}</h2>
+                <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                  {day.intention}
+                </p>
+                <p className="ds-caption ds-num mt-3">
+                  {day.minutes} min · {path.frequencyHz} Hz
+                </p>
+                <button type="button" onClick={beginToday} className="ds-filled mt-4 w-full">
+                  Begin today&rsquo;s Practice
+                </button>
+              </section>
+            ) : null}
+            <section aria-labelledby="trail-title" className="space-y-3">
+              <div className="flex items-baseline justify-between">
+                <h2 id="trail-title" className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
+                  Your path
+                </h2>
+                <span className="ds-caption">Swipe to see all {path.days.length} days</span>
+              </div>
+              <div className="overflow-hidden rounded-[var(--ds-radius-lg)] px-2 py-4" style={{ background: `color-mix(in srgb, var(--ds-outcome-${tone}) 7%, var(--ds-surface))` }}>
+                <PathTrail
+                  path={path}
+                  enrollment={enrollment}
+                  today={enrollment.status === "completed" ? null : dayNumber}
+                  tomorrow={opensTomorrow}
+                  tone={tone}
+                  onBeginToday={partway ? pickUp : beginToday}
+                />
+              </div>
+            </section>
+            <p className="ds-caption">
+              Daily reminder ·{" "}
+              {enrollment.reminderEnabled ? `on at ${enrollment.reminderTime}` : `${enrollment.reminderTime}, reminders are off`}
+            </p>
+            {/* Behind a tap once you've started: the path at a glance. */}
+            <details className="path-build group">
+              <summary className="ds-tap flex min-h-11 cursor-pointer list-none items-center justify-between rounded-[var(--ds-radius-md)] px-1 text-[0.95rem] font-semibold [&::-webkit-details-marker]:hidden">
+                How this path is built
+                <IconChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" style={{ color: "var(--ds-text-muted)" }} />
+              </summary>
+              <div className="mt-2">
+                <PathBuild path={path} tone={tone} centre={centre} titled={false} />
+              </div>
+            </details>
+          </>
+        ) : null}
+
+        {loaded && stage === "checkin" && day ? (
+          <>
+            <div>
+              <p className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
+                Day {dayNumber} · Before today&rsquo;s sound
+              </p>
+              <h1 className="ds-display mt-2 text-[1.6rem]">{day.title}</h1>
+            </div>
+
+            {lastTask ? (
+              <fieldset className="rounded-[var(--ds-radius-lg)] px-5 py-4" style={{ background: tint }}>
+                <legend className="sr-only">Did you get to the task from last time?</legend>
+                <p className="text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                  Last time you planned to:
+                </p>
+                <p className="mt-1 text-[1rem] italic leading-6">{lastTask}</p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {TASK_ANSWERS.map((answer) => (
+                    <button
+                      key={answer.id}
+                      type="button"
+                      aria-pressed={taskAnswer === answer.id}
+                      onClick={() => {
+                        haptic("tap");
+                        setTaskAnswer(taskAnswer === answer.id ? undefined : answer.id);
+                      }}
+                      className="ds-chip justify-center"
+                    >
+                      {answer.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+
+            <fieldset>
+              <legend className="ds-h3">How are you today?</legend>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {FEELINGS.map((word) => (
+                  <button
+                    key={word}
+                    type="button"
+                    aria-pressed={feeling === word}
+                    onClick={() => {
+                      haptic("tap");
+                      setFeeling(feeling === word ? undefined : word);
+                    }}
+                    className="ds-chip"
+                  >
+                    {word}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>
+                <span className="block text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                  {day.checkInPrompt}
+                </span>
+                <span className="ds-h3 block">How strongly did it affect you?</span>
+              </legend>
+              <div className="mt-3 grid grid-cols-5 gap-2">
+                {([1, 2, 3, 4, 5] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={rating === value}
+                    onClick={() => {
+                      haptic("tap");
+                      setRating(value);
+                    }}
+                    className="ds-chip ds-num justify-center !px-0 text-base"
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+              <div className="ds-caption mt-1.5 flex justify-between">
+                <span>Very little</span>
+                <span>A lot</span>
+              </div>
+            </fieldset>
+
+            {noteOpen ? (
+              <label className="ds-settle block">
+                <span className="ds-caption">Saved privately to your journal</span>
+                <textarea
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="A few words, if you like"
+                  rows={3}
+                  autoFocus
+                  className="ds-field mt-1.5 resize-none leading-6"
+                />
+              </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("tap");
+                  setNoteOpen(true);
+                }}
+                className="ds-tap -my-2 inline-flex min-h-11 items-center gap-1.5 rounded-full text-sm font-semibold"
+                style={{ color: "var(--ds-accent)" }}
+              >
+                <IconPencil className="h-4 w-4" />
+                Add a note
+              </button>
+            )}
+
+            <button type="button" onClick={checkInAndBegin} disabled={busy} className="ds-filled w-full">
+              {busy ? "Starting your Pause" : "Begin my Pause"}
+            </button>
+          </>
+        ) : null}
+
+        {loaded && stage === "complete" && enrollment ? (
+          <div className="grid justify-items-center gap-5 pt-6 text-center">
+            <span className="relative grid h-32 w-32 place-items-center" aria-hidden="true">
+              <span className="celebrate-glow ds-breathe absolute inset-0 rounded-full" />
+              <span className="relative grid h-14 w-14 place-items-center rounded-full" style={{ background: "#e0a868", color: "#fff" }}>
+                <IconCheck className="h-7 w-7" />
+              </span>
+            </span>
+            <div>
+              <p className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
+                {enrollment.status === "completed" ? "14 days complete" : `Day ${enrollment.completions.length} complete`}
+              </p>
+              <h1 className="ds-display mt-2 text-[1.75rem]">
+                {enrollment.status === "completed" ? "You completed this path." : "You showed up."}
+              </h1>
+              <p className="mx-auto mt-2 max-w-[20rem] text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                {enrollment.status === "completed"
+                  ? "Fourteen small days. What helped is yours to keep."
+                  : given?.carried
+                    ? "A small practice still counts, whatever happened with the task."
+                    : "A small practice still counts. Let the task carry into the rest of your day."}
+              </p>
+            </div>
+            {enrollment.status === "completed" ? (
+              keepsake.length > 0 ? (
+                <section className="journal-paper relative w-full rounded-[var(--ds-radius-lg)] px-5 pb-4 pt-6 text-left">
+                  <span className="journal-tape" aria-hidden="true" />
+                  <p className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
+                    What worked for you
+                  </p>
+                  <ul className="mt-2 space-y-2">
+                    {keepsake.map((task) => (
+                      <li key={task} className="flex gap-2.5 text-[0.95rem] leading-6">
+                        <IconCheck className="mt-1 h-4 w-4 shrink-0" style={{ color: "var(--ds-success)" }} />
+                        {task}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="ds-caption mt-3">Saved to your Journey</p>
+                </section>
+              ) : null
+            ) : given ? (
+              <section className="ds-card w-full px-5 py-4 text-left">
+                <p className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
+                  Carry this with you
+                </p>
+                {given.carried ? (
+                  <p className="mt-1 text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                    The same one, one more day. No rush.
+                  </p>
+                ) : null}
+                <p className="mt-1 text-[0.95rem] leading-6">{given.task}</p>
+              </section>
+            ) : null}
+            <button type="button" onClick={() => go("dashboard")} className="ds-filled w-full">
+              Back to your path
+            </button>
+          </div>
+        ) : null}
+
       </div>
-    </MvpShell>
+    </PauseShell>
   );
 }
 
-function PathSessionRow({
-  chakra,
-  session,
-  index,
-  completed,
-  unlocked,
-}: {
-  chakra: ChakraDefinition;
-  session: SessionDefinition;
-  index: number;
-  completed: boolean;
-  unlocked: boolean;
-}) {
-  const name = session.name.replace(chakra.name.replace(" Chakra", ""), "").trim();
+const backStyle = { background: "var(--ds-surface)", color: "var(--ds-text)", boxShadow: "var(--ds-elevation-1)" };
 
-  const content = (
-    <>
-      <span
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full border"
-        style={{
-          borderColor: completed || unlocked ? `${chakra.color}55` : "var(--ip-border)",
-          color: completed || unlocked ? chakra.color : "var(--ip-muted)",
-          background: completed ? `${chakra.color}1c` : "white",
-        }}
-      >
-        <MoodLineIcon moodId={sessionMoodIcons[index]} className="h-6 w-6" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-serif text-base text-[var(--ip-ink)]">{index + 1}. {name}</span>
-        <span className="mt-0.5 block text-xs text-[var(--ip-muted)]">{session.durationMinutes} min</span>
-      </span>
-      <span
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full border text-xs"
-        style={{
-          borderColor: completed || unlocked ? `${chakra.color}55` : "var(--ip-border)",
-          color: completed || unlocked ? chakra.color : "var(--ip-muted)",
-          background: completed ? `${chakra.color}1c` : "transparent",
-        }}
-      >
-        {completed ? "✓" : unlocked ? "▶" : "🔒"}
-      </span>
-    </>
-  );
-
-  if (!unlocked) {
-    return <GlassCard className="flex items-center gap-3 p-3 opacity-60">{content}</GlassCard>;
-  }
-
+function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <Link href={`/session/${chakra.id}/${session.id}/setup`} className="block">
-      <GlassCard className="flex items-center gap-3 p-3 transition active:scale-[0.99]">{content}</GlassCard>
-    </Link>
+    <div className="px-1">
+      <dt className="sr-only">{label}</dt>
+      <dd className="ds-num text-[1.45rem] leading-tight">{value}</dd>
+      <dd className="ds-caption">{label}</dd>
+    </div>
   );
 }
+
+export type { Programme };

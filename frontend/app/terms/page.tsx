@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { OPERATOR_COUNTRY, OPERATOR_NAME, PASS_DAYS, PASS_PRICE_INR } from "@inner-pause/shared";
+import { OPERATOR_COUNTRY, OPERATOR_NAME, PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
 
 import { LegalPage, SupportEmail, type LegalSection } from "@/components/legal-page";
 
@@ -50,11 +50,19 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          The Pass costs ₹{PASS_PRICE_INR}, inclusive of applicable taxes, and gives you the Pass features for {PASS_DAYS} days from
-          purchase.
+          Every new account can try {TRIAL_PAUSES} Pauses free. After that, starting a Pause needs the Pass.
         </li>
-        <li>It&apos;s a one-time payment, not a subscription. It never renews or charges you again by itself.</li>
-        <li>Buying again while your Pass is active adds {PASS_DAYS} days after its current end.</li>
+        <li>
+          The Pass costs ₹{PASS_PRICE_INR} for one year, inclusive of applicable taxes
+          {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? <> (a launch offer; the regular price is ₹{PASS_LIST_PRICE_INR})</> : null}, and
+          gives you every Pause and Pass feature for {PASS_DURATION_DAYS} days from the day you pay.
+        </li>
+        <li>
+          It doesn&apos;t renew by itself or charge you again. We email you before it ends; buying another year while it&apos;s still
+          on adds the year to its end date.
+        </li>
+        <li>When the Pass ends, your journal and everything you&apos;ve saved stay on your account.</li>
+        <li>A Pass bought earlier for life stays for life.</li>
         <li>The Pass is linked to your account. Payments are processed by Razorpay.</li>
         <li>
           Refunds follow our{" "}
@@ -89,8 +97,8 @@ const sections: LegalSection[] = [
     heading: "Changes to Inner Pause",
     body: (
       <p>
-        We keep improving Inner Pause, so features may change. If we stop offering a Pass feature you&apos;ve paid for before your Pass ends,
-        we&apos;ll offer a fair refund for the unused time.
+        We keep improving Inner Pause, so features may change. If we stop offering a Pass feature you&apos;ve paid for, we&apos;ll replace
+        it with one of similar value or offer a fair refund.
       </p>
     ),
   },

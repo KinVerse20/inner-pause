@@ -6,9 +6,11 @@ import { useEffect, useState } from "react";
 
 import type { PublicCard } from "@inner-pause/shared";
 
-import { LandscapeScene } from "@/components/landscape-scene";
+import { isEmblemId, OutcomeEmblem } from "@/components/outcome-emblem";
 import { IconChevronRight } from "@/components/pause-icons";
+import { TileMotif } from "@/components/tile-motif";
 import { PauseShell } from "@/components/pause-shell";
+import { haptic } from "@/lib/haptics";
 import { Stagger, StaggerItem } from "@/components/reveal";
 import { getCard, subscribeAppContent } from "@/lib/content-store";
 import { composeCardPause } from "@/lib/pause-engine";
@@ -51,10 +53,12 @@ export function CategorySoundsScreen({ cardId }: { cardId: string }) {
   const category = card;
   const sounds = card.sounds;
 
-  const start = (soundId: string | null) => {
+  // undefined = the card's default (or the user's library sound); null = no sound.
+  const start = (soundId: string | null | undefined) => {
     if (startingId) return;
-    setStartingId(soundId ?? "none");
-    const record = createPauseRecord(composeCardPause(card, { ambientSoundId: soundId }));
+    haptic("moment");
+    setStartingId(soundId ?? (soundId === null ? "none" : "default"));
+    const record = createPauseRecord(composeCardPause(card, soundId === undefined ? {} : { ambientSoundId: soundId }));
     router.push(`/pause/player?session=${record.id}`);
   };
 
@@ -71,21 +75,36 @@ export function CategorySoundsScreen({ cardId }: { cardId: string }) {
               <IconChevronRight className="h-3.5 w-3.5" style={{ transform: "scaleX(-1)" }} />
               Home
             </Link>
-            <h1 className="mt-2 ds-display text-[1.85rem]">{category.label}</h1>
-            <p className="mt-1 text-sm" style={{ color: "var(--ds-text-secondary)" }}>
+          </header>
+        </StaggerItem>
+
+        {/* The tile you tapped, opened: its colour, motif and emblem. */}
+        <StaggerItem>
+          <section
+            className="outcome-tile relative overflow-hidden rounded-[var(--ds-radius-lg)] px-5 pb-6 pt-7 text-center"
+            style={{
+              ["--tile-color" as string]: `var(--ds-outcome-${category.tone})`,
+              background: `radial-gradient(90% 80% at 50% 0%, color-mix(in srgb, var(--ds-outcome-${category.tone}) 22%, transparent) 0%, transparent 70%), var(--ds-surface)`,
+              boxShadow: "var(--ds-elevation-1)",
+            }}
+          >
+            <TileMotif id={category.id} />
+            {isEmblemId(category.id) ? <OutcomeEmblem id={category.id} className="relative mx-auto h-20 w-20" /> : null}
+            <h1 className="relative mt-3 ds-display text-[1.85rem]">{category.label}</h1>
+            <p className="relative mt-1 text-[0.95rem]" style={{ color: "var(--ds-text-secondary)" }}>
               {category.tagline}. Choose a sound to begin.
             </p>
-          </header>
+          </section>
         </StaggerItem>
 
         <StaggerItem>
           {sounds.length === 0 ? (
             <div className="ds-card space-y-3 px-5 py-6 text-center">
-              <p className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>
-                No sounds have been added to {category.label} yet.
+              <p className="text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+                Begin with your usual sound. You can change it while you listen.
               </p>
-              <button type="button" onClick={() => start(null)} disabled={startingId !== null} className="ds-filled ds-tap">
-                Start Pause
+              <button type="button" onClick={() => start(undefined)} disabled={startingId !== null} className="ds-filled">
+                {startingId ? "Starting your Pause" : "Start Pause"}
               </button>
             </div>
           ) : (
@@ -103,12 +122,15 @@ export function CategorySoundsScreen({ cardId }: { cardId: string }) {
                       // eslint-disable-next-line @next/next/no-img-element -- admin-uploaded image served by the backend, not a build-time asset
                       <img src={sound.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
                     ) : (
-                      <LandscapeScene variant="day" className="absolute inset-0 h-full w-full scale-110" />
+                      <span
+                        className="absolute inset-0"
+                        style={{ background: `radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--ds-outcome-${card.tone}) 34%, var(--ds-surface)), color-mix(in srgb, var(--ds-outcome-${card.tone}) 12%, var(--ds-surface)))` }}
+                      />
                     )}
                   </span>
                   <span className="block px-3.5 py-3">
                     <span className="block text-[0.95rem] font-semibold leading-snug">
-                      {startingId === sound.soundId ? "Preparing…" : sound.name}
+                      {startingId === sound.soundId ? "Starting" : sound.name}
                     </span>
                     {sound.description ? (
                       <span className="mt-0.5 block text-[0.75rem] leading-snug" style={{ color: "var(--ds-text-secondary)" }}>

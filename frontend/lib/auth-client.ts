@@ -1,14 +1,14 @@
 import type { PassState } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
+import { readSource } from "@/lib/install-prompt";
+import { forgetJournalBackupOnThisDevice } from "@/lib/journal-sync";
 
 export interface AuthUser {
   id: string;
   email: string;
   fullName: string;
   phone: string;
-  /** Derived server-side from ADMIN_EMAILS; grants access to /admin. */
-  isAdmin?: boolean;
   /** The account's Inner Pause Pass. */
   pass?: PassState;
 }
@@ -26,7 +26,8 @@ export async function signup(input: { email: string; password: string; fullName:
   const response = await apiFetch("/api/auth/signup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    // The ad that brought them, if they came through /install.
+    body: JSON.stringify({ ...input, source: readSource() ?? undefined }),
   });
   if (!response.ok) throw new Error(await readError(response));
   const payload = (await response.json()) as { user: AuthUser };
@@ -45,6 +46,7 @@ export async function login(input: { email: string; password: string }) {
 }
 
 export async function logout() {
+  forgetJournalBackupOnThisDevice();
   await apiFetch("/api/auth/logout", { method: "POST" });
 }
 
@@ -90,6 +92,14 @@ export async function updateProfile(input: { fullName?: string; phone?: string }
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
+  if (!response.ok) throw new Error(await readError(response));
+  const payload = (await response.json()) as { user: AuthUser };
+  return payload.user;
+}
+
+/** Dev-only: signs in as the local test listener (app/local-test-sign-in). */
+export async function testSignIn() {
+  const response = await apiFetch("/api/auth/test-sign-in", { method: "POST" });
   if (!response.ok) throw new Error(await readError(response));
   const payload = (await response.json()) as { user: AuthUser };
   return payload.user;

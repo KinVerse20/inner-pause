@@ -2,15 +2,21 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { IconChevronRight, IconMic, IconPencil } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { Reveal } from "@/components/reveal";
 import type { BigMomentMode } from "@/lib/big-moment-engine";
+import { MAX_TELL_EMOTIONS, tellEmotions } from "@inner-pause/shared";
+
+import { haptic } from "@/lib/haptics";
 import { interpretTellInput, tellChips } from "@/lib/tell-interpreter";
 import { createTellEntry } from "@/lib/tell-storage";
 import { useVoiceTranscription } from "@/lib/use-voice-transcription";
+import { SpeechLanguageToggle } from "@/components/speech-language-toggle";
+import { PassGateCard } from "@/components/pass-gate-card";
+import { useAppAccess } from "@/lib/trial";
 
 type Mode = "write" | "speak";
 
@@ -36,8 +42,15 @@ export function TellComposeScreen() {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [writeText, setWriteText] = useState("");
   const [selectedChips, setSelectedChips] = useState<string[]>([]);
+  // Kinverse's "Choose how you feel": up to four feelings, no writing needed.
+  const [selectedEmotions, setSelectedEmotions] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const voice = useVoiceTranscription();
+  // Signed out may still say what's on their mind: the Pause it leads to
+  // asks them to sign in (and keeps what they said). Only a used trial
+  // without the Pass closes Tell, before anything is typed.
+  const access = useAppAccess();
+  const closed = access === "pass";
 
   const currentText = mode === "speak" ? voice.transcript : writeText;
 
@@ -45,13 +58,12 @@ export function TellComposeScreen() {
   // rather than requiring a second tap — start() call happens inside the
   // effect, but the resulting setState calls live inside the hook's own
   // async callbacks, not synchronously in this effect body.
-  const autoStartedRef = useRef(false);
+  // No "started already" guard: React's development remount stops the
+  // first recognition, so starting again is what keeps it listening.
   useEffect(() => {
-    if (initialMode !== "speak" || autoStartedRef.current) return;
-    autoStartedRef.current = true;
-    voice.start();
+    if (initialMode === "speak" && access !== null && !closed) voice.start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialMode]);
+  }, [initialMode, access]);
 
   // Explicit, event-driven carry-over between modes — not an effect — so
   // switching Write <-> Speak keeps whatever was already said/typed intact.
@@ -62,17 +74,31 @@ export function TellComposeScreen() {
     setMode(next);
   };
 
+  const toggleEmotion = (emotion: string) => {
+    haptic("tap");
+    setSelectedEmotions((current) =>
+      current.includes(emotion)
+        ? current.filter((item) => item !== emotion)
+        : current.length >= MAX_TELL_EMOTIONS
+          ? current
+          : [...current, emotion],
+    );
+  };
+
   const toggleChip = (chip: string) => {
+    haptic("tap");
     setSelectedChips((current) => (current.includes(chip) ? current.filter((item) => item !== chip) : [...current, chip]));
   };
 
   const handleSubmit = async () => {
-    const trimmed = currentText.trim();
+    const trimmed = currentText.trim() || selectedEmotions.join(", ");
     if (!trimmed || submitting) return;
+    haptic("tap");
     setSubmitting(true);
     voice.stop();
-    const interpretation = await interpretTellInput(trimmed, selectedChips, momentMode);
-    const entry = createTellEntry({ text: trimmed, source: mode, chips: selectedChips, interpretation, momentMode });
+    const chips = [...selectedChips, ...selectedEmotions];
+    const interpretation = await interpretTellInput(trimmed, chips, momentMode);
+    const entry = createTellEntry({ text: trimmed, source: mode, chips, interpretation, momentMode });
     router.push(`/tell/recommended?entry=${entry.id}`);
   };
 
@@ -99,115 +125,153 @@ export function TellComposeScreen() {
           ) : null}
         </header>
 
-        <div className="inline-flex rounded-full p-1" style={{ background: "var(--ds-accent-soft)" }}>
-          {(["write", "speak"] as Mode[]).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => switchMode(item)}
-              aria-pressed={mode === item}
-              className="ds-tap inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-              style={{
-                background: mode === item ? "var(--ds-accent)" : "transparent",
-                color: mode === item ? "var(--ds-accent-on)" : "var(--ds-text-secondary)",
-              }}
-            >
-              {item === "write" ? <IconPencil className="h-4 w-4" /> : <IconMic className="h-4 w-4" />}
-              {item === "write" ? "Write" : "Speak"}
-            </button>
-          ))}
-        </div>
+        {closed ? <PassGateCard need="pass" redirectTo="/tell" what="tell Inner Pause what's on your mind" /> : null}
 
-        {mode === "speak" ? (
-          <section aria-label="Speak" className="ds-card space-y-3 px-4 py-4">
-            <div className="grid place-items-center gap-2 py-2 text-center">
+        {closed ? null : (
+          <>
+
+          <div className="inline-flex rounded-full p-1" style={{ background: "var(--ds-accent-soft)" }}>
+            {(["write", "speak"] as Mode[]).map((item) => (
               <button
+                key={item}
                 type="button"
-                onClick={voice.status === "listening" ? voice.stop : voice.start}
-                aria-pressed={voice.status === "listening"}
-                aria-label={voice.status === "listening" ? "Stop listening" : "Start speaking"}
-                className="ds-tap relative grid h-16 w-16 place-items-center rounded-full border focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ds-accent)]"
+                onClick={() => switchMode(item)}
+                aria-pressed={mode === item}
+                className="ds-tap inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
                 style={{
-                  borderColor: voice.status === "listening" ? "var(--ds-accent)" : "var(--ds-border)",
-                  background: voice.status === "listening" ? "var(--ds-accent-soft)" : "var(--ds-bg)",
-                  color: "var(--ds-accent)",
+                  background: mode === item ? "var(--ds-accent)" : "transparent",
+                  color: mode === item ? "var(--ds-accent-on)" : "var(--ds-text-secondary)",
                 }}
               >
-                <IconMic className="h-6 w-6" />
+                {item === "write" ? <IconPencil className="h-4 w-4" /> : <IconMic className="h-4 w-4" />}
+                {item === "write" ? "Write" : "Speak"}
               </button>
-              <p className="text-sm font-medium">
-                {voice.status === "listening" ? "Listening…" : "Tap to speak"}
-              </p>
-              {voice.status === "listening" ? (
+            ))}
+          </div>
+
+          {mode === "speak" ? (
+            <section aria-label="Speak" className="ds-card space-y-3 px-4 py-4">
+              <div className="grid place-items-center gap-2 py-2 text-center">
                 <button
                   type="button"
-                  onClick={voice.cancel}
-                  className="text-xs font-medium underline decoration-dotted underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-                  style={{ color: "var(--ds-text-secondary)" }}
+                  onClick={voice.status === "listening" ? voice.stop : voice.start}
+                  aria-pressed={voice.status === "listening"}
+                  aria-label={voice.status === "listening" ? "Stop listening" : "Start speaking"}
+                  className="ds-tap relative grid h-16 w-16 place-items-center rounded-full border focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ds-accent)]"
+                  style={{
+                    borderColor: voice.status === "listening" ? "var(--ds-accent)" : "var(--ds-border)",
+                    background: voice.status === "listening" ? "var(--ds-accent-soft)" : "var(--ds-bg)",
+                    color: "var(--ds-accent)",
+                  }}
                 >
-                  Cancel
+                  <IconMic className="h-6 w-6" />
                 </button>
-              ) : null}
-            </div>
-
-            {voice.error ? (
-              <p className="text-xs" style={{ color: "var(--ds-error)" }}>
-                {voice.error}
-              </p>
-            ) : null}
-
-            <textarea
-              value={voice.transcript}
-              onChange={(event) => voice.setTranscript(event.target.value)}
-              placeholder="Your words will appear here — edit anytime before continuing."
-              rows={4}
-              className="w-full resize-none rounded-[var(--ds-radius-sm)] border bg-transparent p-3 text-sm leading-6 outline-none placeholder:text-[var(--ds-text-muted)]"
-              style={{ borderColor: "var(--ds-border)", color: "var(--ds-text)" }}
-            />
-          </section>
-        ) : (
-          <textarea
-            value={writeText}
-            onChange={(event) => setWriteText(event.target.value)}
-            placeholder="What's happening? What's on your mind?"
-            rows={6}
-            autoFocus
-            className="ds-field min-h-[10rem] resize-none text-base leading-6"
-          />
-        )}
-
-        {currentText.trim() ? (
-          <section aria-label="Optional context">
-            <p className="text-xs font-medium" style={{ color: "var(--ds-text-secondary)" }}>
-              Anything else? (optional)
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {tellChips.map((chip) => {
-                const active = selectedChips.includes(chip);
-                return (
+                <p className="text-sm font-medium">
+                  {voice.status === "listening" ? "Listening…" : "Tap to speak"}
+                </p>
+                <SpeechLanguageToggle language={voice.language} onChange={voice.setLanguage} />
+                {voice.status === "listening" ? (
                   <button
-                    key={chip}
                     type="button"
-                    aria-pressed={active}
-                    onClick={() => toggleChip(chip)}
-                    className="ds-chip ds-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                    onClick={voice.cancel}
+                    className="text-xs font-medium underline decoration-dotted underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                    style={{ color: "var(--ds-text-secondary)" }}
                   >
-                    {chip}
+                    Cancel
                   </button>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
+                ) : null}
+              </div>
 
-        <button
-          type="button"
-          disabled={!currentText.trim() || submitting}
-          onClick={handleSubmit}
-          className="ds-filled ds-tap w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          {submitting ? "Finding the right Pause…" : "Continue"}
-        </button>
+              {voice.error ? (
+                <p className="text-xs" style={{ color: "var(--ds-error)" }}>
+                  {voice.error}
+                </p>
+              ) : null}
+
+              <textarea
+                value={voice.transcript}
+                onChange={(event) => voice.setTranscript(event.target.value)}
+                placeholder="Your words will appear here. Edit them before continuing."
+                rows={4}
+                className="w-full resize-none rounded-[var(--ds-radius-sm)] border bg-transparent p-3 text-sm leading-6 outline-none placeholder:text-[var(--ds-text-muted)]"
+                style={{ borderColor: "var(--ds-border)", color: "var(--ds-text)" }}
+              />
+            </section>
+          ) : (
+            <textarea
+              value={writeText}
+              onChange={(event) => setWriteText(event.target.value)}
+              placeholder="What's happening? What's on your mind?"
+              rows={6}
+              autoFocus
+              className="ds-field min-h-[10rem] resize-none text-base leading-6"
+            />
+          )}
+
+          {currentText.trim() ? (
+            <section aria-label="Optional context">
+              <p className="text-xs font-medium" style={{ color: "var(--ds-text-secondary)" }}>
+                Anything else? (optional)
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {tellChips.map((chip) => {
+                  const active = selectedChips.includes(chip);
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleChip(chip)}
+                      className="ds-chip ds-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {!currentText.trim() || selectedEmotions.length > 0 ? (
+            <section aria-labelledby="tell-emotions-title">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id="tell-emotions-title" className="ds-h3">
+                  {currentText.trim() ? "How you feel" : "Or choose how you feel"}
+                </h2>
+                <span className="ds-caption ds-num">
+                  {selectedEmotions.length} of {MAX_TELL_EMOTIONS}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {tellEmotions.map((emotion) => {
+                  const active = selectedEmotions.includes(emotion);
+                  return (
+                    <button
+                      key={emotion}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={!active && selectedEmotions.length >= MAX_TELL_EMOTIONS}
+                      onClick={() => toggleEmotion(emotion)}
+                      className="ds-chip"
+                    >
+                      {emotion}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={(!currentText.trim() && selectedEmotions.length === 0) || submitting}
+            onClick={handleSubmit}
+            className="ds-filled ds-tap w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            {submitting ? "Finding the right Pause" : "Continue"}
+          </button>
+          </>
+        )}
       </Reveal>
     </PauseShell>
   );

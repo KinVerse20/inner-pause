@@ -1,378 +1,200 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, ViewTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, stopAt, TRIAL_PAUSES } from "@inner-pause/shared";
+
+import { BreathCountdown, BreathingGuide, breathVisual, countVisual, ThoughtCard, useBreathCount } from "@/components/breathing-guide";
+import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
-import { LandscapeScene } from "@/components/landscape-scene";
-import { IconCheck, IconClose, IconPauseGlyph, IconPlayGlyph, IconRestart, IconVolumeOff, IconVolumeOn } from "@/components/pause-icons";
+import { LetItOutOffer, LetItOutPanel, type LetOutMode } from "@/components/let-it-out";
+import { useVoiceTranscription } from "@/lib/use-voice-transcription";
+import { IconCheck, IconChevronDown, IconClose, IconPauseGlyph, IconPencil, IconPlayGlyph, IconRestart, IconSliders, IconVolumeOff, IconVolumeOn } from "@/components/pause-icons";
+import { CENTRE_NAME, formatTime, plainTitle, usePauseSession } from "@/components/pause-session";
+import { chakraMap } from "@/data/chakras";
+import { SoundSheet } from "@/components/sound-sheet";
 import { WhyThisPausePanel } from "@/components/why-this-pause-panel";
-import {
-  completePauseRecord,
-  getPauseRecord,
-  getPreviousCompletedPauseRecord,
-  type PauseFeedback,
-  type PauseRecord,
-} from "@/lib/pause-storage";
-import { getPreferences } from "@/lib/preferences-store";
-import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
-import { isWebmUrl, markAacUnplayable, playableRenderUrl, webmUrl } from "@/lib/render-format";
-import { useTunedSound } from "@/lib/use-tuned-sound";
+import { haptic } from "@/lib/haptics";
+import { createTellEntry, linkTellEntryToMoment, linkTellEntryToPause, NOT_ROUTED_INTERPRETATION } from "@/lib/tell-storage";
+import { createMomentRecord, listMomentRecords, updateMomentRecord, type MomentRecord } from "@/lib/moment-storage";
+import { computeInitialReturnToMeState } from "@/lib/return-to-me";
+import { resumeAt } from "@/lib/listening";
+import { completePauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, type PauseFeedback } from "@/lib/pause-storage";
+import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
+import { buildJourney } from "@/lib/breath-journey";
+import { rupees } from "@/lib/pass-summary";
+import { getTrial } from "@/lib/entitlements";
+import { isUncountedTrialPause, pauseAccess, startTrialPause, type PauseAccess } from "@/lib/trial";
+import { expandName, markPageTransition } from "@/lib/view-transition";
 
-// docs/PRODUCT_FLOW.md §4/§7: the center Pause action's "Get comfortable"
-// transition is a fixed, brief moment — not a duration-scaled Arrive, and
-// (unlike Arrive) it always auto-advances, never waits for confirmation.
-const COMFORTABLE_SECONDS = 5;
+// How long a change of centre is named in the player.
+const MOVING_SECONDS = 3;
 
-// docs/PRODUCT_FLOW.md §10: a brief, quiet closing beat between playback
-// ending and the check-in question — never a hard cut.
-const CLOSING_BEAT_MS = 2600;
-
-// A Pause's sound swells in gently rather than starting at full level, and
-// eases back in after being paused.
-const SOUND_FADE_IN_SECONDS = 10;
-const SOUND_RESUME_FADE_SECONDS = 1.5;
-
-// …and fades out over its final stretch instead of stopping. Sleep gets a
-// long, slow fade so the end of the Pause never wakes anyone.
-const SOUND_FADE_OUT_SECONDS = 10;
-const SLEEP_FADE_OUT_SECONDS = 45;
-
-function soundFadeOutSeconds(record: PauseRecord) {
-  const seconds = record.outcomeId === "sleep" ? SLEEP_FADE_OUT_SECONDS : SOUND_FADE_OUT_SECONDS;
-  return Math.min(seconds, Math.floor(record.durationSeconds / 4));
-}
-
-type Phase = "transition" | "playing" | "closing" | "checkin";
 type CheckinStage = "question" | "same-options" | "not-better-options" | "acknowledged";
 
-function formatTime(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-// Deterministic playback-guidance cadence (docs/PRODUCT_FLOW.md §7): the
-// session is divided into as many equal segments as there are cues, and the
-// cue on screen advances once per segment — sparse, fixed points, never a
-// running commentary.
-function currentCueIndex(elapsed: number, durationSeconds: number, cueCount: number) {
-  if (cueCount <= 1) return 0;
-  const segment = durationSeconds / cueCount;
-  return Math.min(cueCount - 1, Math.floor(elapsed / segment));
-}
-
+// The player: a view of the running Pause (components/pause-session.tsx).
+// Leaving it, by the chevron or by going back, keeps the Pause playing; the
+// mini player above the tab bar brings you back. The X ends the Pause.
 export function PausePlayerScreen() {
   const router = useRouter();
-  const sessionId = useSearchParams().get("session");
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const searchParams = useSearchParams();
+  const sessionId = searchParams.get("session");
+  // A Practice day picks up where you left off (lib/listening.ts).
+  const resume = searchParams.get("resume") === "1";
+  // What opened this Pause (a Home tile, the nav's Pause button): the
+  // player grows out of it, and shrinks back into it on the way out.
+  const from = searchParams.get("from");
+  const session = usePauseSession();
+  const { load, release } = session;
 
-  const [record, setRecord] = useState<PauseRecord | null | undefined>(undefined);
-  const [phase, setPhase] = useState<Phase>("transition");
-  const [elapsed, setElapsed] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [audioError, setAudioError] = useState(false);
+  // Not found is decided here; the session only holds Pauses that exist.
+  const [missing, setMissing] = useState(false);
   const [notBetterStreak, setNotBetterStreak] = useState(false);
   const [checkinStage, setCheckinStage] = useState<CheckinStage>("question");
   const [acknowledgedText, setAcknowledgedText] = useState("");
-  // You -> Preferences -> Ambient sound and Frequency. Read after mount:
-  // preferences live in localStorage, which the server render can't see
-  // (same reasoning as components/you-preferences-screen.tsx).
-  const [frequencyOn, setFrequencyOn] = useState(false);
-  const [ambientOn, setAmbientOn] = useState(true);
+  // Kinverse's "Anything you want to remember?": an optional note saved to
+  // the journal, linked to this Pause.
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [soundSheetOpen, setSoundSheetOpen] = useState(false);
+  // The breathing exercise: on stays on for the next Pause (Preferences).
+  const [breathingExercise, setBreathingExercise] = useState(false);
   useEffect(() => {
-    const preferences = getPreferences();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFrequencyOn(preferences.soundToneLayerEnabled);
-    setAmbientOn(preferences.soundAmbientEnabled);
+    setBreathingExercise(Boolean(getPreferences().breathingExercise));
   }, []);
+  const toggleBreathingExercise = () => {
+    haptic("tap");
+    const next = !breathingExercise;
+    setBreathingExercise(next);
+    updatePreferences({ breathingExercise: next });
+  };
+  const breathCount = useBreathCount(breathingExercise && session.phase === "playing" && session.playing);
+  const [moment, setMoment] = useState<MomentRecord | null>(null);
 
-  // Dev-only frequency tester overrides (DevFrequencyTester below): a
-  // chosen frequency replaces the Pause's own, and tuning can be switched
-  // off to compare against the original recording.
-  const [devToneHz, setDevToneHz] = useState<number | null>(null);
-  const [devTuningOff, setDevTuningOff] = useState(false);
+  // No free version (docs/COMMERCIAL_PLAN.md C2): a Pause needs an account,
+  // then the Pass or a trial Pause left. The one already running is never stopped.
+  const [locked, setLocked] = useState<Exclude<PauseAccess, "ok"> | null>(null);
+  const runningId = session.record?.id;
+  // A trial Pause asks first: "this uses trial Pause 1 of 2". It loads (and
+  // counts, on the server) only once the listener says Start.
+  const [confirmTrial, setConfirmTrial] = useState<{ id: string; number: number } | null>(null);
 
-  // What a Pause plays: the sound the admin uploaded for its card (river,
-  // rain…, chosen on the card's screen), tuned to the Pause's frequency so
-  // the sound itself resonates at it — no separate tone. Normally that's
-  // the file the server rendered (tuned, levelled, seamlessly looped, with
-  // the card's volume applied); until it's ready, or while the dev tester
-  // picks another frequency, the original is tuned live instead
-  // (lib/use-tuned-sound.ts). The built-in chakra track (record.audioPath)
-  // is no longer played. A Pause with no uploaded sound — or with Ambient
-  // sound switched off — plays a soft tone at the frequency instead.
-  const originalUrl = ambientOn ? (record?.ambientSoundUrl ?? null) : null;
-  const pauseHz = record ? parseFrequencyHz(record.frequencyLabel) : null;
-  const targetHz = devToneHz ?? (frequencyOn ? pauseHz : null);
-  // Rendered files come as AAC and Opus (lib/render-format.ts). If one
-  // can't play, the player falls back: AAC → Opus → the original, tuned
-  // live (handleAudioError). The original also covers a Pause started
-  // before its sound was re-rendered, whose files have since been replaced.
-  const [aacFailed, setAacFailed] = useState(false);
-  const [renderFailed, setRenderFailed] = useState(false);
-  const rendering =
-    devToneHz !== null || renderFailed || !ambientOn
-      ? null
-      : ((frequencyOn && !devTuningOff ? record?.ambientTunedUrl : record?.ambientPlainUrl) ?? null);
-  const renderedUrl = rendering ? (aacFailed ? webmUrl(rendering) : playableRenderUrl(rendering)) : null;
-  const soundUrl = renderedUrl ?? originalUrl;
-
-  // Both follow playback exactly: audible only while the Pause is actually
-  // playing and unmuted, fading out with the closing beat.
-  useToneLayer(originalUrl ? null : targetHz, phase === "playing" && playing && !muted);
-  const tunedSound = useTunedSound(audioRef, {
-    enabled: Boolean(originalUrl) && !renderedUrl,
-    frequencyHz: renderedUrl || devTuningOff ? null : targetHz,
-    // A rendered file already carries the card's volume and level.
-    volume: renderedUrl ? 1 : (record?.ambientVolume ?? 1),
-    muted,
-    trimDb: renderedUrl ? 0 : (record?.ambientGainDb ?? 0),
-  });
-
-  // One-time read from an external system (localStorage) on mount/id
-  // change — there's no async boundary to defer into, since the read
-  // itself is synchronous.
+  // One-time read from localStorage on mount or id change.
   useEffect(() => {
-    if (!sessionId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRecord(null);
-      return;
-    }
-    const found = getPauseRecord(sessionId);
-    setRecord(found ?? null);
-    if (found) {
-      setNotBetterStreak(getPreviousCompletedPauseRecord(found.id)?.feedback === "not-better");
-    }
-  }, [sessionId]);
-
-  // Only the Ground Pause's brief "Get comfortable" transition auto-advances
-  // (docs/PRODUCT_FLOW.md §4/§7). Full Arrive never auto-advances — it waits
-  // for the explicit "I'm ready" action (handleReady below). Big Moments —
-  // During has no arrival copy at all (lib/big-moment-engine.ts) and skips
-  // the transition instantly rather than waiting out the brief window, per
-  // §13's "near-zero friction... sound begins almost immediately."
-  useEffect(() => {
-    if (phase !== "transition" || !record || record.requiresArrive) return;
-    const delayMs = record.arrivalGuidance.length > 0 ? COMFORTABLE_SECONDS * 1000 : 0;
-    const timer = window.setTimeout(() => setPhase("playing"), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [phase, record]);
-
-  // Start playback on entering the playing phase.
-  useEffect(() => {
-    if (phase !== "playing" || !record) return;
+    const found = sessionId ? getPauseRecord(sessionId) : undefined;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAudioError(false);
-    const audio = audioRef.current;
-    if (!soundUrl || !audio) {
-      // Tone only: there is no file to load, so the Pause clock starts now.
-      setPlaying(true);
+    setMissing(!found);
+    if (!found) return;
+    const access = runningId === found.id ? "ok" : pauseAccess(found.id);
+    setLocked(access === "ok" ? null : access);
+    if (access !== "ok") return;
+    if (runningId !== found.id && isUncountedTrialPause(found.id)) {
+      setConfirmTrial({ id: found.id, number: Math.min(getTrial().used + 1, TRIAL_PAUSES) });
       return;
     }
-    audio.src = soundUrl;
-    audio.loop = true;
-    audio.currentTime = 0;
-    tunedSound.resume();
-    tunedSound.fadeIn(SOUND_FADE_IN_SECONDS);
-    const startedWith = audio.src;
-    audio
-      .play()
-      .then(() => setPlaying(true))
-      .catch(() => {
-        // Already retrying with another file (handleAudioError).
-        if (audio.src !== startedWith) return;
-        setAudioError(true);
-        setPlaying(false);
-      });
-    // Only re-run when entering "playing" for a given record — volume and
-    // mute are applied by useTunedSound, not by restarting.
+    setConfirmTrial(null);
+    load(found.id, resume ? { resumeAt: resumeAt(found) } : undefined);
+    // The Moment this Pause belongs to, if any (for letting it out first).
+    setMoment(listMomentRecords().find((item) => item.linkedPauseRecordId === found.id) ?? null);
+    setNotBetterStreak(getPreviousCompletedPauseRecord(found.id)?.feedback === "not-better");
+    // runningId is read once per Pause opened, not followed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, record]);
+  }, [sessionId, resume, load]);
 
-  // Switching between the rendered file and the live original mid-Pause
-  // (a rendering became the choice, or the dev tester took over) carries on
-  // from the same point.
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (phase !== "playing" || !audio || !soundUrl || !audio.src) return;
-    if (audio.src === new URL(soundUrl, window.location.href).href) return;
-    const wasPlaying = !audio.paused;
-    const at = audio.currentTime;
-    audio.src = soundUrl;
-    audio.currentTime = at;
-    if (!wasPlaying) return;
-    tunedSound.resume();
-    audio.play().catch(() => setAudioError(true));
-  }, [phase, soundUrl, tunedSound]);
+  // Leaving the player keeps a started Pause playing; one that never
+  // started, or is already checked in, is let go.
+  useEffect(() => () => release(), [release]);
 
-  // A rendered file that can't play: carry on with the next one instead of
-  // showing an error — the Opus version, then the original tuned live.
-  const handleAudioError = () => {
-    const audio = audioRef.current;
-    const retryWith = (url: string) => {
-      if (!audio) return;
-      const at = audio.currentTime;
-      audio.src = url;
-      audio.currentTime = at;
-      tunedSound.resume();
-      audio
-        .play()
-        .then(() => {
-          setAudioError(false);
-          setPlaying(true);
-        })
-        // A failure here fires another error event, handled by this function.
-        .catch(() => {
-          if (audio.src === new URL(url, window.location.href).href) setAudioError(true);
-        });
-    };
-    // Decided from what the element is actually playing, which is always
-    // current (several errors can arrive before a re-render).
-    const current = audio?.src ?? "";
-    const onRendering = new URL(current || "/", window.location.href).pathname.startsWith("/api/sounds/renders/");
-    if (audio && onRendering && !isWebmUrl(current)) {
-      markAacUnplayable();
-      setAacFailed(true);
-      retryWith(webmUrl(current));
-      return;
-    }
-    if (audio && onRendering && originalUrl) {
-      setRenderFailed(true);
-      retryWith(originalUrl);
-      return;
-    }
-    setAudioError(true);
+  const record = session.record && session.record.id === sessionId ? session.record : null;
+
+  // Moving to the next centre: its first three seconds say so ("Moving to Heart · 639 Hz").
+  const reached = session.stops ? stopAt(session.stops, session.elapsed) : null;
+  const movingTo = reached && reached.index > 0 && session.phase === "playing" && session.elapsed - reached.startsAt < MOVING_SECONDS ? reached.index : null;
+  const { phase, elapsed, playing, muted, audioError, frequencyOn, undertone, builtIn } = session;
+  const builtInSound = builtIn ? findBuiltInSound(session.builtInSoundId ?? record?.builtInSoundId) : undefined;
+
+  // A Moment (coming up, just happened) offers letting it out, inside the
+  // Pause that's already running. Happening now doesn't: it's for the moment itself.
+  const [letOut, setLetOut] = useState<LetOutMode | null>(null);
+  const [letOutDone, setLetOutDone] = useState(false);
+  const momentMode = moment?.mode ?? record?.momentMode;
+  const offerLetOut = phase === "playing" && (momentMode === "before" || momentMode === "after") && !letOutDone;
+
+  // What was let out stays with the Moment: in the journal, and as the
+  // words on its polaroid in Journey. Nothing is analysed.
+  // The microphone for letting it out. Speak starts it inside the tap.
+  const voice = useVoiceTranscription();
+  const openLetOut = (mode: LetOutMode) => {
+    setLetOut(mode);
+    if (mode === "speak") voice.start();
   };
 
-  const handleReady = () => {
-    if (!record) return;
-    setPhase("playing");
-  };
+  const keepWhatWasLetOut = (text: string, source: LetOutMode) => {
+    setLetOut(null);
+    voice.stop();
+    if (!text || !record || !momentMode) return;
+    const entry = createTellEntry({ text, source, chips: [], interpretation: NOT_ROUTED_INTERPRETATION, momentMode });
+    linkTellEntryToPause(entry.id, record.id);
+    if (moment) {
+      const current = listMomentRecords().find((item) => item.id === moment.id) ?? moment;
+      updateMomentRecord(moment.id, { expression: current.expression ? `${current.expression}
 
-  const finishToCheckin = () => {
-    audioRef.current?.pause();
-    setPhase("checkin");
-  };
-
-  // Natural completion only: a brief quiet closing beat before check-in,
-  // never a hard cut (docs/PRODUCT_FLOW.md §10). Manual exit skips straight
-  // to check-in (docs/UX_ARCHITECTURE.md's Pause Player exit points).
-  const beginClosing = () => {
-    audioRef.current?.pause();
-    setPhase("closing");
-    window.setTimeout(() => setPhase("checkin"), CLOSING_BEAT_MS);
-  };
-
-  // Session-duration timer, independent of the underlying track's own
-  // length. It adds real elapsed time on each tick rather than counting
-  // ticks: browsers slow or freeze timers in hidden tabs and on locked
-  // phones, and a tick counter would then let the Pause run on long past
-  // its length. Time spent paused is excluded.
-  const closingStartedRef = useRef(false);
-  useEffect(() => {
-    if (phase !== "playing" || !playing || !record) return;
-    let last = Date.now();
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      const delta = (now - last) / 1000;
-      last = now;
-      setElapsed((current) => {
-        const next = Math.min(record.durationSeconds, current + delta);
-        // The end of the Pause: once (an updater can run twice in dev).
-        if (next >= record.durationSeconds && !closingStartedRef.current) {
-          closingStartedRef.current = true;
-          window.setTimeout(beginClosing, 0);
-        }
-        return next;
+${text}` : text });
+      linkTellEntryToMoment(entry.id, moment.id);
+    } else {
+      // Begun without naming the moment: what you let out makes it one.
+      const created = createMomentRecord({
+        mode: momentMode,
+        situationId: null,
+        situationLabel: null,
+        linkedPauseRecordId: record.id,
+        expression: text,
+        returnToMe: computeInitialReturnToMeState(momentMode, true),
       });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [phase, playing, record]);
-
-  // The closing fade starts once the remaining time is within it (time can
-  // jump past any exact second after the tab was hidden), at the level the
-  // fade would have reached by then.
-  const closingFadeStartedRef = useRef(false);
-  useEffect(() => {
-    if (phase !== "playing" || !playing || !record || !soundUrl || closingFadeStartedRef.current) return;
-    const fadeSeconds = soundFadeOutSeconds(record);
-    const remaining = Math.max(0, record.durationSeconds - elapsed);
-    if (fadeSeconds > 0 && remaining <= fadeSeconds) {
-      closingFadeStartedRef.current = true;
-      tunedSound.fadeOut(remaining, (remaining / fadeSeconds) ** 2);
+      linkTellEntryToMoment(entry.id, created.id);
+      setMoment(created);
     }
-  }, [phase, playing, record, soundUrl, elapsed, tunedSound]);
-
-  // Always interactive, even after a load failure — a failed placeholder
-  // track should offer a retry, not a permanently dead control.
-  const togglePlayback = () => {
-    if (!soundUrl) {
-      setPlaying((current) => !current);
-      return;
-    }
-    if (!audioRef.current) return;
-    if (playing) {
-      audioRef.current.pause();
-      return;
-    }
-    tunedSound.resume();
-    // Resuming inside the closing fade rejoins it where it left off.
-    const fadeSeconds = record ? soundFadeOutSeconds(record) : 0;
-    const remaining = record ? Math.max(0, record.durationSeconds - elapsed) : Infinity;
-    if (fadeSeconds > 0 && remaining <= fadeSeconds) {
-      closingFadeStartedRef.current = true;
-      tunedSound.fadeOut(remaining, (remaining / fadeSeconds) ** 2);
-    } else tunedSound.fadeIn(SOUND_RESUME_FADE_SECONDS);
-    audioRef.current
-      .play()
-      .then(() => setAudioError(false))
-      .catch(() => setAudioError(true));
+    setLetOutDone(true);
   };
 
-  const handleRestart = () => {
-    if (!record) return;
-    closingFadeStartedRef.current = false;
-    if (!soundUrl) {
-      setElapsed(0);
-      setPlaying(true);
-      return;
-    }
-    if (!audioRef.current) return;
-    audioRef.current.currentTime = 0;
-    setElapsed(0);
-    tunedSound.resume();
-    tunedSound.fadeIn(SOUND_FADE_IN_SECONDS);
-    audioRef.current
-      .play()
-      .then(() => {
-        setAudioError(false);
-        setPlaying(true);
-      })
-      .catch(() => setAudioError(true));
+  // Leaving shrinks the player back into what opened it, with the page
+  // you return to already in place beneath it (lib/view-transition.ts).
+  const leaveTo = (destination: string) => {
+    markPageTransition("hold");
+    router.push(destination);
   };
 
-  const toggleMute = () => {
-    setMuted(!muted);
+  // Minimise: back to where you were, the Pause carries on.
+  const minimise = () => {
+    haptic("tap");
+    leaveTo(session.backTo);
   };
 
   const finalizeAndLeave = (message: string, destination = "/") => {
     setAcknowledgedText(message);
     setCheckinStage("acknowledged");
-    window.setTimeout(() => router.push(destination), 900);
+    session.finish();
+    window.setTimeout(() => leaveTo(destination), 1400);
   };
 
   const handleTopChoice = (feedback: PauseFeedback) => {
     if (!record) return;
+    haptic("success");
+    saveNote();
     completePauseRecord(record.id, feedback);
+    // A Pause inside a flow (a Practice day) always returns to that flow,
+    // whatever the answer: the flow carries the next step.
+    if (record.returnTo && record.pauseType === "practice") {
+      finalizeAndLeave(feedback === "better" ? "Glad that helped." : "Thank you for noticing.", record.returnTo);
+      return;
+    }
     if (feedback === "better") {
-      // Practice sessions resume at the Activity step after a helpful Pause
-      // (lib/practice-engine.ts's `returnTo`); every other Pause type keeps
-      // going Home exactly as before, since `returnTo` is undefined for them.
       finalizeAndLeave("Glad that helped.", record.returnTo ?? "/");
       return;
     }
+    session.finish();
     if (feedback === "same") {
       setCheckinStage("same-options");
       return;
@@ -380,72 +202,176 @@ export function PausePlayerScreen() {
     setCheckinStage("not-better-options");
   };
 
-  const handleSkip = () => {
-    if (!record) return;
-    completePauseRecord(record.id, undefined);
-    router.push(record.returnTo ?? "/");
+  const saveNote = () => {
+    if (!record || !note.trim()) return;
+    const entry = createTellEntry({ text: note.trim(), source: "write", chips: [], interpretation: NOT_ROUTED_INTERPRETATION });
+    linkTellEntryToPause(entry.id, record.id);
+    setNote("");
   };
 
-  if (record === undefined) {
-    return <PlayerFrame><p className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>Preparing your Pause…</p></PlayerFrame>;
+  const handleSkip = () => {
+    if (!record) return;
+    saveNote();
+    completePauseRecord(record.id, undefined);
+    session.finish();
+    leaveTo(record.returnTo ?? "/");
+  };
+
+  if (missing) {
+    return (
+      <PlayerFrame from={from}>
+        <div className="grid flex-1 place-items-center text-center">
+          <div className="grid justify-items-center gap-4">
+            <p className="text-base" style={{ color: "var(--ds-on-navy)" }}>We couldn&rsquo;t find that Pause.</p>
+            <NavyButton onClick={() => leaveTo("/")}>Back to Home</NavyButton>
+          </div>
+        </div>
+      </PlayerFrame>
+    );
   }
 
-  if (record === null) {
+  if (confirmTrial) {
     return (
-      <PlayerFrame>
-        <p className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>We couldn&rsquo;t find that Pause.</p>
-        <button
-          type="button"
-          onClick={() => router.push("/")}
-          className="ds-filled ds-tap mt-4 min-h-11 px-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-        >
-          Back to Home
-        </button>
+      <PlayerFrame from={from}>
+        <TrialConfirm
+          number={confirmTrial.number}
+          onStart={async () => {
+            const result = await startTrialPause(confirmTrial.id);
+            if (result === "offline") return false;
+            if (result === "used-up") setLocked("pass");
+            else if (result === "sign-in") setLocked("sign-in");
+            else {
+              const found = getPauseRecord(confirmTrial.id);
+              if (found) load(found.id, resume ? { resumeAt: resumeAt(found) } : undefined);
+            }
+            setConfirmTrial(null);
+            return true;
+          }}
+          onBack={() => leaveTo(session.backTo)}
+        />
+      </PlayerFrame>
+    );
+  }
+
+  if (locked) {
+    return (
+      <PlayerFrame from={from}>
+        <TrialGate need={locked} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
+      </PlayerFrame>
+    );
+  }
+
+  if (!record) {
+    return (
+      <PlayerFrame from={from}>
+        <div className="grid flex-1 place-items-center">
+          <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,12rem)] opacity-70" />
+          <p className="sr-only">Preparing your Pause</p>
+        </div>
       </PlayerFrame>
     );
   }
 
   const progress = phase === "checkin" || phase === "closing" ? 1 : Math.min(1, elapsed / record.durationSeconds);
-  const cueIndex = currentCueIndex(elapsed, record.durationSeconds, record.playbackCues.length);
-  const currentCue = record.playbackCues[cueIndex];
   const closingCue = record.playbackCues[record.playbackCues.length - 1];
+  // The guided journey (lib/breath-journey.ts): the Pause's own words are
+  // what it says while resting, so there's one voice, not two.
+  const journey = buildJourney(
+    record.durationSeconds,
+    record.playbackCues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean),
+  );
+  const breath = breathCount ? countVisual(breathCount) : breathVisual(journey, elapsed, phase === "playing" && playing);
+  // A Pause for feelings names the centre playing now and who it's for.
+  const stops = session.stops;
+  const stop = stops ? stops[session.stopIndex] : record.blocks?.[0];
+  const centre = stop ? `${CENTRE_NAME[stop.chakraId]} · ${stop.hz} Hz` : null;
+  const subtitle =
+    movingTo !== null && stops ? `Moving to ${CENTRE_NAME[stops[movingTo].chakraId]} · ${stops[movingTo].hz} Hz` : (centre ?? [record.chakraName, record.frequencyLabel].filter(Boolean).join(" · "));
+  const centreColor = stops ? chakraMap[stops[session.stopIndex].chakraId]?.color : undefined;
+  const centreChakra = chakraMap[stop?.chakraId ?? record.chakraId];
 
   return (
-    <PlayerFrame>
-      <header className="flex items-center justify-between">
+    <PlayerFrame from={from}>
+      <header className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2">
         <button
           type="button"
-          onClick={finishToCheckin}
-          aria-label="Exit Pause"
-          className="ds-tap grid h-11 w-11 place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-          style={{ color: "var(--ds-text-secondary)" }}
+          onClick={phase === "checkin" ? handleSkip : session.endEarly}
+          aria-label={phase === "checkin" ? "Close" : "End Pause"}
+          className="ds-tap grid h-11 w-11 place-items-center rounded-full"
+          style={{ color: "var(--ds-on-navy-muted)" }}
         >
           <IconClose className="h-5 w-5" />
         </button>
-        <div className="text-center">
-          <p className="text-sm font-semibold">{record.title}</p>
+        <div className="min-w-0 text-center">
+          <p className="truncate text-sm font-semibold" style={{ color: "var(--ds-on-navy)" }}>
+            {plainTitle(record.title)}
+          </p>
+          {subtitle ? (
+            <p key={subtitle} className={`ds-caption truncate ${movingTo !== null ? "ds-settle" : ""}`} style={{ color: movingTo !== null ? "var(--ds-on-navy)" : "var(--ds-on-navy-muted)" }}>
+              {subtitle}
+            </p>
+          ) : null}
+          {stop && phase !== "checkin" ? (
+            <p className="ds-caption truncate" style={{ color: "var(--ds-on-navy-muted)" }}>
+              for: {stop.feelings.join(" · ")}
+            </p>
+          ) : null}
+          {stops && phase !== "checkin" ? <StopDots stops={stops} current={session.stopIndex} /> : null}
         </div>
-        <span className="h-11 w-11" aria-hidden="true" />
+        {phase === "playing" || (phase === "transition" && playing) ? (
+          <button
+            type="button"
+            onClick={minimise}
+            aria-label="Keep playing and go back"
+            className="ds-tap grid h-11 w-11 place-items-center rounded-full"
+            style={{ color: "var(--ds-on-navy-muted)" }}
+          >
+            <IconChevronDown className="h-5 w-5" />
+          </button>
+        ) : (
+          <span className="h-11 w-11" aria-hidden="true" />
+        )}
       </header>
 
       {phase === "transition" ? (
         <div className="grid flex-1 place-items-center text-center">
-          <div>
-            <HarmonyFormVisual playing={false} className="mx-auto w-[min(52vw,15rem)]" />
-            <div className="mt-6 space-y-1.5">
+          <div className="grid justify-items-center">
+            <div className="harmony-breath harmony-breath--rest">
+              <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(56vw,16rem)]" />
+            </div>
+            <div className="mt-8 max-w-[18rem] space-y-1.5">
               {record.arrivalGuidance.map((line, index) => (
-                <p key={index} className="text-base font-medium">
+                <p
+                  key={index}
+                  className={index === 0 ? "text-lg font-semibold" : "text-sm leading-6"}
+                  style={{ color: index === 0 ? "var(--ds-on-navy)" : "var(--ds-on-navy-muted)" }}
+                >
                   {line}
                 </p>
               ))}
             </div>
             {record.requiresArrive ? (
+              <NavyButton onClick={session.begin} className="mt-8 px-8">
+                I&rsquo;m ready
+              </NavyButton>
+            ) : null}
+            {/* What you'll hear, set before you begin if you like (never a step you must take). */}
+            {builtIn && builtInSound ? (
               <button
                 type="button"
-                onClick={handleReady}
-                className="ds-filled ds-tap mt-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                onClick={() => {
+                  haptic("tap");
+                  setSoundSheetOpen(true);
+                }}
+                aria-haspopup="dialog"
+                className="ds-tap mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[0.85rem]"
+                style={{ color: "var(--ds-on-navy-muted)" }}
               >
-                I&rsquo;m ready
+                <IconSliders className="h-3.5 w-3.5" />
+                {builtInSound.label} · {builtInSound.generated ? (UNDERTONE_LEVELS.find((level) => level.id === undertone)?.label ?? "Balanced") : frequencyOn ? `${UNDERTONE_LEVELS.find((level) => level.id === undertone)?.label ?? "Balanced"} tone` : "no tone"}
+                <span className="font-semibold" style={{ color: "#C4B5FD" }}>
+                  Change
+                </span>
               </button>
             ) : null}
           </div>
@@ -453,92 +379,135 @@ export function PausePlayerScreen() {
       ) : null}
 
       {phase === "playing" ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-          <HarmonyFormVisual playing={playing} progress={progress} className="w-[min(64vw,18rem)]" />
-
-          <div className="max-w-[16rem] space-y-1">
-            {currentCue?.lines.map((line, index) => (
-              <p
-                key={index}
-                className={index === 0 ? "text-base font-semibold" : "text-sm"}
-                style={{ color: index === 0 ? "var(--ds-text)" : "var(--ds-text-secondary)" }}
-              >
-                {line}
-              </p>
-            ))}
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+          <div className="relative grid place-items-center">
+            {/* Several centres: a soft glow in the colour of the one playing, drifting to the next. */}
+            {centreColor ? (
+              <span
+                className="pointer-events-none absolute inset-[8%] rounded-full blur-3xl"
+                style={{ backgroundColor: centreColor, opacity: 0.32, transition: "background-color 3s ease" }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <div className={`harmony-breath ${breath.className}`} style={{ transitionDuration: `${breath.seconds}s` }}>
+              <HarmonyFormVisual playing={playing} progress={progress} dark progressColor={centreColor} className="w-[min(68vw,19rem)]" />
+            </div>
           </div>
 
-          <p className="text-xs tabular-nums" style={{ color: "var(--ds-text-muted)" }}>
+          {breathCount ? <BreathCountdown count={breathCount} /> : <BreathingGuide journey={journey} elapsed={elapsed} playing={playing} />}
+
+          <p className="ds-caption ds-num" style={{ color: "var(--ds-on-navy-muted)" }}>
             {formatTime(elapsed)} · {formatTime(Math.max(0, record.durationSeconds - elapsed))} left
           </p>
 
           {audioError ? (
-            <p className="max-w-[18rem] text-xs" style={{ color: "#D97B70" }}>
-              This Pause&rsquo;s sound couldn&rsquo;t load. Tap play to try again.
+            <p role="status" className="max-w-[18rem] text-xs leading-5" style={{ color: "#F2B8B0" }}>
+              The sound couldn&rsquo;t load. Tap play to try again.
             </p>
           ) : null}
 
-          <div className="flex items-center justify-center gap-4">
+          <div className="flex items-center justify-center gap-5">
             <button
               type="button"
-              onClick={handleRestart}
-              aria-label="Restart Pause"
-              className="ds-icon-btn ds-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-              style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }}
+              onClick={session.restart}
+              aria-label="Start this Pause again"
+              className="ds-tap grid h-12 w-12 place-items-center rounded-full"
+              style={{ background: "rgba(248,250,252,0.1)", color: "var(--ds-on-navy)" }}
             >
-              <IconRestart className="h-4 w-4" />
+              <IconRestart className="h-[1.1rem] w-[1.1rem]" />
             </button>
 
             <button
               type="button"
-              onClick={togglePlayback}
-              aria-label={playing ? "Pause playback" : audioError ? "Retry playback" : "Resume playback"}
-              className="ds-filled ds-tap grid h-16 w-16 place-items-center !min-h-16 !px-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+              onClick={session.togglePlayback}
+              aria-label={playing ? "Pause" : audioError ? "Try playing again" : "Play"}
+              className="ds-tap grid h-[4.5rem] w-[4.5rem] place-items-center rounded-full"
+              style={{ background: "var(--ds-on-navy)", color: "var(--ds-navy)", boxShadow: "0 10px 30px rgba(0,0,0,0.28)" }}
             >
-              {playing ? <IconPauseGlyph className="h-6 w-6" /> : <IconPlayGlyph className="h-6 w-6" />}
+              {playing ? <IconPauseGlyph className="h-7 w-7" /> : <IconPlayGlyph className="ml-0.5 h-7 w-7" />}
             </button>
 
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={muted ? "Unmute" : "Mute"}
-              aria-pressed={muted}
-              className="ds-icon-btn ds-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-              style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }}
-            >
-              {muted ? <IconVolumeOff className="h-4 w-4" /> : <IconVolumeOn className="h-4 w-4" />}
-            </button>
+            {builtIn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("tap");
+                  setSoundSheetOpen(true);
+                }}
+                aria-label="Sound"
+                aria-haspopup="dialog"
+                aria-expanded={soundSheetOpen}
+                className="ds-tap grid h-12 w-12 place-items-center rounded-full"
+                style={{ background: muted ? "rgba(248,250,252,0.22)" : "rgba(248,250,252,0.1)", color: "var(--ds-on-navy)" }}
+              >
+                {muted ? <IconVolumeOff className="h-[1.1rem] w-[1.1rem]" /> : <IconSliders className="h-[1.1rem] w-[1.1rem]" />}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={session.toggleMute}
+                aria-label={muted ? "Turn sound on" : "Mute"}
+                aria-pressed={muted}
+                className="ds-tap grid h-12 w-12 place-items-center rounded-full"
+                style={{
+                  background: muted ? "rgba(248,250,252,0.22)" : "rgba(248,250,252,0.1)",
+                  color: "var(--ds-on-navy)",
+                }}
+              >
+                {muted ? <IconVolumeOff className="h-[1.1rem] w-[1.1rem]" /> : <IconVolumeOn className="h-[1.1rem] w-[1.1rem]" />}
+              </button>
+            )}
+          </div>
+
+          {/* The old player's two controls, under Play: on to the next centre, or end here. */}
+          <div className="-mt-1 flex items-center justify-center gap-2">
+            <PillButton onClick={session.skipFrequency} label={stops && session.stopIndex < stops.length - 1 ? `Skip to ${CENTRE_NAME[stops[session.stopIndex + 1].chakraId]}` : "Skip frequency, end this Pause"}>
+              Skip frequency
+            </PillButton>
+            <PillButton onClick={session.endEarly}>End session</PillButton>
+          </div>
+          <div className="-mt-2 flex justify-center">
+            <PillButton onClick={toggleBreathingExercise} pressed={breathingExercise}>
+              {breathingExercise ? "Back to the guide" : "Breathing exercise · 4 in, 6 out"}
+            </PillButton>
+          </div>
+
+          {builtInSound ? (
+            <p className="ds-caption -mt-2" style={{ color: "var(--ds-on-navy-muted)" }}>
+              {builtInSound.label}
+              {builtInSound.headphoneOnly ? " · best with headphones" : ""}
+            </p>
+          ) : null}
+
+          {offerLetOut ? <LetItOutOffer onOpen={openLetOut} /> : null}
+
+          {/* No gap of its own: the thought card folds away between thoughts. */}
+          <div className="-mt-5 flex w-full justify-center">
+            <ThoughtCard journey={journey} elapsed={elapsed} playing={playing && !breathCount} />
           </div>
 
           <WhyThisPausePanel
             input={{
-              chakraName: record.chakraName,
-              traditionalAssociation: record.traditionalAssociation,
-              frequencyLabel: record.frequencyLabel,
+              chakraName: centreChakra?.name ?? record.chakraName,
+              traditionalAssociation: centreChakra?.meaning ?? record.traditionalAssociation,
+              frequencyLabel: centreChakra?.frequencyLabel ?? record.frequencyLabel,
               intentLabel: record.intentLabel,
             }}
+            dark
+            readMore
           />
 
-          {process.env.NODE_ENV === "development" ? (
-            <DevFrequencyTester
-              pauseHz={pauseHz}
-              currentHz={targetHz}
-              tuningSound={Boolean(originalUrl)}
-              rendered={Boolean(renderedUrl)}
-              onChange={setDevToneHz}
-              tuningOff={devTuningOff}
-              onToggleTuning={() => setDevTuningOff((current) => !current)}
-            />
-          ) : null}
         </div>
       ) : null}
 
       {phase === "closing" ? (
         <div className="grid flex-1 place-items-center text-center">
-          <div>
-            <HarmonyFormVisual playing={false} progress={1} className="mx-auto w-[min(64vw,18rem)]" />
-            <p className="mt-6 max-w-[16rem] text-sm" style={{ color: "var(--ds-text-secondary)" }}>
-              {closingCue?.lines[0] ?? ""}
+          <div className="grid justify-items-center">
+            <div className="harmony-breath harmony-breath--rest">
+              <HarmonyFormVisual playing={false} progress={1} dark className="w-[min(68vw,19rem)]" />
+            </div>
+            <p className="ds-settle mt-8 max-w-[17rem] text-[0.95rem] leading-6" style={{ color: "var(--ds-on-navy)" }}>
+              {closingCue?.lines[0] ?? "Take a moment before you go."}
             </p>
           </div>
         </div>
@@ -547,44 +516,83 @@ export function PausePlayerScreen() {
       {phase === "checkin" ? (
         <div className="grid flex-1 place-items-center text-center">
           {checkinStage === "acknowledged" ? (
-            <CompletionCard
-              title="Well done"
-              body={acknowledgedText}
-              durationSeconds={record.durationSeconds}
-            />
+            <div className="ds-settle grid justify-items-center gap-5">
+              <CompletionGlow />
+              <p className="text-lg font-semibold" style={{ color: "var(--ds-on-navy)" }}>
+                {acknowledgedText}
+              </p>
+            </div>
           ) : checkinStage === "question" ? (
-            <div className="w-full max-w-[22rem] space-y-5">
-              <CompletionCard
-                title="Well done"
-                body="You took a moment for you."
-                durationSeconds={record.durationSeconds}
-              />
-              <p className="text-lg font-semibold">How do you feel now?</p>
-              <div className="grid grid-cols-3 gap-2.5">
-                <CheckinButton label="Better" onClick={() => handleTopChoice("better")} />
-                <CheckinButton label="Same" onClick={() => handleTopChoice("same")} />
-                <CheckinButton label="Not better" onClick={() => handleTopChoice("not-better")} />
+            <div className="ds-settle grid w-full max-w-[22rem] justify-items-center gap-6">
+              <CompletionGlow />
+              <div className="space-y-2">
+                <h1 className="ds-h1" style={{ color: "var(--ds-on-navy)" }}>
+                  Welcome back.
+                </h1>
+                <p className="inline-flex items-center gap-1.5 text-sm" style={{ color: "var(--ds-on-navy-muted)" }}>
+                  <IconCheck className="h-4 w-4" />
+                  {Math.max(1, Math.round(record.durationSeconds / 60))} minute Pause
+                </p>
               </div>
+              <div className="w-full space-y-3">
+                <p className="text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>
+                  How do you feel now?
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <CheckinButton label="Better" onClick={() => handleTopChoice("better")} />
+                  <CheckinButton label="Same" onClick={() => handleTopChoice("same")} />
+                  <CheckinButton label="Not better" onClick={() => handleTopChoice("not-better")} />
+                </div>
+              </div>
+              {noteOpen ? (
+                <label className="ds-settle block w-full text-left">
+                  <span className="ds-caption" style={{ color: "var(--ds-on-navy-muted)" }}>
+                    Saved privately to your journal
+                  </span>
+                  <textarea
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    placeholder="A thought, a feeling, a small shift"
+                    rows={3}
+                    autoFocus
+                    className="mt-1.5 w-full resize-none rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.95rem] leading-6 outline-none"
+                    style={{ background: "rgba(248,250,252,0.08)", color: "var(--ds-on-navy)", border: "1px solid rgba(248,250,252,0.16)" }}
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("tap");
+                    setNoteOpen(true);
+                  }}
+                  className="ds-tap inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-medium"
+                  style={{ color: "#C4B5FD" }}
+                >
+                  <IconPencil className="h-4 w-4" />
+                  Add a few words
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSkip}
-                className="ds-tap inline-flex min-h-11 items-center px-3 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-                style={{ color: "var(--ds-text-muted)" }}
+                className="ds-tap inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium"
+                style={{ color: "var(--ds-on-navy-muted)" }}
               >
-                Skip
+                Skip for now
               </button>
             </div>
           ) : checkinStage === "same-options" ? (
-            <div className="w-full max-w-[20rem] space-y-4">
-              <p className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>What would help?</p>
+            <div className="ds-settle w-full max-w-[20rem] space-y-4">
+              <p className="text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>What would help?</p>
               <div className="flex flex-col gap-2.5">
                 <CheckinButton label="Try another Pause" onClick={() => finalizeAndLeave("Let's find another Pause.", "/")} wide />
                 <CheckinButton label="Tell Inner Pause what's still going on" onClick={() => finalizeAndLeave("Tell Inner Pause what's on your mind.", "/tell")} wide />
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-[20rem] space-y-4">
-              <p className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>
+            <div className="ds-settle w-full max-w-[20rem] space-y-4">
+              <p className="text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>
                 {notBetterStreak ? "Let's try something different this time." : "That's alright. What would help?"}
               </p>
               <div className="flex flex-col gap-2.5">
@@ -598,106 +606,199 @@ export function PausePlayerScreen() {
         </div>
       ) : null}
 
-      {/* crossOrigin keeps the tuning graph working if sounds are served
-          from a separate API origin (NEXT_PUBLIC_API_URL); same-origin is unaffected. */}
-      <audio
-        ref={audioRef}
-        preload="auto"
-        crossOrigin="anonymous"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onError={handleAudioError}
-      />
+      {letOut && momentMode ? (
+        <LetItOutPanel
+          mode={letOut}
+          voice={voice}
+          prompt={
+            momentMode === "before"
+              ? "Speak or write whatever's on your mind about it. Nobody else will read this."
+              : "Get it off your chest, however it comes. Nobody else will read this."
+          }
+          onClose={keepWhatWasLetOut}
+        />
+      ) : null}
+
+      {soundSheetOpen && builtIn ? (
+        <SoundSheet
+          currentId={session.builtInSoundId ?? record.builtInSoundId!}
+          tone={frequencyOn ? undertone : "off"}
+          level={undertone}
+          frequencyHz={session.pauseHz}
+          frequencyLabel={stop ? `${stop.hz} Hz` : (record.frequencyLabel ?? null)}
+          muted={muted}
+          onChoose={session.chooseSound}
+          onTone={session.chooseTone}
+          onToggleMute={session.toggleMute}
+          severalFrequencies={Boolean(session.stops)}
+          onClose={() => setSoundSheetOpen(false)}
+        />
+      ) : null}
+
     </PlayerFrame>
   );
 }
 
-// Traditional solfeggio-style values plus 432 Hz — the frequencies most
-// often asked about, for quick comparison by ear.
-const DEV_FREQUENCY_PRESETS = [174, 285, 396, 417, 432, 528, 639, 741, 852, 963];
-
-// Dev-only, same convention as the dashed DEV panels in moments-screen.tsx
-// and journey-screen.tsx: never rendered in production builds.
-function DevFrequencyTester({
-  pauseHz,
-  currentHz,
-  tuningSound,
-  rendered,
-  onChange,
-  tuningOff,
-  onToggleTuning,
-}: {
-  pauseHz: number | null;
-  currentHz: number | null;
-  /** True when the frequency tunes the selected sound; false when it plays as a tone. */
-  tuningSound: boolean;
-  /** True when playing the server's rendered file; false when tuning live. */
-  rendered: boolean;
-  onChange: (hz: number | null) => void;
-  tuningOff: boolean;
-  onToggleTuning: () => void;
-}) {
-  const shownHz = currentHz ?? pauseHz ?? 528;
+// A Pause with several centres: one dot each, the one playing lit in its colour.
+function StopDots({ stops, current }: { stops: Array<{ chakraId: keyof typeof CENTRE_NAME }>; current: number }) {
   return (
-    <section
-      aria-label="Dev: frequency tester"
-      className="w-full max-w-[20rem] space-y-2.5 rounded-[var(--ds-radius-sm)] border border-dashed px-3 py-3 text-left text-xs"
-      style={{ borderColor: "var(--ds-border)", color: "var(--ds-text-muted)" }}
+    <ol className="mt-2 flex items-center justify-center gap-2.5" aria-label={`Centre ${current + 1} of ${stops.length}: ${stops.map((item) => CENTRE_NAME[item.chakraId]).join(", then ")}`}>
+      {stops.map((item, index) => {
+        const color = chakraMap[item.chakraId]?.color ?? "#C4B5FD";
+        const lit = index === current;
+        return (
+          <li key={item.chakraId} aria-hidden="true">
+            <span
+              className="block rounded-full"
+              style={{
+                width: lit ? 10 : 7,
+                height: lit ? 10 : 7,
+                background: index <= current ? color : "transparent",
+                boxShadow: lit ? `0 0 0 4px color-mix(in srgb, ${color} 30%, transparent), 0 0 14px ${color}` : index > current ? `inset 0 0 0 1.5px ${color}` : "none",
+                opacity: index < current ? 0.5 : 1,
+                transition: "all 600ms ease",
+              }}
+            />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function NavyButton({ children, onClick, className = "" }: { children: ReactNode; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`ds-tap inline-flex min-h-12 items-center justify-center rounded-full px-6 text-[0.95rem] font-semibold ${className}`}
+      style={{ background: "var(--ds-on-navy)", color: "var(--ds-navy)" }}
     >
-      <p className="font-semibold">
-        DEV — Frequency tester · <span className="tabular-nums">{Math.round(shownHz)} Hz</span>
-        {currentHz === null ? " (off in Preferences)" : !tuningSound ? " · tone (no sound)" : tuningOff ? " · tuning off" : " · tuning the sound"}
-        {tuningSound ? (rendered ? " · rendered file" : " · live") : ""}
-      </p>
-      <input
-        type="range"
-        min={100}
-        max={1000}
-        step={1}
-        value={shownHz}
-        onChange={(event) => onChange(Number(event.target.value))}
-        aria-label="Frequency in hertz"
-        className="w-full"
-      />
-      <div className="flex flex-wrap gap-1.5">
-        {DEV_FREQUENCY_PRESETS.map((hz) => (
-          <button
-            key={hz}
-            type="button"
-            onClick={() => onChange(hz)}
-            aria-pressed={Math.round(shownHz) === hz}
-            className="ds-tap min-h-8 rounded-full border px-2.5 font-medium tabular-nums"
-            style={{
-              borderColor: Math.round(shownHz) === hz ? "var(--ds-accent)" : "var(--ds-border)",
-              color: Math.round(shownHz) === hz ? "var(--ds-accent)" : undefined,
-            }}
-          >
-            {hz}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => onChange(null)}
-          className="ds-tap min-h-8 rounded-full border px-2.5 font-medium"
-          style={{ borderColor: "var(--ds-border)" }}
-        >
-          Reset to this Pause{pauseHz ? ` (${pauseHz} Hz)` : ""}
-        </button>
-        {tuningSound ? (
-          <button
-            type="button"
-            onClick={onToggleTuning}
-            aria-pressed={tuningOff}
-            className="ds-tap min-h-8 rounded-full border px-2.5 font-medium"
-            style={{ borderColor: "var(--ds-border)" }}
-          >
-            {tuningOff ? "Hearing the original" : "Hearing it tuned"}
-          </button>
+      {children}
+    </button>
+  );
+}
+
+// Before a trial Pause starts: say plainly that it uses one of the two, and
+// let them choose. Counted on the server when they press Start.
+function TrialConfirm({ number, onStart, onBack }: { number: number; onStart: () => Promise<boolean>; onBack: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const last = number >= TRIAL_PAUSES;
+  return (
+    <div className="grid flex-1 place-items-center text-center">
+      <div className="grid max-w-[19rem] justify-items-center">
+        <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
+        <p className="mt-8 text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: "#C4B5FD" }}>
+          Trial Pause {number} of {TRIAL_PAUSES}
+        </p>
+        <h1 className="mt-2 text-xl font-semibold">Start this Pause?</h1>
+        <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
+          This uses 1 of your {TRIAL_PAUSES} trial Pauses as soon as it starts, however long you listen.
+          {last ? " It\u2019s your last one; after it, the Inner Pause Pass opens everything." : ""}
+        </p>
+        {offline ? (
+          <p role="status" className="mt-3 text-xs leading-5" style={{ color: "#F2B8B0" }}>
+            We couldn&rsquo;t reach Inner Pause. Check your connection and try again.
+          </p>
         ) : null}
+        <NavyButton
+          onClick={() => {
+            if (busy) return;
+            haptic("tap");
+            setBusy(true);
+            setOffline(false);
+            void onStart().then((started) => {
+              if (!started) {
+                setOffline(true);
+                setBusy(false);
+              }
+            });
+          }}
+          className="mt-8 px-8"
+        >
+          {busy ? "Starting" : "Start trial Pause"}
+        </NavyButton>
+        <button type="button" onClick={onBack} className="ds-tap mt-3 min-h-11 px-4 text-sm font-medium underline underline-offset-4" style={{ color: "var(--ds-on-navy-muted)" }}>
+          Not now
+        </button>
       </div>
-    </section>
+    </div>
+  );
+}
+
+// Before a Pause can start: sign in (the trial belongs to an account), or,
+// with the trial used, the Pass. Calm, one clear way on, and a way back.
+function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAccess, "ok">; sessionId: string; onBack: () => void; onPass: () => void }) {
+  const router = useRouter();
+  const signIn = () => {
+    haptic("tap");
+    markPageTransition("hold");
+    router.push(`/auth?redirectTo=${encodeURIComponent(`/pause/player?session=${sessionId}`)}`);
+  };
+  return (
+    <div className="grid flex-1 place-items-center text-center">
+      <div className="grid max-w-[19rem] justify-items-center">
+        <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
+        {need === "sign-in" ? (
+          <>
+            <h1 className="mt-8 text-xl font-semibold">Your first {TRIAL_PAUSES} Pauses are on us</h1>
+            <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
+              Sign in or create an account to begin. Your trial and everything you save stay with it.
+            </p>
+            <NavyButton onClick={signIn} className="mt-8 px-8">
+              Sign in to begin
+            </NavyButton>
+          </>
+        ) : (
+          <>
+            <h1 className="mt-8 text-xl font-semibold">Ready to keep going?</h1>
+            <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
+              You&rsquo;ve used your {TRIAL_PAUSES} trial Pauses. The Inner Pause Pass opens every Pause for a year.
+            </p>
+            <p className="mt-4 text-base">
+              {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
+                <s className="mr-2" style={{ color: "var(--ds-on-navy-muted)" }}>
+                  {rupees(PASS_LIST_PRICE_INR)}
+                </s>
+              ) : null}
+              <span className="font-semibold">{rupees(PASS_PRICE_INR)}</span> a year
+            </p>
+            <NavyButton
+              onClick={() => {
+                haptic("tap");
+                onPass();
+              }}
+              className="mt-6 px-8"
+            >
+              See the Pass
+            </NavyButton>
+          </>
+        )}
+        <button type="button" onClick={onBack} className="ds-tap mt-3 min-h-11 px-4 text-sm font-medium underline underline-offset-4" style={{ color: "var(--ds-on-navy-muted)" }}>
+          Not now
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PillButton({ children, onClick, label, pressed }: { children: ReactNode; onClick: () => void; label?: string; pressed?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={pressed}
+      className="ds-tap min-h-11 rounded-full px-4 text-[0.85rem] font-semibold"
+      style={
+        pressed
+          ? { background: "#C4B5FD", color: "#1D1B4C", border: "1px solid #C4B5FD" }
+          : { background: "rgba(248,250,252,0.1)", color: "var(--ds-on-navy)", border: "1px solid rgba(248,250,252,0.12)" }
+      }
+    >
+      {children}
+    </button>
   );
 }
 
@@ -706,55 +807,48 @@ function CheckinButton({ label, onClick, wide = false }: { label: string; onClic
     <button
       type="button"
       onClick={onClick}
-      className={`${wide ? "ds-outlined w-full" : "ds-tonal"} ds-tap min-h-11 px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2`}
+      className={`ds-tap min-h-12 rounded-full px-4 text-sm font-semibold ${wide ? "w-full" : ""}`}
+      style={{ background: "rgba(248,250,252,0.12)", color: "var(--ds-on-navy)", border: "1px solid rgba(248,250,252,0.14)" }}
     >
       {label}
     </button>
   );
 }
 
-function CompletionCard({
-  title,
-  body,
-  durationSeconds,
-}: {
-  title: string;
-  body: string;
-  durationSeconds: number;
-}) {
-  const minutes = Math.max(1, Math.round(durationSeconds / 60));
+// The end of the brand story ("You return to yourself", BRAND_IDENTITY.md
+// Harmony Form board): after the session the rings settle into one quiet,
+// glowing center. Peak-end: the last thing felt is calm, not a scoreboard.
+function CompletionGlow() {
   return (
-    <div className="ds-card ds-settle w-full overflow-hidden text-center">
-      <div className="relative h-36">
-        <LandscapeScene variant="complete" className="absolute inset-0 h-full w-full" />
-      </div>
-      <div className="space-y-3 px-5 py-5">
-        <h2 className="ds-display text-[1.85rem]">{title}</h2>
-        <p className="text-sm" style={{ color: "var(--ds-text-secondary)" }}>
-          {body}
-        </p>
-        <p
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-          style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }}
-        >
-          <IconCheck className="h-3.5 w-3.5" />
-          {minutes} min Pause completed
-        </p>
-        <p className="text-[0.8rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
-          Small pauses create a calmer, stronger you.
-        </p>
-      </div>
+    <div className="relative grid h-28 w-28 place-items-center" aria-hidden="true">
+      <span
+        className="ds-breathe absolute inset-0 rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(196,181,253,0.55) 0%, rgba(124,106,237,0.22) 42%, transparent 70%)" }}
+      />
+      <span className="h-3 w-3 rounded-full" style={{ background: "var(--ds-on-navy)", boxShadow: "0 0 24px 6px rgba(196,181,253,0.6)" }} />
     </div>
   );
 }
 
-function PlayerFrame({ children }: { children: ReactNode }) {
-  return (
+function PlayerFrame({ from, children }: { from: string | null; children: ReactNode }) {
+  // The app template already fades every page in, so no entrance of its own.
+  const frame = (
     <div
-      className="ds-page-enter flex min-h-dvh flex-col overflow-x-hidden px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
-      style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}
+      className="flex min-h-dvh flex-col overflow-x-hidden px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+      style={{
+        background: "radial-gradient(120% 70% at 50% 38%, #262357 0%, var(--ds-navy) 62%)",
+        color: "var(--ds-on-navy)",
+        fontFamily: "var(--ds-font-sans)",
+        colorScheme: "dark",
+      }}
     >
       {children}
     </div>
+  );
+  if (!from) return frame;
+  return (
+    <ViewTransition name={expandName(from)} share="expand" default="none">
+      {frame}
+    </ViewTransition>
   );
 }

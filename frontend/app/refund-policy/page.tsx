@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PASS_DAYS, PASS_PRICE_INR } from "@inner-pause/shared";
+import { PASS_PRICE_INR } from "@inner-pause/shared";
 
 import { LegalPage, SupportEmail, type LegalSection } from "@/components/legal-page";
 
@@ -20,8 +20,8 @@ const sections: LegalSection[] = [
     heading: "Cancellation",
     body: (
       <p>
-        The Pass isn&apos;t a subscription, so there&apos;s nothing to cancel: it never renews or charges you again. It simply ends after{" "}
-        {PASS_DAYS} days.
+        The Pass isn&apos;t an automatic subscription, so there&apos;s nothing to cancel: you pay for one year at a time, and it never
+        renews or charges you again by itself. When the year ends, the Pass simply stops unless you buy another one.
       </p>
     ),
   },
@@ -69,7 +69,7 @@ export default function RefundPolicyPage() {
       current="/refund-policy"
       intro={
         <p>
-          This policy covers the Inner Pause Pass: a one-time payment of ₹{PASS_PRICE_INR} for {PASS_DAYS} days of Pass features.
+          This policy covers the Inner Pause Pass: a payment of ₹{PASS_PRICE_INR} for one year of every Pause and Pass feature.
         </p>
       }
       sections={sections}

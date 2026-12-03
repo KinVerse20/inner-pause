@@ -1,11 +1,15 @@
 "use client";
 
+import { DEFAULT_BUILT_IN_SOUND, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 // You -> Preferences (docs/PRODUCT_FLOW.md §27): theme, sound, practice,
 // and offline preferences, deliberately kept to the currently defined
 // settings only — not the legacy lib/mvp-storage.ts sound/voice/guidance
 // taxonomy, which is onboarding-coupled and larger than this slice's brief
 // calls for.
 export type ThemePreference = "system" | "light" | "dark";
+
+/** The language Speak listens for. Hindi is shown in English letters (lib/hinglish.ts). */
+export type SpeechLanguage = "en" | "hi";
 
 // Reuses the exact option vocabulary already shown to users in Practice's
 // "adaptation" check-in tier (lib/practice-content.ts) so the global
@@ -32,8 +36,22 @@ export interface PreferencesState {
    * or plays a soft tone at it when the Pause has no sound (lib/use-tone-layer.ts).
    */
   soundToneLayerEnabled: boolean;
+  /** Built-in sound a Pause starts with when its card has none (lib/sound-library.ts). */
+  defaultSound: BuiltInSoundId;
+  /** How present the frequency undertone is beneath a built-in sound. */
+  undertone: UndertoneLevel;
   practicePreferredSupport: PracticeSupportPreference | null;
   offlineEnabled: boolean;
+  /** Missing until chosen: then it follows the device's language. */
+  speechLanguage?: SpeechLanguage;
+  /** The player's breathing exercise (4 in, 6 out) was on last time: a Pause starts with it. */
+  breathingExercise?: boolean;
+}
+
+/** The language Speak listens for: the one you chose, or Hindi if the device is set to it. */
+export function speechLanguage(preferences: PreferencesState = getPreferences()): SpeechLanguage {
+  if (preferences.speechLanguage) return preferences.speechLanguage;
+  return typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("hi") ? "hi" : "en";
 }
 
 export const DEFAULT_PREFERENCES: PreferencesState = {
@@ -41,6 +59,8 @@ export const DEFAULT_PREFERENCES: PreferencesState = {
   soundAmbientEnabled: true,
   soundVoiceGuidanceEnabled: true,
   soundToneLayerEnabled: true,
+  defaultSound: DEFAULT_BUILT_IN_SOUND,
+  undertone: "balanced",
   practicePreferredSupport: null,
   offlineEnabled: false,
 };

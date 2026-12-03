@@ -7,8 +7,8 @@ import { useEffect, useRef } from "react";
 // played only when the Pause has no sound of its own. A Pause with a sound
 // is tuned to the frequency instead (lib/use-tuned-sound.ts). Built
 // with the Web Audio API so any frequency can be produced without a
-// separate recorded file per frequency. Prototype: one tone per Pause,
-// driven only by the frequency the Pause already carries.
+// separate recorded file per frequency. One tone at a time: a Pause with
+// several centres crossfades from one to the next.
 
 // Kept well under the track: the tone should be felt more than heard.
 const PEAK_GAIN = 0.05;
@@ -24,6 +24,12 @@ const BREATH_DEPTH = 0.25;
 // other, which reads as warmer and less clinical than one pure sine.
 const VOICE_DETUNE_HZ = 0.4;
 const SUB_OCTAVE_LEVEL = 0.35;
+
+// Binaural: the frequency in the left ear and BINAURAL_BEAT_HZ above it in
+// the right, so the two meet as a slow 6 Hz beat (headphones only). The
+// left ear hears exactly the Pause's frequency.
+const BINAURAL_BEAT_HZ = 6;
+const BINAURAL_SUB_LEVEL = 0.2;
 
 // Frequency changes glide rather than jump, so a new pitch never clicks.
 const GLIDE_SECONDS = 0.6;
@@ -41,18 +47,27 @@ interface ToneVoice {
   offsetHz: number;
 }
 
+// Two identical banks of voices: the one sounding, and the one a new
+// frequency fades in on, so a Pause moving to its next centre crossfades
+// from one tone to the other instead of sliding in pitch.
+interface ToneBank {
+  gain: GainNode;
+  filter: BiquadFilterNode;
+  voices: ToneVoice[];
+}
+
 interface ToneGraph {
   ctx: AudioContext;
   master: GainNode;
-  filter: BiquadFilterNode;
-  voices: ToneVoice[];
+  banks: [ToneBank, ToneBank];
+  active: 0 | 1;
   /** No frequency applied yet — the first one is set instantly, later ones glide. */
   fresh: boolean;
 }
 
 type AudioContextConstructor = new () => AudioContext;
 
-function buildGraph(): ToneGraph | null {
+function buildGraph(binaural: boolean): ToneGraph | null {
   const audioWindow = window as Window & { webkitAudioContext?: AudioContextConstructor };
   const Ctor: AudioContextConstructor | undefined = window.AudioContext ?? audioWindow.webkitAudioContext;
   if (!Ctor) return null;
@@ -73,59 +88,95 @@ function buildGraph(): ToneGraph | null {
   lfo.connect(lfoDepth).connect(breath.gain);
   lfo.start();
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.connect(breath);
-
-  const addVoice = (ratio: number, offsetHz: number, level: number): ToneVoice => {
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    const voiceGain = ctx.createGain();
-    voiceGain.gain.value = level;
-    osc.connect(voiceGain).connect(filter);
-    osc.start();
-    return { osc, ratio, offsetHz };
+  const buildBank = (level: number): ToneBank => {
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    gain.connect(breath);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.connect(gain);
+    const addVoice = (ratio: number, offsetHz: number, voiceLevel: number, pan = 0): ToneVoice => {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.value = voiceLevel;
+      osc.connect(voiceGain);
+      if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = pan;
+        voiceGain.connect(panner).connect(filter);
+      } else voiceGain.connect(filter);
+      osc.start();
+      return { osc, ratio, offsetHz };
+    };
+    const voices = binaural
+      ? [addVoice(1, 0, 0.5, -1), addVoice(1, BINAURAL_BEAT_HZ, 0.5, 1), addVoice(0.5, 0, BINAURAL_SUB_LEVEL)]
+      : [addVoice(1, 0, 0.5), addVoice(1, VOICE_DETUNE_HZ, 0.5), addVoice(0.5, 0, SUB_OCTAVE_LEVEL)];
+    return { gain, filter, voices };
   };
-  const voices = [addVoice(1, 0, 0.5), addVoice(1, VOICE_DETUNE_HZ, 0.5), addVoice(0.5, 0, SUB_OCTAVE_LEVEL)];
 
-  return { ctx, master, filter, voices, fresh: true };
+  return { ctx, master, banks: [buildBank(1), buildBank(0)], active: 0, fresh: true };
 }
 
-function applyFrequency(graph: ToneGraph, frequencyHz: number) {
+function tuneBank(bank: ToneBank, frequencyHz: number, at: (param: AudioParam, value: number) => void) {
+  for (const voice of bank.voices) at(voice.osc.frequency, frequencyHz * voice.ratio + voice.offsetHz);
+  at(bank.filter.frequency, frequencyHz * FILTER_RATIO);
+}
+
+function applyFrequency(graph: ToneGraph, frequencyHz: number, crossfadeSeconds: number) {
   const now = graph.ctx.currentTime;
-  const set = (param: AudioParam, value: number) => {
+  const instant = (param: AudioParam, value: number) => {
     param.cancelScheduledValues(now);
-    if (graph.fresh) param.setValueAtTime(value, now);
-    else param.setTargetAtTime(value, now, GLIDE_SECONDS / 3);
+    param.setValueAtTime(value, now);
   };
-  for (const voice of graph.voices) set(voice.osc.frequency, frequencyHz * voice.ratio + voice.offsetHz);
-  set(graph.filter.frequency, frequencyHz * FILTER_RATIO);
-  graph.fresh = false;
+  const glide = (param: AudioParam, value: number) => {
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(value, now, GLIDE_SECONDS / 3);
+  };
+  if (graph.fresh || crossfadeSeconds <= 0) {
+    tuneBank(graph.banks[graph.active], frequencyHz, graph.fresh ? instant : glide);
+    graph.fresh = false;
+    return;
+  }
+  // The new tone rises on the quiet bank while the old one falls away.
+  const from = graph.banks[graph.active];
+  const nextIndex = graph.active === 0 ? 1 : 0;
+  const to = graph.banks[nextIndex];
+  tuneBank(to, frequencyHz, instant);
+  for (const [bank, target] of [[from, 0], [to, 1]] as const) {
+    bank.gain.gain.cancelScheduledValues(now);
+    bank.gain.gain.setValueAtTime(bank.gain.gain.value, now);
+    bank.gain.gain.linearRampToValueAtTime(target, now + crossfadeSeconds);
+  }
+  graph.active = nextIndex;
 }
 
 /**
  * Plays a soft tone at `frequencyHz` while `audible` is true, fading in and
  * out rather than cutting, and gliding when the frequency changes. Pass
- * `null` to disable the layer entirely.
+ * `null` to disable the layer entirely. `binaural` splits it between the
+ * ears (see BINAURAL_BEAT_HZ).
  */
-export function useToneLayer(frequencyHz: number | null, audible: boolean) {
+export function useToneLayer(frequencyHz: number | null, audible: boolean, level: number = PEAK_GAIN, crossfadeSeconds = 0, binaural = false) {
   const graphRef = useRef<ToneGraph | null>(null);
   const enabled = frequencyHz !== null;
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
-    const graph = buildGraph();
+    const graph = buildGraph(binaural);
     graphRef.current = graph;
     return () => {
       graphRef.current = null;
       void graph?.ctx.close();
     };
-  }, [enabled]);
+  }, [enabled, binaural]);
 
   useEffect(() => {
     const graph = graphRef.current;
-    if (graph && frequencyHz !== null) applyFrequency(graph, frequencyHz);
-  }, [enabled, frequencyHz]);
+    if (graph && frequencyHz !== null) applyFrequency(graph, frequencyHz, crossfadeSeconds);
+    // A new crossfade length alone doesn't retune.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, binaural, frequencyHz]);
 
   useEffect(() => {
     const graph = graphRef.current;
@@ -136,9 +187,9 @@ export function useToneLayer(frequencyHz: number | null, audible: boolean) {
     master.gain.setValueAtTime(master.gain.value, now);
     if (audible) {
       void ctx.resume();
-      master.gain.linearRampToValueAtTime(PEAK_GAIN, now + FADE_IN_SECONDS);
+      master.gain.linearRampToValueAtTime(level, now + FADE_IN_SECONDS);
     } else {
       master.gain.linearRampToValueAtTime(0, now + FADE_OUT_SECONDS);
     }
-  }, [audible, enabled]);
+  }, [audible, enabled, binaural, level]);
 }

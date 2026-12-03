@@ -1,7 +1,7 @@
 export { emotionalAnalysisSchema, tellRoutingSchema, type EmotionalAnalysisSchema, type TellRoutingSchema } from "./ai-schemas";
 export { createFallbackAnalysis } from "./analyze-fallback";
 export { pauseCategoryIds, PAUSE_CATEGORY_IDS, type PauseCategoryId } from "./pause-categories";
-export { classifyTellInput, buildReflection, tellChips } from "./tell";
+export { classifyTellInput, buildReflection, tellChips, tellEmotions, MAX_TELL_EMOTIONS } from "./tell";
 export type { BigMomentMode, TellInterpretation, TellInterpretationMethod, TellInterpretationStatus } from "./types";
 export {
   PRACTICE_ACTIVITY_TYPES,
@@ -67,9 +67,13 @@ export {
   LEGAL_UPDATED,
   OPERATOR_COUNTRY,
   OPERATOR_NAME,
-  PASS_DAYS,
+  PASS_DURATION_DAYS,
+  PASS_LIST_PRICE_INR,
   PASS_PRICE_INR,
   SUPPORT_EMAIL,
+  TRIAL_PAUSES,
   type PassState,
   type PassStatus,
+  type TrialState,
 } from "./brand";
+export { FEELING_CENTRES, MAX_PAUSE_STOPS, planFeelingStops, stopAt, type PauseStop } from "./session-plan";

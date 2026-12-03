@@ -1,7 +1,9 @@
 import { SUPPORT_EMAIL } from "@inner-pause/shared";
 import { Hono } from "hono";
 
-import { isAdminEmail } from "../auth/admin";
+import { randomBytes } from "node:crypto";
+
+import { LOCAL_TEST_EMAIL, LOCAL_TEST_NAME, localTestAuthEnabled } from "../auth/local-test";
 import { hashPassword, verifyPassword } from "../auth/password";
 import { clearSession, createResetToken, getVerifiedSession, writeSession } from "../auth/session";
 import {
@@ -17,7 +19,10 @@ import {
 import { invalidBody, readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendPasswordResetEmail } from "../mailer";
 import type { UserDocument } from "../mongo";
-import { detachOrdersFromUser, passStateOf } from "../pass-store";
+import { detachBugReportsFromUser } from "../bug-store";
+import { detachOrdersFromUser, passStateOf, type PassFields } from "../pass-store";
+import { deleteAllEntries } from "../journal-store";
+import { removeSubscriptionsForUser } from "../push-store";
 import { clearEvents, countRecent, recordEvent } from "../rate-limit";
 
 export const authRoutes = new Hono();
@@ -30,11 +35,9 @@ const MAX_PASSWORD_LENGTH = 128;
 // Passwords are taken as typed (never trimmed: spaces can be intentional).
 const passwordField = (value: unknown) => (typeof value === "string" ? value : "");
 
-// Role is derived per request from ADMIN_EMAILS (auth/admin.ts), never
-// stored in the session cookie, so revoking access takes effect at once.
 // The Pass comes from the account record, so it follows the user anywhere.
-function withAccount<T extends { email: string }>(user: T, record: Pick<UserDocument, "passExpiresAt">) {
-  return { ...user, isAdmin: isAdminEmail(user.email), pass: passStateOf(record) };
+function withAccount<T extends { email: string }>(user: T, record: PassFields) {
+  return { ...user, pass: passStateOf(record) };
 }
 
 // Wrong passwords per account before sign-in pauses, and for how long.
@@ -45,6 +48,17 @@ const RESET_EMAIL_LIMIT = 3;
 const RESET_WINDOW_MS = 60 * 60 * 1000;
 
 const isDuplicateKeyError = (error: unknown) => typeof error === "object" && error !== null && (error as { code?: unknown }).code === 11000;
+
+// Where a sign-up came from (the ad's utm_* tags, kept by /install): only
+// short utm_ strings and when they landed, nothing else.
+function sourceField(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([key, item]) => (key.startsWith("utm_") || key === "landedAt") && key.length <= 40 && typeof item === "string")
+    .slice(0, 8)
+    .map(([key, item]) => [key, (item as string).slice(0, 100)]);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
 
 authRoutes.post("/signup", async (c) => {
   const body = await readJsonObject(c);
@@ -70,7 +84,7 @@ authRoutes.post("/signup", async (c) => {
 
   let created: Awaited<ReturnType<typeof createUser>>;
   try {
-    created = await createUser({ email, passwordHash: await hashPassword(password), fullName });
+    created = await createUser({ email, passwordHash: await hashPassword(password), fullName, signupSource: sourceField(body.source) });
   } catch (error) {
     // Two sign-ups for the same email at once: the unique index catches it.
     if (isDuplicateKeyError(error)) return c.json({ error: "An account with this email already exists." }, 409);
@@ -108,6 +122,37 @@ authRoutes.post("/login", async (c) => {
   return c.json({ user: withAccount(publicUser, record) });
 });
 
+// Dev-only: signs in as the local test listener, creating it on first use
+// with an unguessable password nobody knows (auth/local-test.ts). Answers
+// 404 everywhere the flag isn't on, so it doesn't exist in production.
+authRoutes.post("/test-sign-in", async (c) => {
+  if (!localTestAuthEnabled(process.env, c.req.url)) return c.json({ error: "Not found." }, 404);
+
+  const account = await findOrCreateTestListener();
+  if (!account) return c.json({ error: "Couldn't open the test account." }, 500);
+
+  const publicUser = toPublicUser(account.id, account.user);
+  writeSession(c, publicUser);
+  return c.json({ user: withAccount(publicUser, account.user) });
+});
+
+async function findOrCreateTestListener(): Promise<{ id: string; user: UserDocument } | null> {
+  const existing = await findUserByEmail(LOCAL_TEST_EMAIL);
+  if (existing) return { id: existing._id.toString(), user: existing };
+  try {
+    return await createUser({
+      email: LOCAL_TEST_EMAIL,
+      passwordHash: await hashPassword(randomBytes(32).toString("base64url")),
+      fullName: LOCAL_TEST_NAME,
+    });
+  } catch (error) {
+    // Two first taps at once: the other one created it.
+    if (!isDuplicateKeyError(error)) throw error;
+    const created = await findUserByEmail(LOCAL_TEST_EMAIL);
+    return created ? { id: created._id.toString(), user: created } : null;
+  }
+}
+
 authRoutes.post("/logout", (c) => {
   clearSession(c);
   return c.json({ ok: true });
@@ -127,6 +172,9 @@ authRoutes.post("/delete-account", async (c) => {
   if (!verified) return c.json({ error: "Authentication required." }, 401);
   const userId = verified.record._id.toString();
   await detachOrdersFromUser(userId);
+  await detachBugReportsFromUser(userId);
+  await removeSubscriptionsForUser(userId);
+  await deleteAllEntries(userId);
   await deleteUser(userId);
   clearSession(c);
   return c.json({ ok: true });
