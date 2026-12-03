@@ -46,7 +46,8 @@ available yet and to email the support address.
    `order.paid`, and a secret, which goes in `RAZORPAY_WEBHOOK_SECRET`. This
    grants the Pass even if someone closes the app straight after paying.
 4. **Test checklist**, on a phone, with a new account:
-   - Play 2 Pauses past 2 minutes each; the third shows "Ready to keep going?".
+   - Start 2 Pauses (each counts once you confirm starting it); the third
+     shows "Ready to keep going?".
    - You → Inner Pause Pass shows ~~₹2,000~~ ₹1,000. Pay with Razorpay's
      test UPI ID `success@razorpay` (or a test card). The page says "Your
      Pass is on until …" a year from today, and Pauses play again.
