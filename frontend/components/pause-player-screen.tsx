@@ -3,11 +3,12 @@
 import { useEffect, useState, ViewTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, stopAt, TRIAL_PAUSES } from "@inner-pause/shared";
+import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, stopAt, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { BreathCountdown, BreathingGuide, breathVisual, countVisual, ThoughtCard, useBreathCount } from "@/components/breathing-guide";
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
+import { BeforePauseHelps, NowHealing } from "@/components/pause-helps";
 import { LetItOutOffer, LetItOutPanel, type LetOutMode } from "@/components/let-it-out";
 import { useVoiceTranscription } from "@/lib/use-voice-transcription";
 import { IconCheck, IconChevronDown, IconClose, IconPauseGlyph, IconPencil, IconPlayGlyph, IconRestart, IconSliders, IconVolumeOff, IconVolumeOn } from "@/components/pause-icons";
@@ -24,9 +25,9 @@ import { completePauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, t
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
 import { rupees } from "@/lib/pass-summary";
-import { getTrial } from "@/lib/entitlements";
-import { isUncountedTrialPause, pauseAccess, startTrialPause, type PauseAccess } from "@/lib/trial";
+import { pauseAccess, startTrial, trialNotStarted, type PauseAccess } from "@/lib/trial";
 import { expandName, markPageTransition } from "@/lib/view-transition";
+import { track } from "@/lib/analytics";
 
 // How long a change of centre is named in the player.
 const MOVING_SECONDS = 3;
@@ -74,12 +75,13 @@ export function PausePlayerScreen() {
   const [moment, setMoment] = useState<MomentRecord | null>(null);
 
   // No free version (docs/COMMERCIAL_PLAN.md C2): a Pause needs an account,
-  // then the Pass or a trial Pause left. The one already running is never stopped.
+  // then the Pass or the free days. The one already running is never stopped.
   const [locked, setLocked] = useState<Exclude<PauseAccess, "ok"> | null>(null);
   const runningId = session.record?.id;
-  // A trial Pause asks first: "this uses trial Pause 1 of 2". It loads (and
-  // counts, on the server) only once the listener says Start.
-  const [confirmTrial, setConfirmTrial] = useState<{ id: string; number: number } | null>(null);
+  // The first Pause on a new account asks first: "your 3 free days start
+  // now". It loads (and starts the days, on the server) only once the
+  // listener says Start.
+  const [confirmTrial, setConfirmTrial] = useState<{ id: string } | null>(null);
 
   // One-time read from localStorage on mount or id change.
   useEffect(() => {
@@ -87,11 +89,11 @@ export function PausePlayerScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMissing(!found);
     if (!found) return;
-    const access = runningId === found.id ? "ok" : pauseAccess(found.id);
+    const access = runningId === found.id ? "ok" : pauseAccess();
     setLocked(access === "ok" ? null : access);
     if (access !== "ok") return;
-    if (runningId !== found.id && isUncountedTrialPause(found.id)) {
-      setConfirmTrial({ id: found.id, number: Math.min(getTrial().used + 1, TRIAL_PAUSES) });
+    if (runningId !== found.id && trialNotStarted()) {
+      setConfirmTrial({ id: found.id });
       return;
     }
     setConfirmTrial(null);
@@ -234,9 +236,9 @@ ${text}` : text });
     return (
       <PlayerFrame from={from}>
         <TrialConfirm
-          number={confirmTrial.number}
           onStart={async () => {
-            const result = await startTrialPause(confirmTrial.id);
+            const result = await startTrial();
+            if (result === "ok") track("trial_started");
             if (result === "offline") return false;
             if (result === "used-up") setLocked("pass");
             else if (result === "sign-in") setLocked("sign-in");
@@ -311,7 +313,7 @@ ${text}` : text });
               {subtitle}
             </p>
           ) : null}
-          {stop && phase !== "checkin" ? (
+          {stop && stop.feelings.length > 0 && phase !== "checkin" ? (
             <p className="ds-caption truncate" style={{ color: "var(--ds-on-navy-muted)" }}>
               for: {stop.feelings.join(" · ")}
             </p>
@@ -337,9 +339,9 @@ ${text}` : text });
         <div className="grid flex-1 place-items-center text-center">
           <div className="grid justify-items-center">
             <div className="harmony-breath harmony-breath--rest">
-              <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(56vw,16rem)]" />
+              <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(56vw,16rem,26dvh)]" />
             </div>
-            <div className="mt-8 max-w-[18rem] space-y-1.5">
+            <div className="mt-6 max-w-[18rem] space-y-1.5">
               {record.arrivalGuidance.map((line, index) => (
                 <p
                   key={index}
@@ -350,8 +352,11 @@ ${text}` : text });
                 </p>
               ))}
             </div>
+            <div className="flex justify-center">
+              <BeforePauseHelps record={record} stops={stops ?? (record.blocks && record.blocks.length > 0 ? record.blocks : null)} />
+            </div>
             {record.requiresArrive ? (
-              <NavyButton onClick={session.begin} className="mt-8 px-8">
+              <NavyButton onClick={session.begin} className="mt-6 px-8">
                 I&rsquo;m ready
               </NavyButton>
             ) : null}
@@ -399,6 +404,9 @@ ${text}` : text });
           <p className="ds-caption ds-num" style={{ color: "var(--ds-on-navy-muted)" }}>
             {formatTime(elapsed)} · {formatTime(Math.max(0, record.durationSeconds - elapsed))} left
           </p>
+
+          {/* What this frequency is working on now, and how it helps. */}
+          {movingTo === null ? <NowHealing chakraId={stop?.chakraId ?? record.chakraId} /> : null}
 
           {audioError ? (
             <p role="status" className="max-w-[18rem] text-xs leading-5" style={{ color: "#F2B8B0" }}>
@@ -679,23 +687,21 @@ function NavyButton({ children, onClick, className = "" }: { children: ReactNode
   );
 }
 
-// Before a trial Pause starts: say plainly that it uses one of the two, and
-// let them choose. Counted on the server when they press Start.
-function TrialConfirm({ number, onStart, onBack }: { number: number; onStart: () => Promise<boolean>; onBack: () => void }) {
+// Before the first Pause on a new account: say plainly that it starts the
+// free days, and let them choose. Started on the server when they press Start.
+function TrialConfirm({ onStart, onBack }: { onStart: () => Promise<boolean>; onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
-  const last = number >= TRIAL_PAUSES;
   return (
     <div className="grid flex-1 place-items-center text-center">
       <div className="grid max-w-[19rem] justify-items-center">
         <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
         <p className="mt-8 text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: "#C4B5FD" }}>
-          Trial Pause {number} of {TRIAL_PAUSES}
+          Your free trial
         </p>
-        <h1 className="mt-2 text-xl font-semibold">Start this Pause?</h1>
+        <h1 className="mt-2 text-xl font-semibold">Start your {TRIAL_DAYS} free days?</h1>
         <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-          This uses 1 of your {TRIAL_PAUSES} trial Pauses as soon as it starts, however long you listen.
-          {last ? " It\u2019s your last one; after it, the Inner Pause Pass opens everything." : ""}
+          Your {TRIAL_DAYS} free days start with this Pause. Use every Pause, Practice path and feature as much as you like until they end.
         </p>
         {offline ? (
           <p role="status" className="mt-3 text-xs leading-5" style={{ color: "#F2B8B0" }}>
@@ -717,7 +723,7 @@ function TrialConfirm({ number, onStart, onBack }: { number: number; onStart: ()
           }}
           className="mt-8 px-8"
         >
-          {busy ? "Starting" : "Start trial Pause"}
+          {busy ? "Starting" : "Start my free days"}
         </NavyButton>
         <button type="button" onClick={onBack} className="ds-tap mt-3 min-h-11 px-4 text-sm font-medium underline underline-offset-4" style={{ color: "var(--ds-on-navy-muted)" }}>
           Not now
@@ -731,6 +737,9 @@ function TrialConfirm({ number, onStart, onBack }: { number: number; onStart: ()
 // with the trial used, the Pass. Calm, one clear way on, and a way back.
 function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAccess, "ok">; sessionId: string; onBack: () => void; onPass: () => void }) {
   const router = useRouter();
+  useEffect(() => {
+    if (need === "pass") track("trial_ended_gate");
+  }, [need]);
   const signIn = () => {
     haptic("tap");
     markPageTransition("hold");
@@ -742,9 +751,9 @@ function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAcc
         <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
         {need === "sign-in" ? (
           <>
-            <h1 className="mt-8 text-xl font-semibold">Your first {TRIAL_PAUSES} Pauses are on us</h1>
+            <h1 className="mt-8 text-xl font-semibold">Your first {TRIAL_DAYS} days are on us</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              Sign in or create an account to begin. Your trial and everything you save stay with it.
+              Sign in or create an account to begin. Your free days and everything you save stay with it.
             </p>
             <NavyButton onClick={signIn} className="mt-8 px-8">
               Sign in to begin
@@ -754,7 +763,7 @@ function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAcc
           <>
             <h1 className="mt-8 text-xl font-semibold">Ready to keep going?</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              You&rsquo;ve used your {TRIAL_PAUSES} trial Pauses. The Inner Pause Pass opens every Pause for a year.
+              Your {TRIAL_DAYS} free days are over. The Inner Pause Pass opens every Pause for a year.
             </p>
             <p className="mt-4 text-base">
               {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (

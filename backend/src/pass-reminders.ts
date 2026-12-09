@@ -1,4 +1,4 @@
-import { APP_NAME, SUPPORT_EMAIL } from "@inner-pause/shared";
+import { APP_NAME, PASS_PRICE_INR, SUPPORT_EMAIL, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { mailerConfigured, sendMail } from "./mailer";
 import { usersCollection } from "./mongo";
@@ -73,12 +73,64 @@ export async function sendPassReminders(now = new Date(), appUrl = process.env.A
   return { sent };
 }
 
+/**
+ * "Your free trial ends tomorrow" (founder, 9 Dec): one email when the
+ * trial has less than a day left, to people without a Pass. Claimed on the
+ * user record first, so it goes once.
+ */
+export async function sendTrialReminders(now = new Date(), appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") {
+  if (!mailerConfigured()) return { sent: 0 };
+  const users = await usersCollection();
+  // Started between TRIAL_DAYS and TRIAL_DAYS - 1 days ago: under a day left.
+  const startedAfter = new Date(now.getTime() - TRIAL_DAYS * DAY_MS);
+  const startedBefore = new Date(now.getTime() - (TRIAL_DAYS - 1) * DAY_MS);
+  const ending = await users
+    .find({
+      trialStartedAt: { $gt: startedAfter, $lte: startedBefore },
+      trialReminderSentAt: { $exists: false },
+      passLifetime: { $ne: true },
+      $or: [{ passExpiresAt: { $exists: false } }, { passExpiresAt: { $lte: now } }],
+    })
+    .toArray();
+  let sent = 0;
+  for (const user of ending) {
+    const claimed = await users.updateOne({ _id: user._id, trialReminderSentAt: { $exists: false } }, { $set: { trialReminderSentAt: now } });
+    if (claimed.modifiedCount === 0) continue;
+    const link = `${appUrl.replace(/\/$/, "")}/profile/pass`;
+    try {
+      await sendMail({
+        to: user.email,
+        subject: `Your ${APP_NAME} free trial ends tomorrow`,
+        text: [
+          `Hi${user.fullName ? ` ${user.fullName.split(" ")[0]}` : ""},`,
+          "",
+          `Your ${TRIAL_DAYS} free days of ${APP_NAME} end in less than a day.`,
+          "",
+          `If the Pauses have helped, the Pass keeps everything open for a year for ₹${PASS_PRICE_INR.toLocaleString("en-IN")}, one payment that never renews by itself: ${link}`,
+          "",
+          "Your journal and everything you've saved stay with your account either way.",
+          "",
+          `Questions? Write to ${SUPPORT_EMAIL}.`,
+        ].join("\n"),
+      });
+      sent += 1;
+    } catch (error) {
+      await users.updateOne({ _id: user._id }, { $unset: { trialReminderSentAt: "" } });
+      console.error("[pass] trial reminder email failed:", error instanceof Error ? error.message : error);
+    }
+  }
+  return { sent };
+}
+
 export function startPassReminders() {
   if (!mailerConfigured()) {
     console.log("[pass] reminder emails off: set SMTP_HOST and MAIL_FROM to send them.");
     return;
   }
-  const tick = () => void sendPassReminders().catch((error) => console.error("[pass] reminders failed:", error instanceof Error ? error.message : error));
+  const tick = () => {
+    void sendPassReminders().catch((error) => console.error("[pass] reminders failed:", error instanceof Error ? error.message : error));
+    void sendTrialReminders().catch((error) => console.error("[pass] trial reminders failed:", error instanceof Error ? error.message : error));
+  };
   tick();
   setInterval(tick, TICK_MS).unref();
 }

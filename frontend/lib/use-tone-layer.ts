@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import { resumeSharedAudio, sharedAudioContext } from "@/lib/audio-unlock";
+
 // A generated frequency layer for the Pause Player (docs/PRODUCT_FLOW.md §8's
 // "frequency / tonal layer"): a soft tone at the Pause's own frequency,
 // played only when the Pause has no sound of its own. A Pause with a sound
@@ -63,16 +65,16 @@ interface ToneGraph {
   active: 0 | 1;
   /** No frequency applied yet — the first one is set instantly, later ones glide. */
   fresh: boolean;
+  /** Stopped when the tone goes: the shared context itself stays. */
+  oscillators: OscillatorNode[];
 }
 
-type AudioContextConstructor = new () => AudioContext;
-
 function buildGraph(binaural: boolean): ToneGraph | null {
-  const audioWindow = window as Window & { webkitAudioContext?: AudioContextConstructor };
-  const Ctor: AudioContextConstructor | undefined = window.AudioContext ?? audioWindow.webkitAudioContext;
-  if (!Ctor) return null;
-
-  const ctx = new Ctor();
+  // The app's one context, started by the first tap (lib/audio-unlock.ts),
+  // so Safari lets the tone play even when it starts after that tap.
+  const ctx = sharedAudioContext();
+  if (!ctx) return null;
+  resumeSharedAudio();
   const master = ctx.createGain();
   master.gain.value = 0;
   master.connect(ctx.destination);
@@ -115,7 +117,8 @@ function buildGraph(binaural: boolean): ToneGraph | null {
     return { gain, filter, voices };
   };
 
-  return { ctx, master, banks: [buildBank(1), buildBank(0)], active: 0, fresh: true };
+  const banks: [ToneBank, ToneBank] = [buildBank(1), buildBank(0)];
+  return { ctx, master, banks, active: 0, fresh: true, oscillators: [lfo, ...banks.flatMap((bank) => bank.voices.map((voice) => voice.osc))] };
 }
 
 function tuneBank(bank: ToneBank, frequencyHz: number, at: (param: AudioParam, value: number) => void) {
@@ -167,7 +170,18 @@ export function useToneLayer(frequencyHz: number | null, audible: boolean, level
     graphRef.current = graph;
     return () => {
       graphRef.current = null;
-      void graph?.ctx.close();
+      if (!graph) return;
+      // Fade to silence, then let the nodes go (the context is shared).
+      const now = graph.ctx.currentTime;
+      graph.master.gain.cancelScheduledValues(now);
+      graph.master.gain.setValueAtTime(graph.master.gain.value, now);
+      graph.master.gain.linearRampToValueAtTime(0, now + 0.05);
+      for (const osc of graph.oscillators) {
+        try {
+          osc.stop(now + 0.1);
+        } catch {}
+      }
+      window.setTimeout(() => graph.master.disconnect(), 200);
     };
   }, [enabled, binaural]);
 
@@ -186,7 +200,7 @@ export function useToneLayer(frequencyHz: number | null, audible: boolean, level
     master.gain.cancelScheduledValues(now);
     master.gain.setValueAtTime(master.gain.value, now);
     if (audible) {
-      void ctx.resume();
+      resumeSharedAudio();
       master.gain.linearRampToValueAtTime(level, now + FADE_IN_SECONDS);
     } else {
       master.gain.linearRampToValueAtTime(0, now + FADE_OUT_SECONDS);

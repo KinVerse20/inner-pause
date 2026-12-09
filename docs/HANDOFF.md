@@ -12,9 +12,19 @@ Last updated: 2026-11-27. Read this first in a new session, then continue from "
 - Report a bug shows the user each report's status and the admin's note; turning one down needs a reason.
 - Player: Skip frequency (to the next centre; on the last or only one it ends the Pause) and End session under Play; the thought card folds away instead of holding an empty gap. All DEV panels are gone.
 
+## Built 2026-12-09: tester feedback (branch feature/trial-intro-all-centres)
+
+- **Trial is 3 days** from the first Pause (confirm "Start your 3 free days?"), not 2 Pauses. Server: `trialStartedAt` on the user, `startTrial` (atomic) in `pass-store.ts`; reminder email the day before it ends. Admin can reset it; the account page shows start and end.
+- **Phone at sign up, optional.** Saved as +91XXXXXXXXXX. A WhatsApp tick box (off by default) shows once a number is typed. Admin → "Download all sign ups (CSV)" has name, email, phone, WhatsApp OK, trial and Pass dates, source.
+- **Introduction**: 4 short cards on the first visit (what it is, when to use it, how, the free days); Entry "How it works" and Guide "Show the introduction again" open it. `components/intro-tour.tsx`, seen flag `inner-pause:intro-seen` in localStorage.
+- **The Pause button is a Pause for all seven centres**: Root to Crown, one minute each, 7 minutes (`composeAllCentresPause` in `lib/pause-engine.ts`). It says so on the button and on the first screen.
+- **What it heals and how it helps, everywhere**: `lib/centre-healing.ts` is the one source. The player shows "Healing: …" with how it helps for the centre playing; the screen before each Pause, every mode card (Sleep, Reset, Focus …), Tell's recommendation, the Guide and the welcome page use the same lines.
+- **Safari fix**: Safari only allows sound to start inside a tap. One shared AudioContext and the player's `<audio>` are unlocked on the first tap (`lib/audio-unlock.ts`), so a Pause no longer sits at 0:00 on iPhone or Mac Safari.
+- **Analytics**: Meta Pixel and PostHog, both off until their keys are set at build time. See `docs/ANALYTICS.md`.
+
 ## Built 2026-11-27: the commercial plan (docs/COMMERCIAL_PLAN.md C1 to C8, not C4)
 
-No free version any more: a Pause needs an account, then a trial of 2 Pauses (each counted on the server when the listener confirms starting it, `startTrialPause` in `lib/trial.ts`, `POST /api/pass/trial`), then the Pass: ₹1,000 a year shown as ~~₹2,000~~ (`shared/src/brand.ts`). Ends soon emails 7 days and 1 day before (`backend/src/pass-reminders.ts`). `/install` for the ads (Android prompt, iPhone Share steps, utm_ tags saved at sign up). Report a bug (`/profile/report-bug`) and `/admin` (ADMIN_EMAILS only): Valid gives a month once. Razorpay is tested against a stand-in (`backend/tests/payments.integration.test.mjs`); real test keys, then live keys, are the founder's step (docs/LAUNCH.md step 3). Local runs: the API needs `ADMIN_EMAILS=test@innerpause.local` to try /admin with the test listener.
+No free version any more: a Pause needs an account, then a trial (2 Pauses then; 3 days since 9 Dec, see above) (each counted on the server when the listener confirms starting it, `startTrialPause` in `lib/trial.ts`, `POST /api/pass/trial`), then the Pass: ₹1,000 a year shown as ~~₹2,000~~ (`shared/src/brand.ts`). Ends soon emails 7 days and 1 day before (`backend/src/pass-reminders.ts`). `/install` for the ads (Android prompt, iPhone Share steps, utm_ tags saved at sign up). Report a bug (`/profile/report-bug`) and `/admin` (ADMIN_EMAILS only): Valid gives a month once. Razorpay is tested against a stand-in (`backend/tests/payments.integration.test.mjs`); real test keys, then live keys, are the founder's step (docs/LAUNCH.md step 3). Local runs: the API needs `ADMIN_EMAILS=test@innerpause.local` to try /admin with the test listener.
 
 ## Built 2026-11-26: the whole build plan (docs/BUILD_PLAN.md items 1 to 12)
 

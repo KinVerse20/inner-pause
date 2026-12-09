@@ -90,7 +90,7 @@ export const CHAKRA_GUIDE: ChakraGuideEntry[] = [
     frequencyHz: 396,
     about: "Traditionally, the root is about feeling safe and steady. Knowing you are supported, with your feet on the ground.",
     off: "Life can feel rushed or uncertain, like there is nothing solid underfoot.",
-    pause: "Reset Pauses and the Ground Pause rest on 396 Hz, a low, even tone that helps you land.",
+    pause: "Reset Pauses rest on 396 Hz, a low, even tone that helps you land. The all centres Pause starts here too.",
   },
 ];
 

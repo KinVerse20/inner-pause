@@ -23,7 +23,7 @@ Never taken away, as before: Journal, Highlights, history and saved Pauses stay 
 
 | Phase | Items | Why this order |
 |---|---|---|
-| A. Money | C1 Yearly Pass · C2 Trial of 2 Pauses · C3 Pass page | The core of selling; everything else hangs off it |
+| A. Money | C1 Yearly Pass · C2 Trial of 3 days (was 2 Pauses) · C3 Pass page | The core of selling; everything else hangs off it |
 | B. Getting in | C5 Install page | What the ad sends people to |
 | C. Bug rewards | C6 Report a bug · C7 Admin: extend by a month | Uses the yearly end date from C1 |
 | D. Launch | C8 Razorpay live | Last, with real keys |
@@ -41,7 +41,8 @@ Never taken away, as before: Journal, Highlights, history and saved Pauses stay 
 - **Renewal (proposed):** no auto-debit at first. The user pays again for each year. Email 7 days and 1 day before the end date, and show a quiet "Your Pass ends on …" line in You from 7 days before. Razorpay Subscriptions (UPI Autopay / card mandate) can come later; it needs Razorpay approval and more code.
 - **Done when:** a test payment gives an end date one year out; renewing while active adds a year to the existing date; an old lifetime account still shows as active.
 
-### C2. Trial: 2 Pause sessions, then the Pass (decided)
+### C2. Trial: 3 free days, then the Pass (decided)
+- **Changed 9 Dec (founder, after tester feedback):** the trial is now **3 days** from the first Pause, not 2 Pauses. The player asks "Start your 3 free days?" before the first one; the server stamps `trialStartedAt` when you press Start (`startTrial` in `backend/src/pass-store.ts`, `POST /api/pass/trial`) and everything is open until 3 days later. One email the day before it ends (`sendTrialReminders` in `backend/src/pass-reminders.ts`). `TRIAL_DAYS` in `shared/src/brand.ts`. The notes below are the 2 Pause version, kept for history.
 - Login is **not** required today (`frontend/proxy.ts` lets every route through; the app works signed out). So a Pause now needs an account: pressing play signed out asks you to sign in or create one, and the trial belongs to the account. Browsing stays open without one.
 - Count on the **server**, on the user document (`trialPausesUsed`), so clearing the browser or reinstalling can't reset it.
 - **What counts (founder, 27 Nov, replacing 26 Nov):** each Pause you start counts, however long you listen. Before a trial Pause starts the player asks "Trial Pause 1 of 2 · Start this Pause?"; it counts on the server when you press Start. The same Pause resumed or replayed isn't counted again.

@@ -1,4 +1,14 @@
-import { formatFrequencyLabel, isBuiltInCardId, planFeelingStops, PAUSE_CATEGORY_IDS, type BigMomentMode, type PauseStop, type PublicCard } from "@inner-pause/shared";
+import {
+  CHAKRA_FREQUENCY_HZ,
+  CHAKRA_IDS,
+  formatFrequencyLabel,
+  isBuiltInCardId,
+  planFeelingStops,
+  PAUSE_CATEGORY_IDS,
+  type BigMomentMode,
+  type PauseStop,
+  type PublicCard,
+} from "@inner-pause/shared";
 
 import { chakraMap } from "@/data/chakras";
 import { getCard, getCardSound } from "@/lib/content-store";
@@ -256,5 +266,39 @@ export function composeGroundPause(): PauseDefinition {
     requiresArrive: false,
     arrivalGuidance: GROUND_ARRIVAL_GUIDANCE,
     playbackCues: buildGroundPlaybackCues(new Date().getDate()),
+  };
+}
+
+// The Pause button in the middle of the bar: all seven centres, root to
+// crown, a minute each, one after another (the same stops a Pause for
+// several feelings uses). The player names each centre as it comes, with
+// what it works on and how that helps (lib/centre-healing.ts).
+export const ALL_CENTRES_STOP_SECONDS = 60;
+export const ALL_CENTRES_TITLE = "All Centres Pause";
+
+export function composeAllCentresPause(): PauseDefinition {
+  const blocks: PauseStop[] = CHAKRA_IDS.map((chakraId) => ({
+    chakraId,
+    hz: CHAKRA_FREQUENCY_HZ[chakraId],
+    feelings: [],
+    seconds: ALL_CENTRES_STOP_SECONDS,
+  }));
+  const first = chakraMap[blocks[0].chakraId];
+  return {
+    ...plainSoundFields(),
+    pauseType: "center-pause",
+    title: ALL_CENTRES_TITLE,
+    intentLabel: "Bring all seven centres back into balance",
+    chakraId: blocks[0].chakraId,
+    chakraName: first.name,
+    traditionalAssociation: first.meaning,
+    frequencyLabel: first.frequencyLabel,
+    soundEnvironmentLabel: "Ambient tones",
+    audioPath: first.audioPath,
+    durationSeconds: blocks.length * ALL_CENTRES_STOP_SECONDS,
+    requiresArrive: true,
+    arrivalGuidance: ["A Pause for all seven centres.", "Root to crown, one minute each. Get comfortable, then tap I'm ready."],
+    playbackCues: GENERIC_GUIDANCE_LINES.map((line) => ({ kind: "guidance" as const, lines: [line] })),
+    blocks,
   };
 }

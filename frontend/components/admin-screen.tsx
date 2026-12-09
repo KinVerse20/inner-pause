@@ -39,6 +39,8 @@ interface AdminUser {
   email: string;
   fullName: string;
   createdAt: string;
+  phone: string;
+  whatsappOptIn: boolean;
   pass: PassState;
 }
 
@@ -64,7 +66,12 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 function passLine(pass: PassState) {
   if (pass.lifetime) return "Pass for life";
   if (pass.expiresAt) return `${pass.status === "active" ? "Pass until" : "Pass ended"} ${formatPassDate(new Date(pass.expiresAt))}`;
-  return `No Pass · trial ${pass.trial.used} of ${pass.trial.limit} used`;
+  return `No Pass · ${trialLine(pass.trial)}`;
+}
+
+function trialLine(trial: PassState["trial"]) {
+  if (!trial.startedAt || !trial.endsAt) return "trial not started";
+  return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
 export function AdminScreen() {
@@ -380,6 +387,10 @@ function Users() {
           Find
         </button>
       </form>
+      {/* Everyone, as a spreadsheet: for follow ups. Only message the ones with "yes" under WhatsApp OK. */}
+      <a href={apiUrl("/api/admin/users.csv")} download className="ds-tap inline-flex min-h-11 items-center gap-1.5 text-[0.9rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
+        Download all sign ups (CSV, with phone numbers)
+      </a>
       {notice ? (
         <p role="status" className="rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.88rem]" style={{ background: "var(--ds-accent-soft)" }}>
           {notice}
@@ -398,6 +409,11 @@ function Users() {
                 <p className="truncate text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
                   {user.email} · {passLine(user.pass)}
                 </p>
+                {user.phone ? (
+                  <p className="truncate text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                    {user.phone} · {user.whatsappOptIn ? "WhatsApp OK" : "no WhatsApp consent"}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 {user.pass.lifetime ? null : (

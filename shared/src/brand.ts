@@ -22,20 +22,21 @@ export const PASS_PRICE_INR = 1000;
 export const PASS_DURATION_DAYS = 365;
 
 /**
- * There's no free version: a new account gets this many Pauses to try, then
- * the Pass. A trial Pause counts when you confirm starting it, however long
- * you then listen (founder, 27 Nov).
+ * There's no free version: a new account gets this many days of everything
+ * to try, then the Pass. The days start with the first Pause (after a
+ * confirm), not at sign up (founder, 9 Dec; it was 2 Pauses before).
  */
-export const TRIAL_PAUSES = 2;
+export const TRIAL_DAYS = 3;
 
 export type PassStatus = "none" | "active" | "expired";
 
-/** The trial: Pauses counted so far (each once), out of TRIAL_PAUSES. */
+/** The free trial: TRIAL_DAYS of everything, from the first Pause. */
 export interface TrialState {
-  used: number;
-  limit: number;
-  /** The Pauses the trial counted: these can always be finished or played again. */
-  pauseIds: string[];
+  days: number;
+  /** When the first Pause started it; null until then. */
+  startedAt: string | null;
+  /** When it ends (startedAt + days); null until it starts. */
+  endsAt: string | null;
 }
 
 /** A signed-in user's Pass, as the server reports it. */

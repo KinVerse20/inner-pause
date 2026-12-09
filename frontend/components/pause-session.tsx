@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 
 import { stopAt, type PauseStop } from "@inner-pause/shared";
 
+import { track } from "@/lib/analytics";
+import { silentClipUrl, UNLOCK_EVENTS, unlockSharedAudio } from "@/lib/audio-unlock";
 import { haptic } from "@/lib/haptics";
 import { getPauseRecord, recordListening, type PauseRecord } from "@/lib/pause-storage";
 import { settlePracticeDays } from "@/lib/programme-storage";
@@ -120,6 +122,41 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   // Ignore the audio element's own pause event while we swap sources, so a
   // sound change never stops the Pause clock.
   const switchingRef = useRef(false);
+  // The first tap unlocks sound for Safari (lib/audio-unlock.ts); its silent
+  // sample must not count as the Pause playing or pausing.
+  const unlockingRef = useRef(false);
+  const elementUnlockedRef = useRef(false);
+  useEffect(() => {
+    const unlock = () => {
+      unlockSharedAudio();
+      const audio = audioRef.current;
+      if (elementUnlockedRef.current || !audio || unlockingRef.current) return;
+      // Already playing a Pause: it was started by a tap, so it's unlocked.
+      if (!audio.paused) {
+        elementUnlockedRef.current = true;
+        return;
+      }
+      if (audio.getAttribute("src")) return;
+      const silent = silentClipUrl();
+      unlockingRef.current = true;
+      audio.src = silent;
+      audio
+        .play()
+        .then(() => {
+          elementUnlockedRef.current = true;
+          if (audio.src === silent) audio.pause();
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (audio.src === silent) audio.removeAttribute("src");
+          unlockingRef.current = false;
+        });
+    };
+    for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock, { capture: true, passive: true });
+    return () => {
+      for (const type of UNLOCK_EVENTS) document.removeEventListener(type, unlock, { capture: true });
+    };
+  }, []);
   const closingStartedRef = useRef(false);
   const closingFadeStartedRef = useRef(false);
   const closingTimerRef = useRef<number | undefined>(undefined);
@@ -252,6 +289,22 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     live.current = { ...live.current, record: null, phase: "transition", playing: false, finished: false };
   }, [reset, stopAudio]);
 
+  // The funnel (lib/analytics.ts): each Pause once when it starts playing,
+  // and once when it reaches the check in. Which kind, never what was said.
+  const trackedRef = useRef<{ started: string | null; completed: string | null }>({ started: null, completed: null });
+  useEffect(() => {
+    if (!record) return;
+    const props = { kind: record.pauseType, centres: record.blocks?.length ?? 1, card: record.cardId ?? null };
+    if (phase === "playing" && trackedRef.current.started !== record.id) {
+      trackedRef.current.started = record.id;
+      track("pause_started", props);
+    }
+    if (phase === "checkin" && trackedRef.current.completed !== record.id) {
+      trackedRef.current.completed = record.id;
+      track("pause_completed", props);
+    }
+  }, [phase, record]);
+
   // Only a Pause without "I'm ready" moves on by itself: the Ground Pause
   // after its brief "Get comfortable", Happening now at once.
   useEffect(() => {
@@ -319,7 +372,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   // showing an error (the Opus version, then the original tuned live).
   const handleAudioError = () => {
     const audio = audioRef.current;
-    if (!audio || !audio.getAttribute("src")) return;
+    if (!audio || !audio.getAttribute("src") || unlockingRef.current || audio.src.startsWith("blob:")) return;
     const retryWith = (url: string) => {
       const at = audio.currentTime;
       audio.src = url;
@@ -663,9 +716,11 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
         ref={audioRef}
         preload="auto"
         crossOrigin="anonymous"
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          if (!unlockingRef.current) setPlaying(true);
+        }}
         onPause={() => {
-          if (!switchingRef.current) setPlaying(false);
+          if (!switchingRef.current && !unlockingRef.current) setPlaying(false);
         }}
         onError={handleAudioError}
       />

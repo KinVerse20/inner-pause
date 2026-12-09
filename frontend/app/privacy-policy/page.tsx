@@ -27,8 +27,9 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <strong>Your account</strong>, if you create one: your email address, and optionally your name and phone number, plus your
-          password. Your password is stored only as a one-way hash, never in readable form.
+          <strong>Your account</strong>, if you create one: your email address, and optionally your name and mobile number, plus your
+          password. Your password is stored only as a one-way hash, never in readable form. If you tick &ldquo;Send me tips and reminders on
+          WhatsApp&rdquo; when you sign up, we keep that choice and when you made it.
         </li>
         <li>
           <strong>Inner Pause Pass purchases</strong>: the order and payment reference, the amount, the date and when your Pass ends.
@@ -43,7 +44,13 @@ const sections: LegalSection[] = [
           request, to keep the service running and secure.
         </li>
         <li>
-          <strong>One essential cookie</strong> keeps you signed in. We don&apos;t use advertising, analytics or tracking cookies.
+          <strong>One essential cookie</strong> keeps you signed in.
+        </li>
+        <li>
+          <strong>How the app is used</strong>: we count visits and steps such as opening the app, signing up, starting a Pause and
+          buying the Pass, using PostHog and the Meta Pixel, so we can see what helps people and measure our Instagram ads. These use
+          cookies or similar storage. They get an anonymous id (and your account id once you sign in), never your name, email, phone
+          number or anything you write or say.
         </li>
       </ul>
     ),
@@ -54,12 +61,14 @@ const sections: LegalSection[] = [
       <>
         <ul>
           <li>To run the app and your account, and to sign you in.</li>
-          <li>To send you a link when you ask to reset your password.</li>
+          <li>To send you a link when you ask to reset your password, and to tell you before your free trial or Pass ends.</li>
+          <li>If you agreed to it, to send you tips and reminders on WhatsApp. Reply STOP or write to us to end them.</li>
+          <li>To understand which parts of the app help people, and how well our ads work.</li>
           <li>To take payment for the Pass, confirm it and keep it on your account.</li>
           <li>To answer you when you contact us.</li>
           <li>To keep Inner Pause secure and prevent misuse, and to meet our legal obligations.</li>
         </ul>
-        <p>We don&apos;t sell your information, and we don&apos;t use it for advertising.</p>
+        <p>We don&apos;t sell your information.</p>
       </>
     ),
   },
@@ -76,7 +85,13 @@ const sections: LegalSection[] = [
             <strong>Amazon Web Services and MongoDB Atlas</strong>, which host our servers, database and files.
           </li>
           <li>
-            <strong>Our email provider</strong>, to send password reset emails.
+            <strong>Our email provider</strong>, to send password reset and trial or Pass reminder emails.
+          </li>
+          <li>
+            <strong>PostHog and Meta</strong>, to count visits and steps in the app and measure our ads, as described above.
+          </li>
+          <li>
+            <strong>A WhatsApp messaging provider</strong>, only if you agreed to WhatsApp tips: your mobile number, to send them.
           </li>
           <li>
             <strong>OpenAI</strong>, only when AI-assisted matching is turned on: the text you share in Tell is sent to choose a Pause.

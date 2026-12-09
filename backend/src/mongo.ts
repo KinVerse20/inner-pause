@@ -22,8 +22,15 @@ export interface UserDocument {
   passActivatedAt?: Date;
   /** The ad that brought them (utm_* tags from /install), if any. */
   signupSource?: Record<string, string>;
-  /** The trial (pass-store.ts): the Pauses it has counted, at most TRIAL_PAUSES. */
+  /** The free trial (pass-store.ts): when the first Pause started it. It runs TRIAL_DAYS from then. */
+  trialStartedAt?: Date;
+  /** Before 9 Dec the trial was 2 Pauses; the ones it counted. Read only by admin now. */
   trialPauseIds?: string[];
+  /** The "trial ends today" email, once sent. */
+  trialReminderSentAt?: Date;
+  /** Sign up's optional "send me tips on WhatsApp" tick, and when it was given (consent record). */
+  whatsappOptIn?: boolean;
+  whatsappOptInAt?: Date;
   /** The end date the "Pass ends soon" emails were sent for, and the last one sent (days before: 7, then 1). */
   passReminderSentFor?: Date;
   passReminderDays?: number;

@@ -6,15 +6,17 @@
 //   TEST_BASE_URL=http://localhost:3000   where the app is (default)
 //   TEST_SCREENSHOTS=some/folder          save a screenshot of every screen
 //   TEST_SIGN_IN=1                        sign in first (/local-test-sign-in, dev only)
+//   TEST_BROWSER=webkit                   walk it in WebKit (Safari's engine) instead of Chrome
 //   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH   a browser other than Chrome
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { chromium } from "playwright-core";
+import { chromium, webkit } from "playwright-core";
 
 const BASE = (process.env.TEST_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const SHOTS = process.env.TEST_SCREENSHOTS;
 const SIGN_IN = process.env.TEST_SIGN_IN === "1";
+const WEBKIT = process.env.TEST_BROWSER === "webkit";
 const PHONE = { width: 390, height: 844 };
 const THEMES = ["light", "dark"];
 
@@ -39,6 +41,14 @@ const check = (ok, label) => {
 
 async function launch() {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (WEBKIT) {
+    try {
+      return await webkit.launch();
+    } catch (error) {
+      console.error("Couldn't start WebKit. Run npx playwright-core install webkit.\n", error.message);
+      process.exit(1);
+    }
+  }
   try {
     return await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
   } catch (error) {
@@ -50,8 +60,10 @@ async function launch() {
 // A fresh visitor: past the Entry gate, signed in if asked. Page errors are failures.
 // They hold a Pass (as the server would report it), so Pauses play; the trial
 // gate has its own flow with `pass: false` (docs/COMMERCIAL_PLAN.md C2).
-async function visitor(browser, { theme = "light", viewport = PHONE, reducedMotion = "no-preference", pass = true } = {}) {
+async function visitor(browser, { theme = "light", viewport = PHONE, reducedMotion = "no-preference", pass = true, intro = false } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion, deviceScaleFactor: 2 });
+  // The first-visit introduction has its own flow; everywhere else it's been seen.
+  if (!intro) await context.addInitScript(() => localStorage.setItem("inner-pause:intro-seen", "1"));
   // The Next.js dev badge sits over the tab bar; it isn't part of the app.
   await context.addInitScript(() =>
     addEventListener("DOMContentLoaded", () => {
@@ -67,12 +79,14 @@ async function visitor(browser, { theme = "light", viewport = PHONE, reducedMoti
     // React's development-only performance tracks throw this on a page that
     // calls notFound(); production is clean. Not the app's error.
     if (/Failed to execute 'measure' on 'Performance'.*negative time stamp/.test(message)) return;
+    // WebKit words the same one "Type error", thrown from React's flushComponentPerformance.
+    if (/flushComponentPerformance/.test(error.stack ?? "")) return;
     page.errors.push(message);
   });
   await page.goto(`${BASE}/entry`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.waitForTimeout(500);
-  if (pass && !SIGN_IN) await signedInAs(page, { status: "active", lifetime: true, expiresAt: null, trial: { used: 0, limit: 2, pauseIds: [] } });
+  if (pass && !SIGN_IN) await signedInAs(page, { status: "active", lifetime: true, expiresAt: null, trial: { days: 3, startedAt: null, endsAt: null } });
   if (SIGN_IN) {
     await page.goto(`${BASE}/local-test-sign-in`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: /Enter as test listener/ }).click();
@@ -451,21 +465,23 @@ async function flows(browser, theme) {
   });
 
   await step("trial: confirm before a trial Pause starts", async (page) => {
-    await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { used: 1, limit: 2, pauseIds: ["a"] } });
+    await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { days: 3, startedAt: null, endsAt: null } });
     let counted = 0;
     await page.route("**/api/pass/trial", (route) => {
       counted += 1;
-      return route.fulfill({ json: { allowed: true, pass: { status: "none", lifetime: false, expiresAt: null, trial: { used: 2, limit: 2, pauseIds: ["a", "b"] } } } });
+      return route.fulfill({ json: { allowed: true, pass: { status: "none", lifetime: false, expiresAt: null, trial: { days: 3, startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 3 * 86400000).toISOString() } } } });
     });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Start a Pause" }).click();
     await page.waitForURL(/pause\/player/);
-    await page.getByText("Trial Pause 2 of 2").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "Trial Pause 2 of 2", "trial confirm");
-    await expect(page, "however long you listen", "trial confirm says it counts at once");
+    await page.getByText("Start your 3 free days?").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "Start your 3 free days?", "trial confirm");
+    await expect(page, "start with this Pause", "trial confirm says the days start now");
     check(counted === 0, `${theme} trial: counted before Start`);
     await checkScreen(page, `${theme} trial confirm`);
-    await page.getByRole("button", { name: "Start trial Pause" }).click();
+    await page.getByRole("button", { name: "Start my free days" }).click();
+    // The Pause for all seven centres asks you to get comfortable first.
+    await page.getByRole("button", { name: /ready/i }).click({ timeout: 10000 });
     await page.getByRole("button", { name: /^(Pause|Play)$/ }).first().waitFor({ timeout: 10000 }).catch(() => {});
     check(counted === 1, `${theme} trial: Start counted ${counted} times, not once`);
     check(await page.getByRole("button", { name: "End session" }).isVisible(), `${theme} trial: the Pause didn't start`);
@@ -481,7 +497,7 @@ async function flows(browser, theme) {
     await expect(page, "Sign in to begin", "signed out trial gate");
     await checkScreen(page, `${theme} trial gate signed out`);
     // Signed in with the trial used up, as the server would report it.
-    await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { used: 2, limit: 2, pauseIds: ["a", "b"] } });
+    await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { days: 3, startedAt: new Date(Date.now() - 4 * 86400000).toISOString(), endsAt: new Date(Date.now() - 86400000).toISOString() } });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Start a Pause" }).click();
     await page.waitForURL(/pause\/player/);
@@ -513,6 +529,48 @@ async function flows(browser, theme) {
     await settle(page);
     await expect(page, "Launch offer", "Pass page offer");
   }, { pass: false });
+
+  await step("intro: shows once on the first visit, and again from the Guide", async (page) => {
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor({ timeout: 8000 }).catch(() => {});
+    check(await dialog.isVisible(), `${theme} intro: not shown on the first visit`);
+    await expect(page, "A few minutes to feel steady again", "intro step 1");
+    await checkScreen(page, `${theme} intro step 1`);
+    for (const title of ["Whenever the day gets loud", "Four simple steps", "3 days of everything, free"]) {
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+      await page.waitForTimeout(300);
+      await expect(page, title, `intro "${title}"`);
+      await checkScreen(page, `${theme} intro ${title}`);
+    }
+    await page.getByRole("button", { name: /begin/ }).click();
+    await page.waitForTimeout(400);
+    check(!(await dialog.isVisible()), `${theme} intro: still open after Let's begin`);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(800);
+    check(!(await dialog.isVisible()), `${theme} intro: shown again after it was seen`);
+    await page.goto(`${BASE}/guide`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Show the introduction again" }).click();
+    await page.waitForTimeout(400);
+    check(await dialog.isVisible(), `${theme} intro: Guide button didn't open it`);
+    await page.getByRole("button", { name: "Skip" }).click();
+  }, { intro: true });
+
+  await step("all centres Pause: says so, and shows what each centre heals", async (page) => {
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Start a Pause for all seven centres" }).click();
+    await page.waitForURL(/pause\/player/);
+    await page.getByText("A Pause for all seven centres.").first().waitFor({ timeout: 10000 }).catch(() => {});
+    await settle(page);
+    await expect(page, "A Pause for all seven centres", "all centres arrival");
+    await checkScreen(page, `${theme} all centres arrival`);
+    await page.getByRole("button", { name: /ready/i }).click();
+    await page.waitForTimeout(6000);
+    await expect(page, "Healing:", "now healing line");
+    await checkScreen(page, `${theme} all centres playing`);
+    await shot(page, `${theme}-flow-all-centres`);
+    await page.getByRole("button", { name: "End Pause" }).click();
+  });
 
   await step("guide: on the bar, and every Try it link opens its place", async (page) => {
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
@@ -560,6 +618,7 @@ async function reducedMotion(browser) {
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Start a Pause" }).click();
   await page.waitForURL(/pause\/player/);
+  await page.getByRole("button", { name: /ready/i }).click();
   await page.waitForTimeout(7000);
   const found = await moving();
   check(found.length === 0, `reduced motion player: still moving: ${[...new Set(found)].join(" | ")}`);

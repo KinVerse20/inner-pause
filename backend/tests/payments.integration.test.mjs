@@ -123,20 +123,51 @@ test("buy the Pass: order, verify, then the webhook for the same payment", { ski
   }
 });
 
-test("the trial through the API: 2 Pauses, then 402", { skip }, async () => {
-  const { app, make, done } = await setup();
+test("the trial through the API: starts with the first Pause, 402 once the 3 days are over", { skip }, async () => {
+  const { app, users, make, done } = await setup();
   try {
     const user = await make("trial@example.com");
-    const count = (pauseId) => app.request("/api/pass/trial", json(user.cookie, { pauseId }));
-    assert.equal((await count("p1")).status, 200);
-    assert.equal((await count("p1")).status, 200);
-    const second = await (await count("p2")).json();
-    assert.equal(second.pass.trial.used, 2);
-    const third = await count("p3");
-    assert.equal(third.status, 402);
-    assert.equal((await third.json()).allowed, false);
-    const me = await (await app.request("/api/auth/me", { headers: { Cookie: user.cookie } })).json();
-    assert.deepEqual(me.user.pass.trial.pauseIds, ["p1", "p2"]);
+    const start = () => app.request("/api/pass/trial", json(user.cookie, { pauseId: "p1" }));
+    const first = await start();
+    assert.equal(first.status, 200);
+    const { pass } = await first.json();
+    assert.ok(pass.trial.startedAt && pass.trial.endsAt);
+    assert.equal((await start()).status, 200, "again within the days");
+    await users.updateOne({ _id: user.id }, { $set: { trialStartedAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000) } });
+    const over = await start();
+    assert.equal(over.status, 402);
+    assert.equal((await over.json()).allowed, false);
+  } finally {
+    await done();
+  }
+});
+
+test("sign up keeps an optional mobile number and the WhatsApp tick, and admin can download sign ups", { skip }, async () => {
+  const { app, users, make, done } = await setup();
+  try {
+    const signup = (body) => app.request("/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "secret-1", fullName: "Riya", ...body }) });
+    assert.equal((await signup({ email: "nophone@example.com" })).status, 200);
+    assert.equal((await signup({ email: "badphone@example.com", phone: "12345" })).status, 400);
+    assert.equal((await signup({ email: "phone@example.com", phone: "098765 43210", whatsappOptIn: true })).status, 200);
+    assert.equal((await signup({ email: "phone2@example.com", phone: "+91 91234 56789", whatsappOptIn: false })).status, 200);
+    const withPhone = await users.findOne({ email: "phone@example.com" });
+    assert.equal(withPhone.phone, "+919876543210");
+    assert.equal(withPhone.whatsappOptIn, true);
+    assert.ok(withPhone.whatsappOptInAt instanceof Date);
+    const noTick = await users.findOne({ email: "phone2@example.com" });
+    assert.equal(noTick.phone, "+919123456789");
+    assert.equal(noTick.whatsappOptIn, undefined);
+    assert.equal((await users.findOne({ email: "nophone@example.com" })).phone, "");
+
+    const founder = await make(process.env.ADMIN_EMAILS.split(",")[0]);
+    const csv = await app.request("/api/admin/users.csv", { headers: { Cookie: founder.cookie } });
+    assert.equal(csv.status, 200);
+    assert.match(csv.headers.get("content-type"), /text\/csv/);
+    const text = await csv.text();
+    assert.match(text, /"Name","Email","Phone","WhatsApp OK"/);
+    assert.match(text, /"phone@example.com","\+919876543210","yes"/);
+    const stranger = await make("stranger@example.com");
+    assert.equal((await app.request("/api/admin/users.csv", { headers: { Cookie: stranger.cookie } })).status, 404);
   } finally {
     await done();
   }
@@ -264,8 +295,8 @@ test("admin opens an account and changes it, and each change is logged", { skip 
     assert.equal(removed.user.pass.status, "none");
 
     // The trial starts again.
-    await users.updateOne({ _id: user.id }, { $set: { trialPauseIds: ["a", "b"] } });
-    assert.equal((await (await patch(founder.cookie, { resetTrial: true })).json()).user.pass.trial.used, 0);
+    await users.updateOne({ _id: user.id }, { $set: { trialStartedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000) } });
+    assert.equal((await (await patch(founder.cookie, { resetTrial: true })).json()).user.pass.trial.startedAt, null);
 
     // A new password: their old session stops working, the new password signs in.
     assert.equal((await patch(founder.cookie, { newPassword: "abc" })).status, 400);

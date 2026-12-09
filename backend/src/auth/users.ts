@@ -34,17 +34,26 @@ export async function findUserById(id: string) {
   return users.findOne({ _id: new ObjectId(id) });
 }
 
-export async function createUser(input: { email: string; passwordHash: string; fullName: string; signupSource?: Record<string, string> }) {
+export async function createUser(input: {
+  email: string;
+  passwordHash: string;
+  fullName: string;
+  phone?: string;
+  whatsappOptIn?: boolean;
+  signupSource?: Record<string, string>;
+}) {
   const users = await usersCollection();
   const now = new Date();
   const doc: UserDocument = {
     email: normalizeEmail(input.email),
     passwordHash: input.passwordHash,
     fullName: input.fullName.trim(),
-    phone: "",
+    phone: input.phone ?? "",
     createdAt: now,
     updatedAt: now,
     ...(input.signupSource ? { signupSource: input.signupSource } : {}),
+    // Consent is only recorded with a number to send to.
+    ...(input.phone && input.whatsappOptIn ? { whatsappOptIn: true, whatsappOptInAt: now } : {}),
   };
   const result = await users.insertOne(doc);
   return { id: result.insertedId.toString(), user: doc };

@@ -9,6 +9,7 @@ import { planFeelingStops, tellEmotions, type PauseStop } from "@inner-pause/sha
 import { CardIcon } from "@/components/card-icon";
 import { IconChevronRight, IconSliders } from "@/components/pause-icons";
 import { CENTRE_NAME } from "@/components/pause-session";
+import { CENTRE_HEALING, centreHealing } from "@/lib/centre-healing";
 import { SoundSheet, type ToneSetting } from "@/components/sound-sheet";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { PauseShell } from "@/components/pause-shell";
@@ -254,6 +255,7 @@ function ConfidentPause({
       <p className="text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
         {WHY_THIS_ONE[categoryId] ?? rationale}
       </p>
+      <HowItHelps chakraId={category.chakraId} />
 
       <WhyThisPausePanel
         input={{
@@ -268,6 +270,28 @@ function ConfidentPause({
         {starting ? "Starting your Pause" : "Begin my Pause"}
       </button>
     </section>
+  );
+}
+
+// How it helps, in two short lines (lib/centre-healing.ts).
+function HowItHelps({ chakraId }: { chakraId: string }) {
+  const healing = centreHealing(chakraId);
+  if (!healing) return null;
+  return (
+    <div className="rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.85rem] leading-5" style={{ background: "var(--ds-bg)", color: "var(--ds-text-secondary)" }}>
+      <p>
+        <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
+          Works on:
+        </span>{" "}
+        {healing.healing}
+      </p>
+      <p className="mt-1">
+        <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
+          How it helps:
+        </span>{" "}
+        {healing.helps}
+      </p>
+    </div>
   );
 }
 
@@ -395,7 +419,7 @@ function StopRow({ stop, last }: { stop: PauseStop; last: boolean }) {
         </span>
         <span className="mt-0.5 block text-[0.95rem] font-medium">{stop.feelings.join(" · ")}</span>
         <span className="block text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-          {chakra.meaning}
+          {CENTRE_HEALING[stop.chakraId].helps}
         </span>
       </Link>
     </li>

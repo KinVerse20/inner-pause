@@ -51,6 +51,26 @@ const isDuplicateKeyError = (error: unknown) => typeof error === "object" && err
 
 // Where a sign-up came from (the ad's utm_* tags, kept by /install): only
 // short utm_ strings and when they landed, nothing else.
+/**
+ * An optional mobile number: "" when left empty, the number as +91 and 10
+ * digits for an Indian number (or + and 8 to 15 digits for another country),
+ * null when it isn't a phone number.
+ */
+export function phoneField(value: unknown): string | null {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (!/^[+\d\s()-]+$/.test(trimmed)) return null;
+  const digits = trimmed.replace(/\D/g, "");
+  if (trimmed.startsWith("+")) {
+    if (digits.startsWith("91")) return digits.length === 12 && /^[6-9]/.test(digits.slice(2)) ? `+${digits}` : null;
+    return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+  }
+  const local = digits.length === 11 && digits.startsWith("0") ? digits.slice(1) : digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+  return local.length === 10 && /^[6-9]/.test(local) ? `+91${local}` : null;
+}
+
 function sourceField(value: unknown): Record<string, string> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const entries = Object.entries(value as Record<string, unknown>)
@@ -66,6 +86,11 @@ authRoutes.post("/signup", async (c) => {
   const email = stringField(body.email);
   const password = passwordField(body.password);
   const fullName = stringField(body.fullName, MAX_NAME_LENGTH);
+  // Optional at sign up (founder, 9 Dec): a mobile number, and whether
+  // they're happy to get tips on WhatsApp.
+  const phone = phoneField(body.phone);
+  if (phone === null) return c.json({ error: "That mobile number doesn't look right. Use 10 digits, or leave it empty." }, 400);
+  const whatsappOptIn = body.whatsappOptIn === true;
 
   if (!email || !email.includes("@") || email.length > MAX_EMAIL_LENGTH) {
     return c.json({ error: "A valid email is required." }, 400);
@@ -84,7 +109,7 @@ authRoutes.post("/signup", async (c) => {
 
   let created: Awaited<ReturnType<typeof createUser>>;
   try {
-    created = await createUser({ email, passwordHash: await hashPassword(password), fullName, signupSource: sourceField(body.source) });
+    created = await createUser({ email, passwordHash: await hashPassword(password), fullName, phone, whatsappOptIn, signupSource: sourceField(body.source) });
   } catch (error) {
     // Two sign-ups for the same email at once: the unique index catches it.
     if (isDuplicateKeyError(error)) return c.json({ error: "An account with this email already exists." }, 409);

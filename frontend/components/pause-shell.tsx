@@ -8,7 +8,7 @@ import { NavGuideIcon, NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon 
 import { MiniPlayer } from "@/components/mini-player";
 import { sessionIsActive, usePauseSession } from "@/components/pause-session";
 import { haptic } from "@/lib/haptics";
-import { composeGroundPause } from "@/lib/pause-engine";
+import { composeAllCentresPause } from "@/lib/pause-engine";
 import { createPauseRecord } from "@/lib/pause-storage";
 import { EXPAND, expandName, markPageTransition } from "@/lib/view-transition";
 
@@ -72,7 +72,7 @@ function PauseBottomNav() {
       router.push(`/pause/player?session=${running.id}`);
       return;
     }
-    const record = createPauseRecord(composeGroundPause());
+    const record = createPauseRecord(composeAllCentresPause());
     markPageTransition("hold");
     router.push(`/pause/player?session=${record.id}&from=pause-action`, { transitionTypes: EXPAND });
   };
@@ -97,7 +97,7 @@ function PauseBottomNav() {
             type="button"
             onClick={handlePause}
             disabled={starting}
-            aria-label={starting ? "Preparing your Pause" : "Start a Pause"}
+            aria-label={starting ? "Preparing your Pause" : "Start a Pause for all seven centres"}
             className="ds-tap -mt-7 grid justify-items-center gap-1 rounded-[var(--ds-radius-md)] text-[0.75rem] font-medium"
             style={{ color: "var(--ds-text)" }}
           >

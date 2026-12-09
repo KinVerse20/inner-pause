@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { MAX_TELL_EMOTIONS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES, planFeelingStops } from "@inner-pause/shared";
+import { MAX_TELL_EMOTIONS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS, planFeelingStops } from "@inner-pause/shared";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { IconCheck, IconChevronDown, IconFeather, IconMic, IconSliders } from "@/components/pause-icons";
@@ -13,6 +13,8 @@ import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
 import { haptic } from "@/lib/haptics";
 import { rememberSource } from "@/lib/install-prompt";
 import { rupees } from "@/lib/pass-summary";
+import { track } from "@/lib/analytics";
+import { CENTRE_HEALING } from "@/lib/centre-healing";
 
 // /welcome: where the Instagram ads land. A short, descriptive tour that
 // lets people feel it before they install: one breath with us, the Pause the
@@ -34,7 +36,7 @@ const HELPS = [
 ];
 
 const FEATURES: Array<{ title: string; body: string; icon: ReactNode }> = [
-  { title: "Quick Pause", body: "One tap, three minutes, steadier.", icon: <PauseGlyph /> },
+  { title: "All centres Pause", body: "One tap: all seven centres, root to crown, a minute each.", icon: <PauseGlyph /> },
   { title: "Tell it", body: "Write or say what's on your mind, in English or Hindi.", icon: <IconMic className="h-5 w-5" /> },
   { title: "Moments", body: "Before, during and after the moments that matter.", icon: <NavMomentsIcon active={false} className="h-5 w-5" /> },
   { title: "Practice paths", body: "Confidence, calm, focus, sleep and more, 14 days each.", icon: <NavPracticeIcon active={false} className="h-5 w-5" /> },
@@ -45,8 +47,9 @@ const FEATURES: Array<{ title: string; body: string; icon: ReactNode }> = [
 const FAQ = [
   { q: "Is this meditation?", a: "It's gentler than that. A Pause guides your breath with sound for a few minutes. Nothing to get right, and no experience needed." },
   { q: "Do I need headphones?", a: "Not for most sounds. Binaural and Mindspace need them, and everything sounds richer with them." },
-  { q: "What do the frequencies do?", a: "Each Pause is tuned to a frequency traditionally linked with one of seven energy centres. The research is still young, so we offer it as something gentle to try, not a promise." },
-  { q: "How does paying work?", a: `Your first ${TRIAL_PAUSES} Pauses are free. After that the Pass is ${rupees(PASS_PRICE_INR)} for a year, paid once. It never renews by itself.` },
+  { q: "What do the frequencies do?", a: "Each Pause is tuned to a frequency traditionally linked with one of seven energy centres. While it plays, the app shows what that frequency works on, such as fear at Root 396 Hz or overthinking at Third Eye 852 Hz, and how it helps. The research is still young, so we offer it as something gentle to try, not a promise." },
+  { q: "When should I use it?", a: "Whenever the day gets loud: when you can't sleep, before an interview, after an argument, when your thoughts won't stop or you need a fresh start. A few minutes is enough." },
+  { q: "How does paying work?", a: `Your first ${TRIAL_DAYS} days are free, from your first Pause. After that the Pass is ${rupees(PASS_PRICE_INR)} for a year, paid once. It never renews by itself.` },
   { q: "Is it a replacement for therapy?", a: "No. Inner Pause supports everyday wellbeing. It isn't medical or mental health care." },
 ];
 
@@ -172,11 +175,14 @@ function Hero({ installHref }: { installHref: string }) {
         <div className="mt-8 grid justify-items-center gap-3">
           <Link
             href={installHref}
-            onClick={() => haptic("tap")}
+            onClick={() => {
+              haptic("tap");
+              track("landing_cta", { from: "welcome" });
+            }}
             className="ds-tap inline-flex min-h-[3.25rem] items-center justify-center rounded-full px-8 text-[1rem] font-semibold"
             style={{ background: "#C4B5FD", color: "#1D1B4C", boxShadow: "0 12px 32px rgba(196,181,253,0.28)" }}
           >
-            Try {TRIAL_PAUSES} Pauses free
+            Try {TRIAL_DAYS} days free
           </Link>
           <a href="#breathe" className="ds-tap inline-flex min-h-11 items-center gap-1 text-[0.92rem] font-medium" style={{ color: "var(--ds-on-navy-muted)" }}>
             Feel it first
@@ -348,7 +354,10 @@ function FeelingPicker({ installHref }: { installHref: string }) {
                 );
               })}
             </ol>
-            <Link href={installHref} onClick={() => haptic("tap")} className="ds-tap flex min-h-12 items-center justify-center gap-1.5 border-t text-[0.95rem] font-semibold" style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}>
+            <Link href={installHref} onClick={() => {
+              haptic("tap");
+              track("landing_cta", { from: "welcome" });
+            }} className="ds-tap flex min-h-12 items-center justify-center gap-1.5 border-t text-[0.95rem] font-semibold" style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}>
               Play this Pause free
             </Link>
           </>
@@ -367,7 +376,7 @@ function CentresBand() {
   return (
     <Section eyebrow="The sound" title="Seven centres, seven frequencies">
       <p className="-mt-1 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-        Every Pause is tuned to the frequency traditionally linked with one energy centre. The app always shows which one is playing.
+        Every Pause is tuned to the frequency traditionally linked with one energy centre. The app shows what each one works on and how it helps, while it plays.
       </p>
       <div
         className="relative mt-2 rounded-full p-1.5"
@@ -409,7 +418,10 @@ function CentresBand() {
         </p>
         <p className="mt-0.5 text-[0.92rem] font-medium">{current.theme}</p>
         <p className="mt-1.5 text-[0.88rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-          {current.about}
+          <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
+            Works on:
+          </span>{" "}
+          {CENTRE_HEALING[current.id].healing}. {CENTRE_HEALING[current.id].helps}
         </p>
       </div>
     </Section>
@@ -449,11 +461,14 @@ function Pricing({ installHref }: { installHref: string }) {
         </ul>
         <Link
           href={installHref}
-          onClick={() => haptic("tap")}
+          onClick={() => {
+              haptic("tap");
+              track("landing_cta", { from: "welcome" });
+            }}
           className="ds-tap mt-7 flex min-h-[3.25rem] items-center justify-center rounded-full text-[1rem] font-semibold"
           style={{ background: "#C4B5FD", color: "#1D1B4C" }}
         >
-          Start with {TRIAL_PAUSES} free Pauses
+          Start with {TRIAL_DAYS} free days
         </Link>
       </div>
     </Section>
@@ -467,11 +482,14 @@ function FinalCall({ installHref }: { installHref: string }) {
       <div className="relative mx-auto max-w-[26rem]">
         <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Your next three minutes could feel different.</h2>
         <p className="mt-3 text-[0.98rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
-          Install Inner Pause on your phone. Your first {TRIAL_PAUSES} Pauses are on us.
+          Install Inner Pause on your phone. Your first {TRIAL_DAYS} days are on us.
         </p>
         <Link
           href={installHref}
-          onClick={() => haptic("tap")}
+          onClick={() => {
+              haptic("tap");
+              track("landing_cta", { from: "welcome" });
+            }}
           className="ds-tap mt-7 inline-flex min-h-[3.25rem] items-center justify-center rounded-full px-8 text-[1rem] font-semibold"
           style={{ background: "#C4B5FD", color: "#1D1B4C" }}
         >

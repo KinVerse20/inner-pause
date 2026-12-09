@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { OPERATOR_COUNTRY, OPERATOR_NAME, PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
+import { OPERATOR_COUNTRY, OPERATOR_NAME, PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { LegalPage, SupportEmail, type LegalSection } from "@/components/legal-page";
 
@@ -50,7 +50,7 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          Every new account can try {TRIAL_PAUSES} Pauses free. After that, starting a Pause needs the Pass.
+          Every new account can use everything free for {TRIAL_DAYS} days, starting with its first Pause. After that, starting a Pause needs the Pass.
         </li>
         <li>
           The Pass costs ₹{PASS_PRICE_INR} for one year, inclusive of applicable taxes

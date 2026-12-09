@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 
 import { RESONANCES, resonanceGainDb } from "@inner-pause/shared";
 
+import { resumeSharedAudio, sharedAudioContext } from "@/lib/audio-unlock";
+
 // Plays a Pause's selected sound (river, rain…), tuned to the Pause's
 // frequency, with fades, volume and mute.
 //
@@ -45,24 +47,21 @@ interface TunedGraph {
   output: GainNode;
 }
 
-type AudioContextConstructor = new () => AudioContext;
-
 // A media element can be connected to Web Audio only once, ever. React's
 // development Strict Mode unmounts and remounts effects on the same element,
 // so the graph is cached per element and only closed if no remount follows.
 const graphs = new WeakMap<HTMLMediaElement, { graph: TunedGraph; closeTimer?: number }>();
 
 function buildGraph(audio: HTMLMediaElement): TunedGraph | null {
-  const audioWindow = window as Window & { webkitAudioContext?: AudioContextConstructor };
-  const Ctor: AudioContextConstructor | undefined = window.AudioContext ?? audioWindow.webkitAudioContext;
-  if (!Ctor) return null;
-
-  const ctx = new Ctor();
+  // The app's one context, started by the first tap (lib/audio-unlock.ts):
+  // a context made later, outside a tap, stays silent in Safari.
+  const ctx = sharedAudioContext();
+  if (!ctx) return null;
+  resumeSharedAudio();
   let source: MediaElementAudioSourceNode;
   try {
     source = ctx.createMediaElementSource(audio);
   } catch {
-    void ctx.close();
     return null;
   }
 
@@ -188,9 +187,7 @@ export function useTunedSound(audioRef: RefObject<HTMLAudioElement | null>, opti
     return {
       applyToElement,
       isRouted: () => graphRef.current !== null,
-      resume: () => {
-        void graphRef.current?.ctx.resume();
-      },
+      resume: () => resumeSharedAudio(),
       /** Swells up from silence over `seconds`. */
       fadeIn: (seconds: number) => fade(1, seconds, 0),
       /** Fades to silence over `seconds`, from `from` (default: the current level). */
@@ -236,10 +233,10 @@ export function useTunedSound(audioRef: RefObject<HTMLAudioElement | null>, opti
       const entry = audio ? graphs.get(audio) : undefined;
       graphRef.current = null;
       if (!audio || !entry) return;
-      entry.closeTimer = window.setTimeout(() => {
-        graphs.delete(audio);
-        void entry.graph.ctx.close();
-      }, 0);
+      // The element stays routed through the shared context for good (an
+      // element can be connected once only), so the graph is kept for the
+      // next time; nothing is closed.
+      entry.closeTimer = undefined;
     },
     [],
   );

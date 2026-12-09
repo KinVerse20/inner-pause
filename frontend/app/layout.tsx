@@ -1,3 +1,5 @@
+import { AnalyticsAgent } from "@/components/analytics-agent";
+import { IntroGate } from "@/components/intro-tour";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import { PauseSessionProvider } from "@/components/pause-session";
@@ -83,6 +85,8 @@ export default function RootLayout({
           {children}
           <AccountInvitationGate />
           <PwaRegistration />
+          <AnalyticsAgent />
+          <IntroGate />
         </PauseSessionProvider>
       </body>
     </html>

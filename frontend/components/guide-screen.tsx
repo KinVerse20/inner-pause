@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
+import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { PauseShell } from "@/components/pause-shell";
 import { IconChevronRight, IconFeather, IconMic, IconPencil, IconSliders } from "@/components/pause-icons";
 import { NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
 import { Stagger, StaggerItem } from "@/components/reveal";
 import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
+import { ALL_CENTRES_SUMMARY, CENTRE_HEALING } from "@/lib/centre-healing";
+import { showIntroTour } from "@/components/intro-tour";
 import { haptic } from "@/lib/haptics";
 import { rupees } from "@/lib/pass-summary";
 
@@ -35,8 +37,8 @@ const icon = "h-5 w-5";
 
 const STEPS: Step[] = [
   {
-    title: "Take a quick Pause",
-    body: "Tap the Pause button in the middle of the bar for a short Ground Pause, or pick how you feel from the tiles on Home.",
+    title: "Take a Pause",
+    body: "Pick how you feel from the tiles on Home: each one says when to use it and how. Or tap the Pause button in the middle of the bar for all seven centres, root to crown, one minute each.",
     icon: <NavHomeIcon active={false} className={icon} />,
     href: "/",
     cta: "Go to Home",
@@ -93,6 +95,18 @@ export function GuideScreen() {
             <p className="mt-1.5 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
               Inner Pause gives you short guided Pauses of sound tuned to a frequency, with slow breathing, to steady you in a few minutes.
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                showIntroTour();
+              }}
+              className="ds-tap -mb-2 mt-1 inline-flex min-h-11 items-center gap-1 text-[0.9rem] font-semibold"
+              style={{ color: "var(--ds-accent)" }}
+            >
+              Show the introduction again
+              <IconChevronRight className="h-4 w-4" />
+            </button>
           </header>
         </StaggerItem>
 
@@ -152,16 +166,30 @@ export function GuideScreen() {
           <Section id="guide-sound" title="Sound and frequencies">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                Each Pause is tuned to the frequency traditionally linked with one of seven energy centres. The player always shows which one is playing.
+                Each Pause is tuned to the frequency traditionally linked with one of seven energy centres. While it plays, the player shows what that frequency is working on and how it helps you.
               </p>
-              <ul className="mt-3 flex flex-wrap gap-2" aria-label="The seven energy centres">
-                {[...CHAKRA_GUIDE].reverse().map((centre) => (
-                  <li key={centre.id} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8rem]" style={{ background: "var(--ds-surface)", boxShadow: "inset 0 0 0 1px var(--ds-border)" }}>
-                    <span className="h-2 w-2 rounded-full" style={{ background: centre.color }} aria-hidden="true" />
-                    {centre.name} <span className="ds-num" style={{ color: "var(--ds-text-muted)" }}>{centre.frequencyHz} Hz</span>
-                  </li>
-                ))}
+              <ul className="mt-3 space-y-2.5" aria-label="The seven energy centres">
+                {[...CHAKRA_GUIDE].reverse().map((centre) => {
+                  const healing = CENTRE_HEALING[centre.id];
+                  return (
+                    <li key={centre.id} className="flex gap-2.5 text-[0.88rem] leading-5">
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: centre.color }} aria-hidden="true" />
+                      <span style={{ color: "var(--ds-text-secondary)" }}>
+                        <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
+                          {centre.name} <span className="ds-num">{centre.frequencyHz} Hz</span>
+                        </span>{" "}
+                        · {healing.healing}. {healing.helps}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
+              <p className="mt-3 text-[0.88rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
+                <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
+                  The Pause button:
+                </span>{" "}
+                {ALL_CENTRES_SUMMARY}
+              </p>
               <Link href="/chakras" onClick={() => haptic("tap")} className="ds-tap -mb-2 mt-2 inline-flex min-h-11 items-center gap-1 text-[0.9rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
                 Read about the energy centres
                 <IconChevronRight className="h-4 w-4" />
@@ -174,7 +202,7 @@ export function GuideScreen() {
           <Section id="guide-pass" title="Your trial and the Pass">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                A new account gets {TRIAL_PAUSES} trial Pauses. Each one asks you to confirm before it starts. After that, the Inner Pause Pass opens everything for a year
+                A new account gets {TRIAL_DAYS} free days of everything. They start with your first Pause, after you confirm. After that, the Inner Pause Pass opens everything for a year
                 {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
                   <>
                     {" "}for <s>{rupees(PASS_LIST_PRICE_INR)}</s> <span className="font-semibold" style={{ color: "var(--ds-text)" }}>{rupees(PASS_PRICE_INR)}</span>.

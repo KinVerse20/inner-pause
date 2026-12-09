@@ -13,7 +13,7 @@ import type { Highlight } from "@/lib/journey-highlights";
 import { getVisibleCards } from "@/lib/content-store";
 import { CENTRE_NAME } from "@/components/pause-session";
 import { chakraMap } from "@/data/chakras";
-import { composeCardPause, composeFeelingsPause, composeGroundPause } from "@/lib/pause-engine";
+import { ALL_CENTRES_TITLE, composeAllCentresPause, composeCardPause, composeFeelingsPause, composeGroundPause } from "@/lib/pause-engine";
 import { listenedSeconds, minutesLabel } from "@/lib/listening";
 import { createPauseRecord, type PauseRecord } from "@/lib/pause-storage";
 import { createTellEntry, NOT_ROUTED_INTERPRETATION, type TellEntry } from "@/lib/tell-storage";
@@ -717,7 +717,8 @@ function StampSheet({ pause, onClose }: { pause: PauseRecord; onClose: () => voi
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // The same Pause again: its Home card if it came from one, otherwise a Ground Pause.
+  // The same Pause again: its Home card if it came from one, the all centres
+  // Pause again, otherwise a Ground Pause (records from before).
   const playAgain = () => {
     if (starting) return;
     setStarting(true);
@@ -725,7 +726,9 @@ function StampSheet({ pause, onClose }: { pause: PauseRecord; onClose: () => voi
     const card = pause.outcomeId ? getVisibleCards().find((item) => item.id === pause.outcomeId) : undefined;
     // A Pause for feelings: the same feelings again.
     const feelings = pause.blocks?.flatMap((block) => block.feelings) ?? [];
-    const definition = (feelings.length ? composeFeelingsPause(feelings) : null) ?? (card ? composeCardPause(card) : composeGroundPause());
+    const definition =
+      (feelings.length ? composeFeelingsPause(feelings) : null) ??
+      (card ? composeCardPause(card) : pause.title === ALL_CENTRES_TITLE ? composeAllCentresPause() : composeGroundPause());
     const record = createPauseRecord(definition);
     router.push(`/pause/player?session=${record.id}`);
   };

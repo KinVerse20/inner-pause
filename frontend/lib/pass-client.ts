@@ -4,6 +4,7 @@ import type { PassState } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
 import { setServerPass } from "@/lib/entitlements";
+import { track } from "@/lib/analytics";
 
 // Buying the Inner Pause Pass: the server creates a Razorpay order, Razorpay
 // Checkout takes the payment (UPI, cards, netbanking, wallets), and the
@@ -15,7 +16,7 @@ export interface PassOffer {
   /** The regular price, shown struck out while the offer is lower. */
   listPriceInr: number;
   durationDays: number;
-  trialPauses: number;
+  trialDays: number;
   /** False until Razorpay is configured on the server. */
   available: boolean;
   /** The signed-in account's Pass; null when signed out. */
@@ -115,6 +116,7 @@ export async function buyPass(): Promise<PassState> {
           }
           const { pass } = (await verifyResponse.json()) as { pass: PassState };
           setServerPass(pass);
+          track("purchase", { value: order.amount / 100 });
           resolve(pass);
         })().catch(() => reject(new Error("Your payment went through but couldn't be confirmed yet. Contact us and we'll sort it out.")));
       },
@@ -126,6 +128,7 @@ export async function buyPass(): Promise<PassState> {
     checkout.on("payment.failed", (response) => {
       lastFailure = response.error?.description ? `Payment failed: ${response.error.description}` : "Payment failed. No money was taken.";
     });
+    track("checkout_opened", { value: order.amount / 100 });
     checkout.open();
   });
 }

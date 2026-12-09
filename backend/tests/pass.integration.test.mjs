@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-// The yearly Pass, the 2 Pause trial and the "ends soon" emails, against a
+// The yearly Pass, the 3 day trial and the "ends soon" emails, against a
 // real MongoDB. Skips unless TEST_MONGODB_URI points at a throwaway database:
 //   TEST_MONGODB_URI=mongodb://127.0.0.1:27018/ip-pass-test npm test
 // Its own database next to the one given: test files run at the same time.
@@ -73,36 +73,61 @@ test("a paid order gives a year; paying again early adds a year to the end date"
   }
 });
 
-test("the trial counts 2 Pauses, each once, and an active Pass never uses it", { skip }, async () => {
+test("the trial is 3 days from the first Pause, started once, and an active Pass never uses it", { skip }, async () => {
   const { users, store, make, closeMongo } = await setup();
   try {
     const id = await make();
-    let result = await store.countTrialPause(id, "pause-a");
+    const before = store.passStateOf(await users.findOne({ _id: id }));
+    assert.equal(before.trial.startedAt, null, "signing up doesn't start it");
+    let result = await store.startTrial(id);
     assert.equal(result.allowed, true);
-    assert.equal(result.pass.trial.used, 1);
-    // The same Pause again (resumed, or counted from two tabs) is still one.
-    result = await store.countTrialPause(id, "pause-a");
-    assert.equal(result.pass.trial.used, 1);
-    result = await store.countTrialPause(id, "pause-b");
+    const startedAt = Date.parse(result.pass.trial.startedAt);
+    assert.ok(Math.abs(startedAt - Date.now()) < 60_000);
+    assert.equal(Date.parse(result.pass.trial.endsAt), startedAt + 3 * DAY);
+    // Later Pauses within the days: allowed, and the start doesn't move.
+    result = await store.startTrial(id, new Date(Date.now() + 2 * DAY));
     assert.equal(result.allowed, true);
-    assert.equal(result.pass.trial.used, 2);
-    result = await store.countTrialPause(id, "pause-c");
-    assert.equal(result.allowed, false, "a third Pause is refused");
-    assert.deepEqual(result.pass.trial.pauseIds, ["pause-a", "pause-b"]);
-    // A Pause the trial already counted still plays.
-    assert.equal((await store.countTrialPause(id, "pause-b")).allowed, true);
+    assert.equal(Date.parse(result.pass.trial.startedAt), startedAt);
+    // After 3 days: refused.
+    result = await store.startTrial(id, new Date(Date.now() + 3 * DAY + 60_000));
+    assert.equal(result.allowed, false, "a Pause after the 3 days is refused");
 
-    // Two devices racing for the last trial Pause: only one gets it.
-    const racer = await make({ trialPauseIds: ["pause-a"] });
-    const [x, y] = await Promise.all([store.countTrialPause(racer, "pause-x"), store.countTrialPause(racer, "pause-y")]);
-    assert.equal([x.allowed, y.allowed].filter(Boolean).length, 1);
-    assert.equal((await users.findOne({ _id: racer })).trialPauseIds.length, 2);
+    // Two devices starting it at once: one start time.
+    const racer = await make();
+    await Promise.all([store.startTrial(racer), store.startTrial(racer)]);
+    assert.ok((await users.findOne({ _id: racer })).trialStartedAt instanceof Date);
 
     const paid = await make({ passExpiresAt: new Date(Date.now() + 30 * DAY) });
-    result = await store.countTrialPause(paid, "pause-z");
+    result = await store.startTrial(paid);
     assert.equal(result.allowed, true);
-    assert.equal(result.pass.trial.used, 0, "the Pass doesn't touch the trial");
+    assert.equal(result.pass.trial.startedAt, null, "the Pass doesn't touch the trial");
   } finally {
+    await closeMongo();
+  }
+});
+
+test("the trial ends soon email goes once, under a day before the end, only without a Pass", { skip }, async () => {
+  const { users, make, closeMongo } = await setup();
+  const sent = [];
+  process.env.SMTP_HOST = "smtp.test";
+  process.env.MAIL_FROM = "Inner Pause <no-reply@test>";
+  const mailer = await import("../src/mailer.ts");
+  const reminders = await import("../src/pass-reminders.ts");
+  try {
+    mailer.__setTransportForTests({ sendMail: async (message) => sent.push(message) });
+    const now = new Date();
+    const ending = await make({ email: "ending@example.com", trialStartedAt: new Date(now.getTime() - 2.5 * DAY) });
+    await make({ email: "early@example.com", trialStartedAt: new Date(now.getTime() - 1 * DAY) });
+    await make({ email: "over@example.com", trialStartedAt: new Date(now.getTime() - 4 * DAY) });
+    await make({ email: "paid@example.com", trialStartedAt: new Date(now.getTime() - 2.5 * DAY), passExpiresAt: new Date(now.getTime() + 300 * DAY) });
+    assert.equal((await reminders.sendTrialReminders(now)).sent, 1);
+    assert.deepEqual(sent.map((message) => message.to), ["ending@example.com"]);
+    assert.equal((await reminders.sendTrialReminders(now)).sent, 0, "once only");
+    assert.ok((await users.findOne({ _id: ending })).trialReminderSentAt);
+  } finally {
+    delete process.env.SMTP_HOST;
+    delete process.env.MAIL_FROM;
+    mailer.__setTransportForTests(null);
     await closeMongo();
   }
 });

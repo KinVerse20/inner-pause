@@ -12,6 +12,7 @@ import { login, requestPasswordReset, signup } from "@/lib/auth-client";
 import { syncJournalNow } from "@/lib/journal-sync";
 import { connectPendingReminder } from "@/lib/programme-notifications";
 import { setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
+import { track } from "@/lib/analytics";
 
 // Flip on once Apple/Google sign-in is wired to the backend.
 const SOCIAL_SIGN_IN_ENABLED = false;
@@ -30,6 +31,9 @@ export function AuthScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Optional (founder, 9 Dec): a mobile number, and a tick for tips on WhatsApp.
+  const [phone, setPhone] = useState("");
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState(routeMessage ?? "");
   const [error, setError] = useState("");
@@ -67,7 +71,8 @@ export function AuthScreen() {
       }
 
       if (mode === "signup") {
-        const user = await signup({ email, password, fullName: name });
+        const user = await signup({ email, password, fullName: name, phone: phone.trim(), whatsappOptIn: Boolean(phone.trim()) && whatsappOptIn });
+        track("sign_up", { with_phone: Boolean(phone.trim()) });
         rememberUser(user);
         router.replace(redirectTo ?? "/");
         router.refresh();
@@ -190,6 +195,36 @@ export function AuthScreen() {
                   autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 />
               </label>
+            ) : null}
+            {mode === "signup" ? (
+              <>
+                <label className="block">
+                  <span className="text-sm font-medium">
+                    Mobile number <span style={{ color: "var(--ds-text-muted)" }}>(optional)</span>
+                  </span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    className="ds-field mt-1.5"
+                    autoComplete="tel"
+                    placeholder="98765 43210"
+                    maxLength={20}
+                  />
+                </label>
+                {phone.trim() ? (
+                  <label className="flex items-start gap-2.5 text-sm leading-5">
+                    <input
+                      type="checkbox"
+                      checked={whatsappOptIn}
+                      onChange={(event) => setWhatsappOptIn(event.target.checked)}
+                      className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--ds-accent)]"
+                    />
+                    <span style={{ color: "var(--ds-text-secondary)" }}>Send me tips and reminders on WhatsApp. You can stop them any time.</span>
+                  </label>
+                ) : null}
+              </>
             ) : null}
             {status ? (
               <p className="rounded-[var(--ds-radius-md)] px-3 py-2 text-sm" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-success)" }}>
