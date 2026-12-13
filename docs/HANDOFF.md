@@ -20,6 +20,7 @@ Last updated: 2026-11-27. Read this first in a new session, then continue from "
 - **The Pause button is a Pause for all seven centres**: Root to Crown, one minute each, 7 minutes (`composeAllCentresPause` in `lib/pause-engine.ts`). It says so on the button and on the first screen.
 - **What it heals and how it helps, everywhere**: `lib/centre-healing.ts` is the one source. The player shows "Healing: …" with how it helps for the centre playing; the screen before each Pause, every mode card (Sleep, Reset, Focus …), Tell's recommendation, the Guide and the welcome page use the same lines.
 - **Safari fix**: Safari only allows sound to start inside a tap. One shared AudioContext and the player's `<audio>` are unlocked on the first tap (`lib/audio-unlock.ts`), so a Pause no longer sits at 0:00 on iPhone or Mac Safari.
+- **A sound that fails to download recovers**: it's tried once more by itself after 1.5 s, and Play / Start again reload a failed file (play() alone never fetches it again). If it still can't play, the Pause clock stops and Play says "Try playing again", so the screen never shows a Pause running in silence (`reloadIfFailed`, `playFailed` in `components/pause-session.tsx`).
 - **Analytics**: Meta Pixel and PostHog, both off until their keys are set at build time. See `docs/ANALYTICS.md`.
 
 ## Built 2026-11-27: the commercial plan (docs/COMMERCIAL_PLAN.md C1 to C8, not C4)

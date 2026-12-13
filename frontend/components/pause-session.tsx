@@ -48,6 +48,25 @@ const LISTENING_SAVE_SECONDS = 5;
 // A Pause with several centres: the undertone crossfades over this long.
 const STOP_CROSSFADE_SECONDS = 4;
 
+// A sound file that fails to download is tried once more on its own after
+// this long, so a brief signal drop doesn't leave the Pause silent.
+const AUTO_RETRY_MS = 1500;
+
+/** A failed download stays failed: play() alone never fetches the file
+ * again (Safari and Chrome both). Load it afresh, from the same point. */
+function reloadIfFailed(audio: HTMLAudioElement) {
+  if (!audio.error) return;
+  const at = audio.currentTime;
+  audio.load();
+  if (at > 0) {
+    try {
+      audio.currentTime = at;
+    } catch {
+      // Older Safari refuses a seek before the file has loaded: start over.
+    }
+  }
+}
+
 function soundFadeOutSeconds(record: PauseRecord) {
   const seconds = record.outcomeId === "sleep" ? SLEEP_FADE_OUT_SECONDS : SOUND_FADE_OUT_SECONDS;
   return Math.min(seconds, Math.floor(record.durationSeconds / 4));
@@ -126,6 +145,16 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   // sample must not count as the Pause playing or pausing.
   const unlockingRef = useRef(false);
   const elementUnlockedRef = useRef(false);
+  // The source already retried once on its own after a failed download.
+  const autoRetriedRef = useRef("");
+  // A play() that failed: say so and stop the Pause clock, so the screen
+  // never shows a Pause running in silence. Only if that file is still the
+  // one loaded (a newer choice may have replaced it).
+  const playFailed = useCallback((audio: HTMLAudioElement, src: string) => {
+    if (audio.src !== src) return;
+    setAudioError(true);
+    setPlaying(false);
+  }, []);
   useEffect(() => {
     const unlock = () => {
       unlockSharedAudio();
@@ -323,6 +352,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (phase !== "playing" || !record) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAudioError(false);
+    autoRetriedRef.current = "";
     const audio = audioRef.current;
     if (!soundUrl || !audio) {
       // Tone only: there is no file to load, so the Pause clock starts now.
@@ -365,8 +395,9 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     audio.currentTime = at;
     if (!wasPlaying) return;
     tunedSound.resume();
-    audio.play().catch(() => setAudioError(true));
-  }, [phase, soundUrl, tunedSound]);
+    const src = audio.src;
+    audio.play().catch(() => playFailed(audio, src));
+  }, [phase, soundUrl, tunedSound, playFailed]);
 
   // A rendered file that can't play: carry on with the next one instead of
   // showing an error (the Opus version, then the original tuned live).
@@ -384,9 +415,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
           setAudioError(false);
           setPlaying(true);
         })
-        .catch(() => {
-          if (audio.src === new URL(url, window.location.href).href) setAudioError(true);
-        });
+        .catch(() => playFailed(audio, new URL(url, window.location.href).href));
     };
     const current = audio.src;
     const onRendering = new URL(current || "/", window.location.href).pathname.startsWith("/api/sounds/renders/");
@@ -400,6 +429,22 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       setRenderFailed(true);
       retryWith(originalUrl);
       return;
+    }
+    // Try the same file once more by itself before asking for a tap.
+    if (autoRetriedRef.current !== current) {
+      autoRetriedRef.current = current;
+      window.setTimeout(() => {
+        if (audio.src !== current || !audio.error) return;
+        reloadIfFailed(audio);
+        tunedSound.resume();
+        audio
+          .play()
+          .then(() => {
+            setAudioError(false);
+            setPlaying(true);
+          })
+          .catch(() => playFailed(audio, current));
+      }, AUTO_RETRY_MS);
     }
     setAudioError(true);
   };
@@ -512,7 +557,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (!audio.getAttribute("src")) {
       audio.src = url;
       audio.loop = true;
-    }
+    } else reloadIfFailed(audio);
     tunedSound.resume();
     // Resuming inside the closing fade rejoins it where it left off.
     const fadeSeconds = current ? soundFadeOutSeconds(current) : 0;
@@ -521,11 +566,12 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       closingFadeStartedRef.current = true;
       tunedSound.fadeOut(remaining, (remaining / fadeSeconds) ** 2);
     } else tunedSound.fadeIn(SOUND_RESUME_FADE_SECONDS);
+    const src = audio.src;
     audio
       .play()
       .then(() => setAudioError(false))
-      .catch(() => setAudioError(true));
-  }, [tunedSound]);
+      .catch(() => playFailed(audio, src));
+  }, [tunedSound, playFailed]);
 
   const restart = useCallback(() => {
     if (!live.current.record) return;
@@ -538,18 +584,20 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     }
     const audio = audioRef.current;
     if (!audio) return;
+    reloadIfFailed(audio);
     audio.currentTime = 0;
     setElapsed(0);
     tunedSound.resume();
     tunedSound.fadeIn(SOUND_FADE_IN_SECONDS);
+    const src = audio.src;
     audio
       .play()
       .then(() => {
         setAudioError(false);
         setPlaying(true);
       })
-      .catch(() => setAudioError(true));
-  }, [tunedSound]);
+      .catch(() => playFailed(audio, src));
+  }, [tunedSound, playFailed]);
 
   const toggleMute = useCallback(() => {
     haptic("tap");
@@ -587,7 +635,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     tunedSound.fadeIn(SOUND_RESUME_FADE_SECONDS);
     audio
       .play()
-      .catch(() => setAudioError(true))
+      .catch(() => playFailed(audio, new URL(nextUrl, window.location.href).href))
       .finally(() => {
         switchingRef.current = false;
       });

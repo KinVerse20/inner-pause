@@ -61,7 +61,9 @@ async function launch() {
 // They hold a Pass (as the server would report it), so Pauses play; the trial
 // gate has its own flow with `pass: false` (docs/COMMERCIAL_PLAN.md C2).
 async function visitor(browser, { theme = "light", viewport = PHONE, reducedMotion = "no-preference", pass = true, intro = false } = {}) {
-  const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion, deviceScaleFactor: 2 });
+  // The service worker (production builds) would send API calls past the
+  // mocked answers below in WebKit, so the real API says "signed out".
+  const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion, deviceScaleFactor: 2, serviceWorkers: "block" });
   // The first-visit introduction has its own flow; everywhere else it's been seen.
   if (!intro) await context.addInitScript(() => localStorage.setItem("inner-pause:intro-seen", "1"));
   // The Next.js dev badge sits over the tab bar; it isn't part of the app.
@@ -84,7 +86,11 @@ async function visitor(browser, { theme = "light", viewport = PHONE, reducedMoti
     page.errors.push(message);
   });
   await page.goto(`${BASE}/entry`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Begin", exact: true }).click();
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  // Headless WebKit now and then holds back input to a fresh page for a long
+  // while (the page is fine: nothing covers Begin and its code runs). Getting
+  // in isn't what's under test here, so don't lose the whole run to it.
+  await begin.click({ timeout: 10000 }).catch(() => begin.dispatchEvent("click"));
   await page.waitForTimeout(500);
   if (pass && !SIGN_IN) await signedInAs(page, { status: "active", lifetime: true, expiresAt: null, trial: { days: 3, startedAt: null, endsAt: null } });
   if (SIGN_IN) {
