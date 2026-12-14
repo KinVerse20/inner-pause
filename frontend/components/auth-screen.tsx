@@ -58,6 +58,15 @@ export function AuthScreen() {
     router.refresh();
   };
 
+  // Counted once per visit to the sign up form (the funnel's "Registration
+  // started"), with where it was opened from.
+  const signupCounted = useRef(false);
+  useEffect(() => {
+    if (mode !== "signup" || signupCounted.current) return;
+    signupCounted.current = true;
+    track("sign_up_started", { from: redirectTo === "/start" ? "landing" : redirectTo.split("/")[1] || "home" });
+  }, [mode, redirectTo]);
+
   // Google and Apple show only when the server has them on, and never inside
   // Instagram's or Facebook's own browser (Google refuses it there).
   useEffect(() => {

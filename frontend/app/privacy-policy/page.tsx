@@ -47,10 +47,27 @@ const sections: LegalSection[] = [
           <strong>One essential cookie</strong> keeps you signed in.
         </li>
         <li>
-          <strong>How the app is used</strong>: we count visits and steps such as opening the app, signing up, starting a Pause and
-          buying the Pass, using PostHog and the Meta Pixel, so we can see what helps people and measure our Instagram ads. These use
-          cookies or similar storage. They get an anonymous id (and your account id once you sign in), never your name, email, phone
-          number or anything you write or say.
+          <strong>How the app is used</strong>: we count visits and steps such as opening the page, signing up, starting and finishing a
+          Pause, installing the app, allowing notifications and buying the Pass, on our own servers. Each count carries a random id your
+          browser keeps (and your account id once you sign in), the kind of device and browser, whether the app was opened as installed,
+          and the ad or link that brought you (its utm tags and Meta&apos;s click id). Never your name, email, phone number, how you feel,
+          or anything you write or say.
+        </li>
+        <li>
+          <strong>Ads measurement, only if you agree</strong>: when you say yes in the cookie banner, the Meta Pixel and PostHog may also
+          run on our public pages, and we tell Meta when someone signs up, starts paying or buys the Pass, so we can see which Instagram
+          ads work. Meta gets the page address of a public page, your browser&apos;s details and a scrambled (hashed) account id, and
+          for a purchase the amount. It never gets anything about your Pauses, feelings, Moments, Practice or reminders. Say no, and none
+          of this runs; you can change your answer any time in You → Data &amp; Privacy.
+        </li>
+        <li>
+          <strong>Your free Pause</strong>: every new account gets one free Pause. So that it&apos;s one per person, we keep a scrambled
+          (hashed) form of your email address and a random id for your device. Neither can be turned back into your email or device.
+        </li>
+        <li>
+          <strong>Notifications</strong>, if you turn them on: your browser&apos;s push address for this device, your reminder time and
+          time zone, and your Practice path, so the reminder arrives at your time. By default the reminder on your lock screen doesn&apos;t
+          name your path or task.
         </li>
       </ul>
     ),
@@ -88,7 +105,11 @@ const sections: LegalSection[] = [
             <strong>Our email provider</strong>, to send password reset and trial or Pass reminder emails.
           </li>
           <li>
-            <strong>PostHog and Meta</strong>, to count visits and steps in the app and measure our ads, as described above.
+            <strong>PostHog and Meta</strong>, only if you agree in the cookie banner, to measure our ads as described above.
+          </li>
+          <li>
+            <strong>Your browser&apos;s push service</strong> (Google, Apple or Mozilla, depending on your browser), to deliver reminders
+            you turned on. The reminder&apos;s words are encrypted so only your device can read them.
           </li>
           <li>
             <strong>A WhatsApp messaging provider</strong>, only if you agreed to WhatsApp tips: your mobile number, to send them.
@@ -115,6 +136,13 @@ const sections: LegalSection[] = [
           kept without being linked to you.
         </li>
         <li>Server logs: for a limited period, then deleted.</li>
+        <li>Counts of visits and steps (first-party analytics): about 13 months, then deleted automatically.</li>
+        <li>The record of events sent to Meta: 14 days.</li>
+        <li>
+          The hashed email and device id that keep the free Pause to one per person: kept after you delete your account, so a new
+          account doesn&apos;t get another free Pause; the device id stops counting after 90 days. Neither says who you are.
+        </li>
+        <li>Notification settings: until you turn reminders off, finish your path, or the browser stops accepting them.</li>
         <li>Password reset links: they stop working after 1 hour.</li>
       </ul>
     ),

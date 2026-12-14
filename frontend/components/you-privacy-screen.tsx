@@ -7,6 +7,8 @@ import { JournalBackupSetting } from "@/components/journal-backup-setting";
 import { IconShield } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { SettingsSectionTitle, YouScreenHeader } from "@/components/settings-row";
+import { ToggleSwitch } from "@/components/toggle-switch";
+import { getConsent, setConsent, subscribeConsent } from "@/lib/analytics";
 import { haptic } from "@/lib/haptics";
 import {
   deleteAllLocalData,
@@ -100,6 +102,8 @@ export function YouPrivacyScreen() {
         </section>
 
         <JournalBackupSetting />
+
+        <AdsConsentSetting />
 
         <section className="space-y-2">
           <SettingsSectionTitle>Export</SettingsSectionTitle>
@@ -230,5 +234,33 @@ function ConfirmRow({
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The cookie banner's question, to change later: may Meta (and PostHog)
+ * measure our ads. Off stops them from the next page on (a script already
+ * loaded on this page can't be unloaded) and the server stops sending.
+ */
+function AdsConsentSetting() {
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    const read = () => setAllowed(getConsent()?.marketing === true);
+    read();
+    return subscribeConsent(read);
+  }, []);
+  return (
+    <section className="space-y-2">
+      <SettingsSectionTitle>Measuring our ads</SettingsSectionTitle>
+      <div className="flex items-center gap-3 rounded-[var(--ds-radius-md)] px-4 py-3.5" style={{ background: "var(--ds-surface)" }}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.9rem] font-medium">Let Meta measure our Instagram ads</span>
+          <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
+            Meta learns when someone signs up or buys the Pass. Never what you do or feel in Inner Pause.
+          </span>
+        </span>
+        <ToggleSwitch checked={allowed} onChange={(value) => setConsent(value)} label="Let Meta measure our Instagram ads" />
+      </div>
+    </section>
   );
 }
