@@ -146,9 +146,51 @@ adminRoutes.get("/users", async (c) => {
       email: user.email,
       fullName: user.fullName,
       createdAt: user.createdAt.toISOString(),
+      phone: user.phone ?? "",
+      whatsappOptIn: Boolean(user.whatsappOptIn),
       pass: passStateOf(user),
     })),
   });
+});
+
+// Every account as a spreadsheet (CSV), newest first, for follow ups: name,
+// email, phone and whether they agreed to WhatsApp messages. Only message
+// people with "yes" in that column.
+adminRoutes.get("/users.csv", async (c) => {
+  const users = await usersCollection();
+  const all = await users.find({}).sort({ createdAt: -1 }).toArray();
+  // Quote everything; a leading = + - @ in text people typed (a name, say) is
+  // neutralised so a spreadsheet never runs it. Phone numbers are checked at
+  // sign up (+ and digits only), so they keep their +.
+  const PHONE_COLUMN = 2;
+  const cell = (value: unknown, column: number) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    const safe = column !== PHONE_COLUMN && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  const day = (date: Date | undefined | null) => (date ? date.toISOString().slice(0, 10) : "");
+  const header = ["Name", "Email", "Phone", "WhatsApp OK", "Signed up", "Trial started", "Trial ends", "Pass", "Pass ends", "Source"];
+  const rows = all.map((user) => {
+    const pass = passStateOf(user);
+    const source = user.signupSource ? Object.entries(user.signupSource).map(([key, value]) => `${key}=${value}`).join(" ") : "";
+    return [
+      user.fullName,
+      user.email,
+      user.phone ?? "",
+      user.whatsappOptIn ? "yes" : "no",
+      day(user.createdAt),
+      pass.trial.startedAt?.slice(0, 10) ?? "",
+      pass.trial.endsAt?.slice(0, 10) ?? "",
+      pass.status === "active" ? (pass.lifetime ? "lifetime" : "active") : pass.status,
+      pass.expiresAt?.slice(0, 10) ?? "",
+      source,
+    ];
+  });
+  const csv = [header, ...rows].map((row) => row.map((value, column) => cell(value, column)).join(",")).join("\r\n");
+  c.header("Content-Type", "text/csv; charset=utf-8");
+  c.header("Content-Disposition", `attachment; filename="inner-pause-sign-ups-${new Date().toISOString().slice(0, 10)}.csv"`);
+  c.header("Cache-Control", "no-store");
+  return c.body("\uFEFF" + csv);
 });
 
 // Give a user days of Pass by hand (support cases). 30 by default.
@@ -203,7 +245,9 @@ async function accountView(user: UserDocument & { _id: ObjectId }) {
     pass: passStateOf(user),
     passExpiresAt: iso(user.passExpiresAt),
     passLifetime: Boolean(user.passLifetime),
-    trialPauseIds: user.trialPauseIds ?? [],
+    trialStartedAt: iso(user.trialStartedAt),
+    whatsappOptIn: Boolean(user.whatsappOptIn),
+    whatsappOptInAt: iso(user.whatsappOptInAt),
     journalBackups,
     reminders,
     orders: orders.map((order) => ({ id: String(order._id), amount: order.amount, status: order.status, paymentId: order.paymentId ?? null, createdAt: iso(order.createdAt), paidAt: iso(order.paidAt) })),
@@ -277,8 +321,10 @@ adminRoutes.patch("/users/:id", async (c) => {
     set.passLifetime = body.passLifetime;
   }
   if (body.resetTrial === true) {
-    note("trialPauseIds", before.trialPauseIds ?? [], []);
+    note("trialStartedAt", before.trialStartedAt?.toISOString(), null);
+    unset.trialStartedAt = "";
     unset.trialPauseIds = "";
+    unset.trialReminderSentAt = "";
   }
   if (typeof body.newPassword === "string") {
     if (body.newPassword.length < 6 || body.newPassword.length > MAX_PASSWORD) return c.json({ error: "A password needs at least 6 characters." }, 400);

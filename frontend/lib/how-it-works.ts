@@ -1,5 +1,5 @@
 // "How it works": Kinverse's three-step first-run intro, in our voice.
-// Told in Entry's optional sheet (components/entry-intro-sheet.tsx) and on
+// Told on
 // the public About page (components/about-screen.tsx).
 export const HOW_IT_WORKS = [
   {

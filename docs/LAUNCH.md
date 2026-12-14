@@ -46,8 +46,11 @@ available yet and to email the support address.
    `order.paid`, and a secret, which goes in `RAZORPAY_WEBHOOK_SECRET`. This
    grants the Pass even if someone closes the app straight after paying.
 4. **Test checklist**, on a phone, with a new account:
-   - Start 2 Pauses (each counts once you confirm starting it); the third
-     shows "Ready to keep going?".
+   - Start a Pause: it asks "Start your 3 free days?" first. The 3 days
+     run from that tap. With the clock past 3 days (or "Reset trial" in
+     /admin, then set the trial start back in the database), Play shows
+     "Ready to keep going?". A day before the end, the trial reminder email
+     goes out (needs SMTP).
    - You → Inner Pause Pass shows ~~₹2,000~~ ₹1,000. Pay with Razorpay's
      test UPI ID `success@razorpay` (or a test card). The page says "Your
      Pass is on until …" a year from today, and Pauses play again.
@@ -101,3 +104,4 @@ rebuilt automatically if missing.
 - For Practice reminders, set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`, once; changing them later drops every reminder). Reminders need the site on HTTPS.
 - For the optional journal backup, set `JOURNAL_ENCRYPTION_KEY` (`openssl rand -base64 32`) and keep it safe with your other secrets: losing or changing it makes existing backups unreadable.
 - Run `npm audit --omit=dev` and keep Next.js up to date.
+- Analytics (optional): `NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_POSTHOG_KEY` and, for an EU project, `NEXT_PUBLIC_POSTHOG_HOST`. They are read at build time, so set them before deploying. See `docs/ANALYTICS.md`.

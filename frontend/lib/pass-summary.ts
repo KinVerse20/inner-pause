@@ -2,7 +2,7 @@
 
 import { PASS_PRICE_INR } from "@inner-pause/shared";
 
-import { getPassExpiresAt, getPassState, getTrial, hasLifetimePass } from "@/lib/entitlements";
+import { getPassExpiresAt, getPassState, getTrial, hasLifetimePass, trialDaysLeft } from "@/lib/entitlements";
 
 // One way of saying where someone stands with the Pass, for the You card,
 // the Pass page and the player: the same words everywhere.
@@ -21,8 +21,11 @@ export interface PassSummary {
   line: string;
   /** When the Pass ends or ended; null for lifetime or never bought. */
   endsAt: Date | null;
-  trialLeft: number;
-  trialLimit: number;
+  /** Free days left (counting today) once started; null before the first Pause; 0 when over. */
+  trialDaysLeft: number | null;
+  trialDays: number;
+  /** When the free days end, once started. */
+  trialEndsAt: Date | null;
 }
 
 export const formatPassDate = (date: Date) => date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -34,8 +37,8 @@ export function getPassSummary(now = Date.now()): PassSummary {
   const expiresAt = getPassExpiresAt();
   const endsAt = expiresAt ? new Date(expiresAt) : null;
   const trial = getTrial();
-  const trialLeft = Math.max(0, trial.limit - trial.used);
-  const base = { endsAt, trialLeft, trialLimit: trial.limit };
+  const daysLeft = trialDaysLeft(now);
+  const base = { endsAt, trialDaysLeft: daysLeft, trialDays: trial.days, trialEndsAt: trial.endsAt ? new Date(trial.endsAt) : null };
   const price = `${rupees(PASS_PRICE_INR)} a year`;
 
   if (state === "active" && hasLifetimePass()) return { ...base, standing: "lifetime", label: "For life", line: "Yours for life. Thank you." };
@@ -49,8 +52,20 @@ export function getPassSummary(now = Date.now()): PassSummary {
   if (state === "expired") {
     return { ...base, standing: "expired", label: "Ended", line: endsAt ? `Ended on ${formatPassDate(endsAt)} · renew for ${price}` : `Renew for ${price}` };
   }
-  if (trialLeft > 0) {
-    return { ...base, standing: "trial", label: "Trial", line: `${trialLeft} of ${trial.limit} trial Pauses left · then ${price}` };
+  if (daysLeft === null) {
+    return { ...base, standing: "trial", label: "Free trial", line: `${trial.days} free days start with your first Pause · then ${price}` };
   }
-  return { ...base, standing: "trial-used", label: "Trial used", line: `Keep going with the Pass · ${price}` };
+  if (daysLeft > 0) {
+    return { ...base, standing: "trial", label: "Free trial", line: `${trialDaysLine(daysLeft)} · then ${price}` };
+  }
+  return { ...base, standing: "trial-used", label: "Trial over", line: `Keep going with the Pass · ${price}` };
 }
+
+/** "Last day of your free trial", "2 free days left". */
+export function trialDaysLine(daysLeft: number) {
+  return daysLeft <= 1 ? "Last day of your free trial" : `${daysLeft} free days left`;
+}
+
+/** "Fri 12 Dec, 6:30 pm": when the free days end. */
+export const formatTrialEnd = (date: Date) =>
+  date.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });

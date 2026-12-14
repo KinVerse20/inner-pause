@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
+import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { IconCheck } from "@/components/pause-icons";
@@ -13,7 +13,8 @@ import { getAccount, subscribeAccount, type LocalAccount } from "@/lib/account-s
 import { subscribeEntitlements } from "@/lib/entitlements";
 import { haptic } from "@/lib/haptics";
 import { PaymentCancelledError, buyPass, getPassOffer, type PassOffer } from "@/lib/pass-client";
-import { formatPassDate, getPassSummary, rupees, type PassSummary } from "@/lib/pass-summary";
+import { formatPassDate, formatTrialEnd, getPassSummary, rupees, trialDaysLine, type PassSummary } from "@/lib/pass-summary";
+import { track } from "@/lib/analytics";
 
 const PASS_INCLUDES = [
   "Every Pause: Right Now, Ground and Moments",
@@ -36,6 +37,10 @@ export function YouPassScreen() {
   const [offer, setOffer] = useState<PassOffer | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    track("pass_viewed");
+  }, []);
 
   useEffect(() => {
     const refresh = () => {
@@ -132,8 +137,10 @@ export function YouPassScreen() {
                   : standing === "expired"
                     ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted: your whole story is still here.`
                     : standing === "trial"
-                      ? `You have ${summary?.trialLeft} of ${TRIAL_PAUSES} trial Pauses left. Each Pause you start uses one, however long you listen.`
-                      : `You've used your ${TRIAL_PAUSES} trial Pauses.`}
+                      ? summary?.trialDaysLeft == null
+                        ? `Your ${TRIAL_DAYS} free days start with your first Pause. Everything is open while they last.`
+                        : `${trialDaysLine(summary.trialDaysLeft)}${summary.trialEndsAt ? `, until ${formatTrialEnd(summary.trialEndsAt)}` : ""}. Everything is open until then.`
+                      : `Your ${TRIAL_DAYS} free days are over.`}
               </p>
             </>
           )}

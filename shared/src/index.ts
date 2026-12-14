@@ -71,7 +71,7 @@ export {
   PASS_LIST_PRICE_INR,
   PASS_PRICE_INR,
   SUPPORT_EMAIL,
-  TRIAL_PAUSES,
+  TRIAL_DAYS,
   type PassState,
   type PassStatus,
   type TrialState,

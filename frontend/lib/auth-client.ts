@@ -22,7 +22,7 @@ async function readError(response: Response) {
   }
 }
 
-export async function signup(input: { email: string; password: string; fullName: string }) {
+export async function signup(input: { email: string; password: string; fullName: string; phone?: string; whatsappOptIn?: boolean }) {
   const response = await apiFetch("/api/auth/signup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

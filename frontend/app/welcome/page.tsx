@@ -4,7 +4,7 @@ import { WelcomeScreen } from "@/components/welcome-screen";
 
 export const metadata: Metadata = {
   title: "Inner Pause · Pause the noise. Return to you.",
-  description: "Short guided Pauses of sound and breath that steady you in about three minutes. Try 2 Pauses free.",
+  description: "Short guided Pauses of sound and breath that steady you in minutes. Try 3 days free.",
 };
 
 export default function WelcomePage() {

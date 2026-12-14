@@ -1,10 +1,10 @@
 "use client";
 
-import { TRIAL_PAUSES, type PassState as ServerPassState, type TrialState } from "@inner-pause/shared";
+import { TRIAL_DAYS, type PassState as ServerPassState, type TrialState } from "@inner-pause/shared";
 
 // The Inner Pause Pass (docs/COMMERCIAL_PLAN.md): one year of every Pause,
-// paid a year at a time; no free version, only a trial of TRIAL_PAUSES
-// Pauses. The Pass and the trial are held on the user's account on the
+// paid a year at a time; no free version, only a trial of TRIAL_DAYS days
+// from the first Pause. The Pass and the trial are held on the user's account on the
 // server (backend/src/pass-store.ts); this keeps the server's answer for the
 // signed-in account (setServerPass), refreshed on every app load.
 //
@@ -90,15 +90,31 @@ function readStoredPass(): StoredPass | null {
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** The trial as the server last reported it; a fresh one when it hasn't yet. */
 export function getTrial(): TrialState {
   const trial = readStoredPass()?.trial;
-  return trial && Array.isArray(trial.pauseIds) ? trial : { used: 0, limit: TRIAL_PAUSES, pauseIds: [] };
+  return trial && typeof trial.days === "number" ? trial : { days: TRIAL_DAYS, startedAt: null, endsAt: null };
 }
 
-export function trialPausesLeft(): number {
-  const trial = getTrial();
-  return Math.max(0, trial.limit - trial.used);
+/** The first Pause has started the trial. */
+export function trialStarted(): boolean {
+  return Boolean(getTrial().startedAt);
+}
+
+/** The trial can still be used: not started yet, or within its days. */
+export function trialOpen(now = Date.now()): boolean {
+  const { endsAt } = getTrial();
+  return !endsAt || Date.parse(endsAt) > now;
+}
+
+/** Whole days left, counting today (3, 2, 1), once started; 0 when over; null before it starts. */
+export function trialDaysLeft(now = Date.now()): number | null {
+  const { endsAt } = getTrial();
+  if (!endsAt) return null;
+  const left = Date.parse(endsAt) - now;
+  return left <= 0 ? 0 : Math.ceil(left / DAY_MS);
 }
 
 // Never gates on anything but the computed state above — history/Journal/

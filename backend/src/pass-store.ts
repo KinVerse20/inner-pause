@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { adminEmails } from "./admin/admins";
-import { PASS_DURATION_DAYS, PASS_PRICE_INR, TRIAL_PAUSES, type PassState } from "@inner-pause/shared";
+import { PASS_DURATION_DAYS, PASS_PRICE_INR, TRIAL_DAYS, type PassState, type TrialState } from "@inner-pause/shared";
 import { ObjectId, type Collection } from "mongodb";
 
 import { getDb, usersCollection, type UserDocument } from "./mongo";
@@ -27,12 +27,24 @@ export const razorpayKeyId = () => process.env.RAZORPAY_KEY_ID?.trim() ?? "";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type PassFields = Pick<UserDocument, "passExpiresAt" | "passLifetime" | "trialPauseIds"> & { email?: string };
+export type PassFields = Pick<UserDocument, "passExpiresAt" | "passLifetime" | "trialStartedAt"> & { email?: string };
 
-/** The trial (C2): which Pauses it has counted, and how many it allows. */
-export function trialOf(user: PassFields) {
-  const pauseIds = user.trialPauseIds ?? [];
-  return { used: Math.min(pauseIds.length, TRIAL_PAUSES), limit: TRIAL_PAUSES, pauseIds };
+/** When a trial started at `startedAt` ends. */
+export const trialEndsAt = (startedAt: Date) => new Date(startedAt.getTime() + TRIAL_DAYS * DAY_MS);
+
+/** The free trial (C2): TRIAL_DAYS of everything, from the first Pause. */
+export function trialOf(user: PassFields): TrialState {
+  const startedAt = user.trialStartedAt ?? null;
+  return {
+    days: TRIAL_DAYS,
+    startedAt: startedAt ? startedAt.toISOString() : null,
+    endsAt: startedAt ? trialEndsAt(startedAt).toISOString() : null,
+  };
+}
+
+/** Whether the trial can still be used: not started yet, or within its days. */
+export function trialOpen(trial: TrialState, now = Date.now()) {
+  return !trial.endsAt || Date.parse(trial.endsAt) > now;
 }
 
 export function passStateOf(user: PassFields): PassState {
@@ -164,23 +176,21 @@ export async function detachOrdersFromUser(userId: string) {
 }
 
 /**
- * Counts a Pause against the trial (C2), once per Pause and never past
- * TRIAL_PAUSES, in one atomic update so two devices can't both take the last
- * one. An active Pass doesn't use the trial. Returns the user's Pass and
- * whether this Pause may play: false only when the trial is used up.
+ * Starts the free trial with the first Pause (C2), in one atomic update so
+ * two devices can't both start it at different times. An active Pass doesn't
+ * use the trial. Returns the user's Pass and whether a Pause may play: false
+ * only once the trial's days are over.
  */
-export async function countTrialPause(userId: ObjectId, pauseId: string): Promise<{ pass: PassState; allowed: boolean } | null> {
+export async function startTrial(userId: ObjectId, now = new Date()): Promise<{ pass: PassState; allowed: boolean } | null> {
   const users = await usersCollection();
   const user = await users.findOne({ _id: userId });
   if (!user) return null;
   const before = passStateOf(user);
-  if (before.status === "active" || before.trial.pauseIds.includes(pauseId)) return { pass: before, allowed: true };
-  await users.updateOne(
-    // "trialPauseIds.<n>" missing means fewer than n + 1 counted.
-    { _id: userId, [`trialPauseIds.${TRIAL_PAUSES - 1}`]: { $exists: false } },
-    { $addToSet: { trialPauseIds: pauseId }, $set: { updatedAt: new Date() } },
-  );
+  if (before.status === "active") return { pass: before, allowed: true };
+  if (!user.trialStartedAt) {
+    await users.updateOne({ _id: userId, trialStartedAt: { $exists: false } }, { $set: { trialStartedAt: now, updatedAt: now } });
+  }
   const after = await users.findOne({ _id: userId });
   const pass = passStateOf(after ?? user);
-  return { pass, allowed: pass.trial.pauseIds.includes(pauseId) };
+  return { pass, allowed: pass.status === "active" || trialOpen(pass.trial, now.getTime()) };
 }

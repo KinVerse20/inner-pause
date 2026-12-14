@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
+import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { haptic } from "@/lib/haptics";
 import { rupees } from "@/lib/pass-summary";
@@ -27,7 +27,7 @@ export function PassGateCard({
     <section aria-label={need === "sign-in" ? "Sign in to begin" : "The Inner Pause Pass"} className="ds-card ds-settle px-5 py-5 text-center">
       {need === "sign-in" ? (
         <>
-          <h2 className="ds-h3">Your first {TRIAL_PAUSES} Pauses are on us</h2>
+          <h2 className="ds-h3">Your first {TRIAL_DAYS} days are on us</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
             Sign in or create an account to {what}. Everything you save stays with it.
           </p>
@@ -43,7 +43,7 @@ export function PassGateCard({
         <>
           <h2 className="ds-h3">Ready to keep going?</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            You&rsquo;ve used your {TRIAL_PAUSES} trial Pauses. The Inner Pause Pass opens everything for a year. What you&rsquo;ve saved stays yours to read.
+            Your {TRIAL_DAYS} free days are over. The Inner Pause Pass opens everything for a year. What you&rsquo;ve saved stays yours to read.
           </p>
           <p className="mt-3 text-base">
             {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (

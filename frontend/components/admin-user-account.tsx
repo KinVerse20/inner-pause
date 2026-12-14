@@ -24,7 +24,9 @@ interface Account {
   pass: PassState;
   passExpiresAt: string | null;
   passLifetime: boolean;
-  trialPauseIds: string[];
+  trialStartedAt: string | null;
+  whatsappOptIn: boolean;
+  whatsappOptInAt: string | null;
   journalBackups: number;
   reminders: number;
   orders: Array<{ id: string; amount: number; status: string; paymentId: string | null; createdAt: string | null; paidAt: string | null }>;
@@ -39,13 +41,18 @@ const FIELD_LABEL: Record<string, string> = {
   email: "Email",
   passExpiresAt: "Pass end date",
   passLifetime: "Pass for life",
-  trialPauseIds: "Trial",
+  trialStartedAt: "Trial started",
   password: "Password",
   signedOut: "Signed out everywhere",
 };
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 const stamp = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+
+/** "ends" while the date is ahead, "ended" once it has passed. */
+function endsOrEnded(iso: string) {
+  return Date.parse(iso) > Date.now() ? "ends" : "ended";
+}
 
 /** The yyyy-mm-dd an <input type="date"> wants, in India time. */
 function dateInputValue(iso: string | null) {
@@ -65,7 +72,12 @@ function standing(account: Account) {
   const pass = account.pass;
   if (pass.lifetime) return "Pass for life";
   if (pass.expiresAt) return `${pass.status === "active" ? "Pass until" : "Pass ended"} ${formatPassDate(new Date(pass.expiresAt))}`;
-  return `No Pass · trial ${pass.trial.used} of ${pass.trial.limit} used`;
+  return `No Pass · ${trialLine(pass.trial)}`;
+}
+
+function trialLine(trial: PassState["trial"]) {
+  if (!trial.startedAt || !trial.endsAt) return "trial not started";
+  return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
 export function AdminUserAccount({ userId, onBack }: { userId: string; onBack: () => void }) {
@@ -207,9 +219,11 @@ export function AdminUserAccount({ userId, onBack }: { userId: string; onBack: (
 
       <Card title="Trial">
         <p className="text-[0.88rem]">
-          {account.pass.trial.used} of {account.pass.trial.limit} trial Pauses used
+          {account.pass.trial.startedAt && account.pass.trial.endsAt
+            ? `Started ${stamp(account.pass.trial.startedAt)}, ${endsOrEnded(account.pass.trial.endsAt)} ${stamp(account.pass.trial.endsAt)}`
+            : `Not started yet: the ${account.pass.trial.days} free days start with their first Pause.`}
         </p>
-        <Action quiet disabled={busy || account.trialPauseIds.length === 0} onClick={() => void change({ resetTrial: true }, "The trial starts again: 2 Pauses.")}>
+        <Action quiet disabled={busy || !account.trialStartedAt} onClick={() => void change({ resetTrial: true }, `The trial starts again: ${account.pass.trial.days} free days from their next Pause.`)}>
           Start the trial again
         </Action>
       </Card>

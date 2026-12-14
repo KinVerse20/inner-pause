@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { EntryIntroSheet } from "@/components/entry-intro-sheet";
+import { IntroTour, markIntroSeen } from "@/components/intro-tour";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { haptic } from "@/lib/haptics";
 import { upsertProfile } from "@/lib/mvp-storage";
@@ -74,7 +74,15 @@ export function EntryScreen() {
           </p>
         </div>
       </div>
-      {introOpen ? <EntryIntroSheet onBegin={handleBegin} onClose={() => setIntroOpen(false)} /> : null}
+      {introOpen ? (
+        <IntroTour
+          onDone={() => {
+            markIntroSeen();
+            setIntroOpen(false);
+            handleBegin();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

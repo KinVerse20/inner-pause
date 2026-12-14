@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_PAUSES } from "@inner-pause/shared";
+import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { haptic } from "@/lib/haptics";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/install-prompt";
 import { upsertProfile } from "@/lib/mvp-storage";
 import { rupees } from "@/lib/pass-summary";
+import { track } from "@/lib/analytics";
 
 // /install: where the ads send people (docs/COMMERCIAL_PLAN.md C5). One
 // line about Inner Pause, the trial and the price, then the way to install
@@ -49,6 +50,7 @@ export function InstallScreen() {
 
   const install = async () => {
     haptic("tap");
+    track("landing_cta", { from: "install" });
     setBusy(true);
     try {
       if (await promptInstall()) haptic("success");
@@ -58,6 +60,7 @@ export function InstallScreen() {
   };
 
   const useInBrowser = () => {
+    track("landing_cta", { from: "install-browser" });
     upsertProfile({ onboardingCompleted: true });
     router.push("/");
   };
@@ -93,7 +96,7 @@ export function InstallScreen() {
         </ul>
 
         <section className="ds-settle ds-card mt-6 px-5 py-4 text-center" style={{ animationDelay: "0.1s" }} aria-label="Price">
-          <p className="text-[0.95rem] font-semibold">Try {TRIAL_PAUSES} Pauses free</p>
+          <p className="text-[0.95rem] font-semibold">Try {TRIAL_DAYS} days free</p>
           <p className="mt-1 text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
             Then{" "}
             {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
