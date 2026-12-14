@@ -83,3 +83,13 @@ export {
   type TrialState,
 } from "./brand";
 export { FEELING_CENTRES, MAX_PAUSE_STOPS, planFeelingStops, stopAt, type PauseStop } from "./session-plan";
+export {
+  ANALYTICS_EVENTS,
+  ANALYTICS_PROPS,
+  META_EVENT_MAP,
+  META_EVENTS,
+  META_PIXEL_PAGES,
+  isAnalyticsEvent,
+  type AnalyticsEventName,
+  type MetaEventName,
+} from "./analytics";

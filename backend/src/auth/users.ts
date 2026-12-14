@@ -41,6 +41,9 @@ export async function createUser(input: {
   phone?: string;
   whatsappOptIn?: boolean;
   signupSource?: Record<string, string>;
+  anonId?: string;
+  signupPlatform?: UserDocument["signupPlatform"];
+  marketingConsent?: boolean;
 }) {
   const users = await usersCollection();
   const now = new Date();
@@ -52,6 +55,9 @@ export async function createUser(input: {
     createdAt: now,
     updatedAt: now,
     ...(input.signupSource ? { signupSource: input.signupSource } : {}),
+    ...(input.anonId ? { anonId: input.anonId } : {}),
+    ...(input.signupPlatform ? { signupPlatform: input.signupPlatform } : {}),
+    ...(input.marketingConsent ? { marketingConsent: true, marketingConsentAt: now } : {}),
     // Consent is only recorded with a number to send to.
     ...(input.phone && input.whatsappOptIn ? { whatsappOptIn: true, whatsappOptInAt: now } : {}),
   };

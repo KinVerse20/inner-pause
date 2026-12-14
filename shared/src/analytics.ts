@@ -1,0 +1,69 @@
+// The events Inner Pause counts about itself (first-party analytics, stored
+// on our own server: backend/src/events-store.ts), shared so the app sends
+// only these and the server keeps only these. Names say what happened in the
+// funnel, never what anyone felt, wrote or said. Which of them may also go
+// to Meta is decided separately, and narrowly (META_EVENT_MAP).
+
+export const ANALYTICS_EVENTS = [
+  // Acquisition
+  "landing_view", // a public page (/welcome, /install) was opened
+  "landing_engaged", // scrolled half the landing page, or used its breath demo / feeling picker
+  "landing_cta", // tapped a main button (from)
+  "explore_clicked", // "Explore Inner Pause"
+  // Sign up and in
+  "sign_up_started", // the sign up form was opened (from)
+  "sign_up", // created an account (method, with_phone)
+  "login", // signed in (method)
+  // The free Pause
+  "trial_started", // older accounts: confirmed their 3 free days
+  "free_pause_started", // the free Pause began
+  "free_pause_completed", // the free Pause reached its check in (it's used)
+  "first_pause_done_viewed", // the screen after the free Pause
+  // Using the app (kinds and counts only)
+  "pause_started",
+  "pause_completed",
+  "app_open", // the app was opened (standalone or browser)
+  // Install
+  "install_prompt_shown",
+  "install_clicked",
+  "install_completed",
+  // The Pass
+  "trial_ended_gate",
+  "pass_viewed",
+  "pass_offer_clicked",
+  "checkout_opened",
+  "checkout_failed",
+  "checkout_cancelled",
+  "purchase",
+  // Notifications
+  "notification_permission", // granted / denied / default
+  "notification_opened", // a reminder was tapped
+] as const;
+
+export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];
+
+export const isAnalyticsEvent = (value: unknown): value is AnalyticsEventName =>
+  typeof value === "string" && (ANALYTICS_EVENTS as readonly string[]).includes(value);
+
+/** The only properties an event may carry: short labels and numbers, never free text. */
+export const ANALYTICS_PROPS = ["from", "method", "kind", "centres", "card", "value", "with_phone", "state", "standalone", "reason"] as const;
+
+/**
+ * What may go to Meta (Pixel in the browser, Conversions API from the
+ * server), as Meta standard events. Only the acquisition and purchase steps:
+ * nothing about Pauses, feelings, Moments, Practice or reminders. The admin
+ * can switch each off (Admin → Advertising).
+ */
+export const META_EVENT_MAP = {
+  PageView: "landing_view",
+  CompleteRegistration: "sign_up",
+  ViewContent: "pass_viewed",
+  InitiateCheckout: "checkout_opened",
+  Purchase: "purchase",
+} as const satisfies Record<string, AnalyticsEventName>;
+
+export type MetaEventName = keyof typeof META_EVENT_MAP;
+export const META_EVENTS = Object.keys(META_EVENT_MAP) as MetaEventName[];
+
+/** Public pages where Meta's Pixel may load: never inside the app, where a page's address itself says what someone is doing. */
+export const META_PIXEL_PAGES = ["/welcome", "/install", "/start", "/auth", "/profile/pass"] as const;

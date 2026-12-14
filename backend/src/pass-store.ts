@@ -15,6 +15,8 @@ import { ObjectId, type Collection } from "mongodb";
 
 import { getDb, usersCollection, type UserDocument } from "./mongo";
 import { claimFreePauseFor } from "./free-pause-guard";
+import { recordServerEvent } from "./events-store";
+import { sendMetaEvent } from "./meta";
 
 // The Inner Pause Pass: one Razorpay payment for a year, held on the user's
 // account (docs/COMMERCIAL_PLAN.md C1). Paying again while it's still on
@@ -196,7 +198,24 @@ export async function completePassOrder(orderId: string, paymentId: string, expe
   const userId = order.userId && ObjectId.isValid(order.userId) ? new ObjectId(order.userId) : null;
   // Only the first report gets to move the order from created to paid.
   const claimed = await orders.findOneAndUpdate({ _id: orderId, status: "created" }, { $set: { status: "paid", paymentId, paidAt: new Date() } });
-  if (claimed && userId) await extendPass(userId, PASS_DURATION_DAYS);
+  const buyer = userId ? await users.findOne({ _id: userId }) : null;
+  if (claimed && userId) {
+    await extendPass(userId, PASS_DURATION_DAYS);
+    // Counted once per order (only the first report claims it): a renewal
+    // when they had a Pass before. Meta gets Purchase with the id the
+    // browser's Pixel uses too (purchase-<order>), if they allowed it.
+    const value = order.amount / 100;
+    await recordServerEvent("purchase", { userId }, { value, kind: buyer?.passActivatedAt ? "renewal" : "new" });
+    if (buyer) {
+      await sendMetaEvent({
+        event: "Purchase",
+        eventId: `purchase-${orderId}`,
+        user: { id: userId.toString(), email: buyer.email, marketingConsent: buyer.marketingConsent, signupSource: buyer.signupSource },
+        money: { value, currency: "INR" },
+        sourceUrl: `${(process.env.APP_URL ?? "https://theinnerpause.com").replace(/\/$/, "")}/profile/pass`,
+      });
+    }
+  }
   const user = userId ? await users.findOne({ _id: userId }) : null;
   return user ? passStateOf(user) : passStateOf({});
 }
@@ -278,7 +297,10 @@ async function startFreePause(
       { _id: user._id, freePause: { $exists: false } },
       { $set: { freePause: record, updatedAt: now } },
     );
-    if (claimed.modifiedCount === 1) return answer(!blocked, blocked ?? undefined);
+    if (claimed.modifiedCount === 1) {
+      if (!blocked) await recordServerEvent("free_pause_started", { userId: user._id });
+      return answer(!blocked, blocked ?? undefined);
+    }
     // Another request claimed it first: decide again on what it saved.
     const fresh = await users.findOne({ _id: user._id });
     return fresh ? startFreePause(fresh, pauseIdInput, deviceId, now) : answer(false, "used");
@@ -309,10 +331,11 @@ async function startFreePause(
 export async function completeFreePause(userId: ObjectId, pauseIdInput: string, now = new Date()) {
   const users = await usersCollection();
   const pauseId = pauseIdInput || "unnamed";
-  await users.updateOne(
+  const done = await users.updateOne(
     { _id: userId, "freePause.pauseId": pauseId, "freePause.completedAt": { $exists: false }, "freePause.blocked": { $exists: false } },
     { $set: { "freePause.completedAt": now, updatedAt: now } },
   );
+  if (done.modifiedCount === 1) await recordServerEvent("free_pause_completed", { userId });
   const user = await users.findOne({ _id: userId });
   return user ? passStateOf(user) : null;
 }

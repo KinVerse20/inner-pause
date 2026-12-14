@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { IconApple, IconChevronRight, IconGoogle, IconMail } from "@/components/pause-icons";
+import { IconApple, IconChevronRight } from "@/components/pause-icons";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { Reveal } from "@/components/reveal";
 import { applyServerAccount } from "@/lib/account-store";
@@ -13,9 +13,8 @@ import { syncJournalNow } from "@/lib/journal-sync";
 import { connectPendingReminder } from "@/lib/programme-notifications";
 import { setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
 import { track } from "@/lib/analytics";
-
-// Flip on once Apple/Google sign-in is wired to the backend.
-const SOCIAL_SIGN_IN_ENABLED = false;
+import { inAppBrowser } from "@/lib/install-prompt";
+import { appleSignIn, getProviders, renderGoogleButton, signInWithIdToken, type Providers } from "@/lib/social-sign-in";
 
 export function AuthScreen() {
   const router = useRouter();
@@ -27,7 +26,10 @@ export function AuthScreen() {
   const routeMessage = searchParams.get("message");
   // Entry's "I have an account" opens straight on sign-in.
   const [mode, setMode] = useState<"login" | "signup" | "forgot">(searchParams.get("mode") === "login" ? "login" : "signup");
-  const [showEmail, setShowEmail] = useState(false);
+  // The form shows straight away: one tap fewer between the ad and the Pause.
+  const [providers, setProviders] = useState<Providers>({ google: null, apple: null });
+  const googleRef = useRef<HTMLDivElement>(null);
+  const [showPhone, setShowPhone] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,6 +48,60 @@ export function AuthScreen() {
     // A Practice reminder chosen while signed out connects now.
     void connectPendingReminder();
     void syncJournalNow();
+  };
+
+  const finishSignIn = (user: Awaited<ReturnType<typeof signup>>, created: boolean, method: string) => {
+    if (created) track("sign_up", { with_phone: false, method });
+    else track("login", { method });
+    rememberUser(user);
+    router.replace(redirectTo ?? "/");
+    router.refresh();
+  };
+
+  // Google and Apple show only when the server has them on, and never inside
+  // Instagram's or Facebook's own browser (Google refuses it there).
+  useEffect(() => {
+    if (inAppBrowser()) return;
+    let active = true;
+    void getProviders().then((found) => {
+      if (active) setProviders(found);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const clientId = providers.google?.clientId;
+    if (!clientId || !googleRef.current || mode === "forgot") return;
+    renderGoogleButton(googleRef.current, clientId, (token) => {
+      setError("");
+      setLoading(true);
+      signInWithIdToken("google", token)
+        .then(({ user, created }) => finishSignIn(user, created, "google"))
+        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Google sign in failed."))
+        .finally(() => setLoading(false));
+    }).catch(() => setProviders((current) => ({ ...current, google: null })));
+    // finishSignIn reads the latest redirect; rendering once per client id is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providers.google?.clientId, mode]);
+
+  const continueWithApple = async () => {
+    const serviceId = providers.apple?.serviceId;
+    if (!serviceId) return;
+    setError("");
+    setLoading(true);
+    try {
+      const { token, name: appleName } = await appleSignIn(serviceId);
+      const { user, created } = await signInWithIdToken("apple", token, appleName);
+      finishSignIn(user, created, "apple");
+    } catch (caught) {
+      // Closing Apple's window isn't an error worth showing.
+      const message = caught instanceof Error ? caught.message : "";
+      if (message && !/popup_closed|user_cancelled/i.test(message)) setError(message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const submit = async () => {
@@ -72,7 +128,7 @@ export function AuthScreen() {
 
       if (mode === "signup") {
         const user = await signup({ email, password, fullName: name, phone: phone.trim(), whatsappOptIn: Boolean(phone.trim()) && whatsappOptIn });
-        track("sign_up", { with_phone: Boolean(phone.trim()) });
+        track("sign_up", { with_phone: Boolean(phone.trim()), method: "email" });
         rememberUser(user);
         router.replace(redirectTo ?? "/");
         router.refresh();
@@ -80,6 +136,7 @@ export function AuthScreen() {
       }
 
       const user = await login({ email, password });
+      track("login", { method: "email" });
       rememberUser(user);
       router.replace(redirectTo ?? "/");
       router.refresh();
@@ -90,15 +147,14 @@ export function AuthScreen() {
     }
   };
 
-  const showProviderNotice = (provider: string) => {
-    window.alert(`${provider} sign-in is not connected yet. Use email and password.`);
-  };
 
   const headline = mode === "forgot" ? "Reset password" : mode === "login" ? "Welcome back" : "Create your account";
   const subhead =
     mode === "forgot"
       ? "We’ll send a reset link if that email is on file."
-      : "Start your journey with Inner Pause.";
+      : mode === "login"
+        ? "Sign in to pick up where you left off."
+        : "Your first Pause is free. No card needed.";
 
   return (
     <div
@@ -132,35 +188,24 @@ export function AuthScreen() {
           </p>
         </Reveal>
 
-        <Reveal className="mt-8 space-y-3" delay={0.1}>
-          {/* Apple and Google appear once they are actually connected; a
-              button that only says "not connected yet" is a dead end. */}
-          {SOCIAL_SIGN_IN_ENABLED ? (
-            <>
-              <button type="button" onClick={() => showProviderNotice("Apple")} className="ds-outlined ds-tap w-full">
+        {mode !== "forgot" && (providers.google || providers.apple) ? (
+          <Reveal className="mt-7 space-y-3" delay={0.1}>
+            {providers.apple ? (
+              <button type="button" onClick={() => void continueWithApple()} disabled={loading} className="ds-outlined ds-tap w-full">
                 <IconApple className="h-5 w-5" />
                 Continue with Apple
               </button>
-              <button type="button" onClick={() => showProviderNotice("Google")} className="ds-outlined ds-tap w-full">
-                <IconGoogle className="h-5 w-5" />
-                Continue with Google
-              </button>
-            </>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              setShowEmail(true);
-              setMode(mode === "forgot" ? "signup" : mode);
-            }}
-            className="ds-outlined ds-tap w-full"
-          >
-            <IconMail className="h-5 w-5" />
-            Continue with Email
-          </button>
-        </Reveal>
+            ) : null}
+            {providers.google ? <div ref={googleRef} className="flex min-h-11 w-full justify-center" /> : null}
+            <p className="flex items-center gap-3 pt-1 text-[0.78rem]" style={{ color: "var(--ds-text-muted)" }}>
+              <span className="h-px flex-1" style={{ background: "var(--ds-border)" }} aria-hidden="true" />
+              or with email
+              <span className="h-px flex-1" style={{ background: "var(--ds-border)" }} aria-hidden="true" />
+            </p>
+          </Reveal>
+        ) : null}
 
-        {showEmail || mode === "forgot" ? (
+        {(
           <form
             className="ds-card mt-6 space-y-3 p-4"
             onSubmit={(event) => {
@@ -170,8 +215,8 @@ export function AuthScreen() {
           >
             {mode === "signup" ? (
               <label className="block">
-                <span className="text-sm font-medium">Full name</span>
-                <input value={name} onChange={(event) => setName(event.target.value)} className="ds-field mt-1.5" autoComplete="name" />
+                <span className="text-sm font-medium">Your name</span>
+                <input value={name} onChange={(event) => setName(event.target.value)} className="ds-field mt-1.5" autoComplete="given-name" />
               </label>
             ) : null}
             <label className="block">
@@ -196,7 +241,12 @@ export function AuthScreen() {
                 />
               </label>
             ) : null}
-            {mode === "signup" ? (
+            {mode === "signup" && !showPhone ? (
+              <button type="button" onClick={() => setShowPhone(true)} className="ds-tap min-h-11 text-sm font-medium" style={{ color: "var(--ds-accent)" }}>
+                + Add a mobile number (optional)
+              </button>
+            ) : null}
+            {mode === "signup" && showPhone ? (
               <>
                 <label className="block">
                   <span className="text-sm font-medium">
@@ -240,7 +290,7 @@ export function AuthScreen() {
               {loading ? "Please wait…" : mode === "forgot" ? "Send reset link" : mode === "login" ? "Sign in" : "Create account"}
             </button>
           </form>
-        ) : null}
+        )}
 
         <p className="mt-6 text-center text-[0.75rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
           By continuing, you agree to our{" "}
@@ -262,10 +312,7 @@ export function AuthScreen() {
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setMode("login");
-                setShowEmail(true);
-              }}
+              onClick={() => setMode("login")}
               className="ds-tap inline-flex min-h-11 items-center gap-1 font-medium"
             >
               Already have an account? <span style={{ color: "var(--ds-accent)" }}>Sign in</span>

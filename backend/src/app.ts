@@ -5,7 +5,9 @@ import { allowedOrigins } from "./env";
 import { pingMongo } from "./mongo";
 import { analyzeRoutes } from "./routes/analyze";
 import { authRoutes } from "./routes/auth";
+import { configRoutes } from "./routes/config";
 import { contentRoutes } from "./routes/content";
+import { eventRoutes } from "./routes/events";
 import { journalRoutes } from "./routes/journal";
 import { bugRoutes } from "./routes/bugs";
 import { adminRoutes } from "./routes/admin";
@@ -52,6 +54,8 @@ export function createApp() {
   app.route("/api/journal", journalRoutes);
   app.route("/api/bugs", bugRoutes);
   app.route("/api/admin", adminRoutes);
+  app.route("/api/events", eventRoutes);
+  app.route("/api/config", configRoutes);
 
   return app;
 }

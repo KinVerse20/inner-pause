@@ -20,8 +20,15 @@ export interface UserDocument {
   /** The lifetime Pass (pass-store.ts): never ends. No longer sold; earlier ones are kept. */
   passLifetime?: boolean;
   passActivatedAt?: Date;
-  /** The ad that brought them (utm_* tags from /install), if any. */
+  /** The ad that brought them (utm_* tags and Meta's fbclid from the landing page), if any. */
   signupSource?: Record<string, string>;
+  /** The app's random id for the browser they signed up on, joining earlier visits to the account (events-store.ts). */
+  anonId?: string;
+  /** The kind of device they signed up on. */
+  signupPlatform?: "ios" | "android" | "desktop" | "other";
+  /** Allowed measuring ads with Meta (the cookie banner), and when. Unset means not asked or declined. */
+  marketingConsent?: boolean;
+  marketingConsentAt?: Date;
   /**
    * Which free trial this account has (pass-store.ts): "days" for accounts
    * made before 14 Dec (set once by migrations.ts), missing for the one free

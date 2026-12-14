@@ -4,6 +4,9 @@ import { Hono } from "hono";
 import { getVerifiedSession } from "../auth/session";
 import { invalidBody, readJsonObject, stringField } from "../http";
 import { deviceIdField } from "../free-pause-guard";
+import { clientIp } from "../client-ip";
+import { cleanContext, recordServerEvent } from "../events-store";
+import { sendMetaEvent } from "../meta";
 import {
   completeFreePause,
   completePassOrder,
@@ -40,6 +43,19 @@ passRoutes.post("/order", async (c) => {
   if (passStateOf(verified.record).lifetime) return c.json({ error: "You already have the Pass for life." }, 409);
   try {
     const order = await createPassOrder(verified.record._id.toString());
+    // Checkout opened: counted, and (if allowed) InitiateCheckout to Meta
+    // with the id the browser's Pixel uses too (checkout-<order>).
+    const body = (await readJsonObject(c)) ?? {};
+    const record = verified.record;
+    await recordServerEvent("checkout_opened", { ...cleanContext(body.context), userId: record._id }, { value: order.amount / 100 });
+    await sendMetaEvent({
+      event: "InitiateCheckout",
+      eventId: `checkout-${order.orderId}`,
+      user: { id: record._id.toString(), email: record.email, marketingConsent: record.marketingConsent, signupSource: record.signupSource },
+      request: { ip: clientIp(c), userAgent: c.req.header("user-agent"), fbp: typeof body.fbp === "string" ? body.fbp.slice(0, 100) : undefined },
+      money: { value: order.amount / 100, currency: "INR" },
+      sourceUrl: `${(process.env.APP_URL ?? "https://theinnerpause.com").replace(/\/$/, "")}/profile/pass`,
+    });
     return c.json({
       ...order,
       keyId: razorpayKeyId(),
