@@ -2,6 +2,7 @@ import type { PassState } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
 import { readSource } from "@/lib/install-prompt";
+import { arrivalPayload } from "@/lib/analytics";
 import { forgetJournalBackupOnThisDevice } from "@/lib/journal-sync";
 
 export interface AuthUser {
@@ -27,7 +28,7 @@ export async function signup(input: { email: string; password: string; fullName:
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // The ad that brought them, if they came through /install.
-    body: JSON.stringify({ ...input, source: readSource() ?? undefined }),
+    body: JSON.stringify({ ...input, source: readSource() ?? undefined, ...arrivalPayload() }),
   });
   if (!response.ok) throw new Error(await readError(response));
   const payload = (await response.json()) as { user: AuthUser };
@@ -38,7 +39,7 @@ export async function login(input: { email: string; password: string }) {
   const response = await apiFetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, ...arrivalPayload() }),
   });
   if (!response.ok) throw new Error(await readError(response));
   const payload = (await response.json()) as { user: AuthUser };

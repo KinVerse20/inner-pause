@@ -3,6 +3,7 @@
 import { apiFetch } from "@/lib/api";
 import type { AuthUser } from "@/lib/auth-client";
 import { readSource } from "@/lib/install-prompt";
+import { arrivalPayload } from "@/lib/analytics";
 
 // Continue with Google / Apple (backend/src/auth/oidc.ts). Each shows only
 // when the server has its id set (GET /api/auth/providers), so switching one
@@ -49,7 +50,7 @@ export async function signInWithIdToken(provider: "google" | "apple", idToken: s
   const response = await apiFetch("/api/auth/oidc", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider, idToken, fullName, source: readSource() ?? undefined }),
+    body: JSON.stringify({ provider, idToken, fullName, source: readSource() ?? undefined, ...arrivalPayload() }),
   });
   const payload = (await response.json().catch(() => ({}))) as { user?: AuthUser; created?: boolean; error?: string };
   if (!response.ok || !payload.user) throw new Error(payload.error ?? "We couldn't confirm that sign in. Please try again.");

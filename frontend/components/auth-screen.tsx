@@ -51,7 +51,7 @@ export function AuthScreen() {
   };
 
   const finishSignIn = (user: Awaited<ReturnType<typeof signup>>, created: boolean, method: string) => {
-    if (created) track("sign_up", { with_phone: false, method });
+    if (created) track("sign_up", { with_phone: false, method }, { eventId: `signup-${user.id}` });
     else track("login", { method });
     rememberUser(user);
     router.replace(redirectTo ?? "/");
@@ -128,7 +128,7 @@ export function AuthScreen() {
 
       if (mode === "signup") {
         const user = await signup({ email, password, fullName: name, phone: phone.trim(), whatsappOptIn: Boolean(phone.trim()) && whatsappOptIn });
-        track("sign_up", { with_phone: Boolean(phone.trim()), method: "email" });
+        track("sign_up", { with_phone: Boolean(phone.trim()), method: "email" }, { eventId: `signup-${user.id}` });
         rememberUser(user);
         router.replace(redirectTo ?? "/");
         router.refresh();

@@ -1,4 +1,5 @@
 import { AnalyticsAgent } from "@/components/analytics-agent";
+import { ConsentBanner } from "@/components/consent-banner";
 import { IntroGate } from "@/components/intro-tour";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
@@ -86,6 +87,7 @@ export default function RootLayout({
           <AccountInvitationGate />
           <PwaRegistration />
           <AnalyticsAgent />
+          <ConsentBanner />
           <IntroGate />
         </PauseSessionProvider>
       </body>
