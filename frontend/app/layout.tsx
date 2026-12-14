@@ -41,7 +41,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "The Inner Pause",
     description: "A daily ritual for release, reflection and renewal.",
-    images: ["/branding/innerpause-logo.png"],
+    images: [{ url: "/landing/og.png", width: 1200, height: 630, alt: "Inner Pause: Pause the noise. Return to you." }],
   },
   appleWebApp: {
     capable: true,

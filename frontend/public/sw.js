@@ -19,7 +19,7 @@ const OFFLINE_URL = "/offline";
 // (frontend/lib/brand-assets.ts), and the manifest names them. Install reads
 // the manifest and caches whatever icons it lists.
 const APP_SHELL_ASSETS = [OFFLINE_URL, "/manifest.webmanifest"];
-const FALLBACK_ICON = "/icons/icon-192.png";
+const FALLBACK_ICON = "/branding/pwa/icon-192.png";
 
 // The notification icon is the manifest's 192px icon, so a change of the
 // app's icon reaches notifications without editing this file.

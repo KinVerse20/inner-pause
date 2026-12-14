@@ -226,7 +226,7 @@ function Hero({ startHref, offer, heroRef }: { startHref: string; offer: Offer; 
           Return to you.
         </h1>
         <p className="mx-auto mt-4 max-w-[24rem] text-[1.02rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
-          Short guided Pauses of sound and breath that steady you in about three minutes, whenever the day gets loud.
+          Guided Pauses of sound and breath that steady you in 7 to 10 minutes, whenever the day gets loud.
         </p>
         <div className="mt-8 grid justify-items-center gap-3">
           <Link
@@ -549,7 +549,7 @@ function FinalCall({ startHref }: { startHref: string }) {
     <section className="relative overflow-hidden px-4 py-16 text-center" style={{ background: "radial-gradient(90% 80% at 50% 100%, #3b3590 0%, #1d1b4c 70%)", color: "var(--ds-on-navy)" }}>
       <span className="welcome-orb welcome-orb--b" aria-hidden="true" />
       <div className="relative mx-auto max-w-[26rem]">
-        <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Your next three minutes could feel different.</h2>
+        <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Your next few minutes could feel different.</h2>
         <p className="mt-3 text-[0.98rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
           No app to download. Create an account and your first Pause is on us.
         </p>
@@ -666,7 +666,7 @@ function HowItWorks() {
         How a Pause works
       </p>
       <h2 id="how-title" className="ds-display text-[1.75rem] leading-tight">
-        Three steps, about three minutes
+        Three steps, 7 to 10 minutes
       </h2>
       <ol className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
         {STEPS.map((step, index) => (
