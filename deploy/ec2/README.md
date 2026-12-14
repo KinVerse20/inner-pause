@@ -76,11 +76,33 @@ Caddy gets the HTTPS certificates once these records point at the server.
 
 ## 4. Deploy
 
-From the repo root, in Git Bash. This ships the committed code:
+From the repo root (Terminal on a Mac, Git Bash on Windows). This ships the
+committed code:
 
 ```
-DEPLOY_HOST=<ip> bash deploy/ec2/deploy.sh
+bash deploy/ec2/deploy.sh
 ```
+
+To check everything works without changing the live site (it stops before
+the build and cleans up):
+
+```
+DEPLOY_DRY_RUN=1 bash deploy/ec2/deploy.sh
+```
+
+No `.pem` file is needed. The script:
+
+- uses the AWS CLI profile `innerpause` (set `AWS_PROFILE` to use another)
+- logs in with EC2 Instance Connect: a fresh key that AWS accepts for 60
+  seconds. The AWS user needs `ec2-instance-connect:SendSSHPublicKey` on the
+  instance (user `ubuntu`) and may change the `innerpause-web` security group.
+- opens port 22 to your computer for the deploy and closes it again at the end
+- uploads only the code (~7 MB) plus any sound files the server doesn't have
+  yet; the rest of `frontend/public/audio` (~450 MB) is reused from the
+  current release
+
+The server is `i-0391a0a245a1a889d` at `3.109.110.83`. To deploy elsewhere,
+set `DEPLOY_INSTANCE`, `DEPLOY_HOST` and `DEPLOY_SG`.
 
 On 1 GB the build leans on swap and takes a few minutes, and the live app
 can slow down while it runs. If the app runs short of memory, change the
