@@ -22,6 +22,7 @@ import { readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendMail } from "../mailer";
 import { getDb, usersCollection, type UserDocument } from "../mongo";
 import { extendPass, passStateOf } from "../pass-store";
+import { adminInsightsRoutes } from "./admin-insights";
 import { streamFile } from "./sounds";
 
 // The founder's tools (docs/COMMERCIAL_PLAN.md C7): review bug reports, and
@@ -350,3 +351,6 @@ adminRoutes.patch("/users/:id", async (c) => {
   const after = await users.findOne({ _id: userId });
   return c.json({ user: after ? await accountView(after) : null, changed: Object.keys(fields) });
 });
+
+// Analytics and Advertising (routes/admin-insights.ts), behind the same admin check.
+adminRoutes.route("/", adminInsightsRoutes);

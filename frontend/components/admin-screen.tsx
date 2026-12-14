@@ -7,6 +7,8 @@ import type { PassState } from "@inner-pause/shared";
 
 import { apiFetch, apiUrl } from "@/lib/api";
 import { formatPassDate } from "@/lib/pass-summary";
+import { AdminAdvertising } from "@/components/admin-advertising";
+import { AdminAnalytics } from "@/components/admin-analytics";
 import { AdminUserAccount } from "@/components/admin-user-account";
 
 // /admin (docs/COMMERCIAL_PLAN.md C7): the founder's tools. Bug reports
@@ -74,9 +76,17 @@ function trialLine(trial: PassState["trial"]) {
   return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
+type Tab = "analytics" | "advertising" | "bugs" | "users";
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "analytics", label: "Analytics" },
+  { id: "advertising", label: "Advertising" },
+  { id: "bugs", label: "Bug reports" },
+  { id: "users", label: "Users" },
+];
+
 export function AdminScreen() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<"bugs" | "users">("bugs");
+  const [tab, setTab] = useState<Tab>("analytics");
 
   useEffect(() => {
     apiFetch("/api/admin/me", { cache: "no-store" })
@@ -86,7 +96,7 @@ export function AdminScreen() {
 
   return (
     <div className="min-h-dvh" style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}>
-      <main className="mx-auto w-full max-w-[44rem] space-y-5 px-4 pb-12 pt-[calc(1.5rem+env(safe-area-inset-top))]">
+      <main className={`mx-auto w-full ${tab === "analytics" ? "max-w-[76rem]" : "max-w-[44rem]"} space-y-5 px-4 pb-12 pt-[calc(1.5rem+env(safe-area-inset-top))]`}>
         {allowed === null ? (
           <p className="pt-10 text-center text-[0.9rem]" style={{ color: "var(--ds-text-muted)" }}>
             Loading
@@ -106,8 +116,8 @@ export function AdminScreen() {
                 Back to the app
               </Link>
             </header>
-            <div role="tablist" aria-label="Admin sections" className="flex gap-2">
-              {(["bugs", "users"] as const).map((id) => (
+            <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
+              {TABS.map(({ id, label }) => (
                 <button
                   key={id}
                   type="button"
@@ -117,11 +127,11 @@ export function AdminScreen() {
                   className={`ds-tap min-h-11 rounded-full px-4 text-[0.9rem] font-semibold ${tab === id ? "ds-filled" : ""}`}
                   style={tab === id ? undefined : { background: "var(--ds-surface)", color: "var(--ds-text-secondary)" }}
                 >
-                  {id === "bugs" ? "Bug reports" : "Users"}
+                  {label}
                 </button>
               ))}
             </div>
-            {tab === "bugs" ? <BugReports /> : <Users />}
+            {tab === "analytics" ? <AdminAnalytics /> : tab === "advertising" ? <AdminAdvertising /> : tab === "bugs" ? <BugReports /> : <Users />}
           </>
         )}
       </main>

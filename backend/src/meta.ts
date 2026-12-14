@@ -193,6 +193,8 @@ export interface AdInsightRow {
   spend: number;
   impressions: number;
   clicks: number;
+  /** The ad account's currency (spend is in it). */
+  currency: string;
 }
 
 /**
@@ -207,7 +209,7 @@ export async function fetchAdInsights(since: string, until: string): Promise<{ r
   if (!account || !token) return { error: "Ad account or token not set (Admin → Advertising)." };
   const params = new URLSearchParams({
     level: "ad",
-    fields: "campaign_name,adset_name,ad_name,spend,impressions,clicks",
+    fields: "campaign_name,adset_name,ad_name,spend,impressions,clicks,account_currency",
     time_range: JSON.stringify({ since, until }),
     time_increment: "1",
     limit: "500",
@@ -233,6 +235,7 @@ export async function fetchAdInsights(since: string, until: string): Promise<{ r
           spend: Number(row.spend ?? 0),
           impressions: Number(row.impressions ?? 0),
           clicks: Number(row.clicks ?? 0),
+          currency: row.account_currency ?? "INR",
         });
       }
       url = answer.paging?.next ?? null;
@@ -241,4 +244,52 @@ export async function fetchAdInsights(since: string, until: string): Promise<{ r
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Couldn't reach Meta." };
   }
+}
+
+export interface ConnectionCheck {
+  pixel: { ok: boolean; detail: string };
+  adAccount: { ok: boolean; detail: string } | null;
+}
+
+/**
+ * Admin → Advertising → "Check connection": asks Meta whether the Pixel id
+ * and token work together, and whether the ad account can be read for spend.
+ * Sends no event.
+ */
+export async function checkMetaConnection(): Promise<ConnectionCheck> {
+  const settings = await trackingSettings();
+  const capiToken = decryptSecret(settings.capiTokenSealed);
+  const ask = async (path: string, fields: string, token: string) => {
+    try {
+      const response = await fetch(`${GRAPH}/${path}?fields=${fields}&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(10_000) });
+      const answer = (await response.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string } };
+      return response.ok ? { ok: true as const, answer } : { ok: false as const, detail: answer.error?.message ?? `Meta answered HTTP ${response.status}` };
+    } catch (error) {
+      return { ok: false as const, detail: error instanceof Error ? error.message : "Couldn't reach Meta." };
+    }
+  };
+
+  let pixel: ConnectionCheck["pixel"];
+  if (!/^\d{5,20}$/.test(settings.pixelId)) pixel = { ok: false, detail: "No Pixel id yet." };
+  else if (!capiToken) pixel = { ok: false, detail: "No Conversions API token yet." };
+  else {
+    const result = await ask(settings.pixelId, "name,last_fired_time", capiToken);
+    pixel = result.ok
+      ? { ok: true, detail: `Connected to "${String(result.answer.name ?? settings.pixelId)}"${result.answer.last_fired_time ? `, last event ${String(result.answer.last_fired_time)}` : ", no events received yet"}.` }
+      : { ok: false, detail: result.detail };
+  }
+
+  let adAccount: ConnectionCheck["adAccount"] = null;
+  const account = settings.adAccountId.replace(/^act_/, "");
+  if (account) {
+    const token = decryptSecret(settings.marketingTokenSealed) || capiToken;
+    if (!token) adAccount = { ok: false, detail: "No token to read ad spend with." };
+    else {
+      const result = await ask(`act_${account}`, "name,currency,account_status", token);
+      adAccount = result.ok
+        ? { ok: true, detail: `Can read "${String(result.answer.name ?? account)}" (${String(result.answer.currency ?? "")}).` }
+        : { ok: false, detail: result.detail };
+    }
+  }
+  return { pixel, adAccount };
 }

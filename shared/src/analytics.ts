@@ -38,6 +38,8 @@ export const ANALYTICS_EVENTS = [
   // Notifications
   "notification_permission", // granted / denied / default
   "notification_opened", // a reminder was tapped
+  "notification_sent", // server: the push service accepted a reminder (kind)
+  "notification_failed", // server: a reminder couldn't be sent (reason: gone / failed)
 ] as const;
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];

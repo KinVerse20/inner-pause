@@ -1,5 +1,7 @@
+import { ObjectId } from "mongodb";
 import { sendNotification, setVapidDetails, WebPushError } from "web-push";
 
+import { recordServerEvent } from "./events-store";
 import { claimReminder, deactivateSubscription, listActiveSubscriptions, releaseReminder } from "./push-store";
 import { dueLocalDate, reminderMessage } from "./reminders";
 
@@ -55,6 +57,9 @@ export async function sendDueReminders(now = new Date()) {
     if (!localDate || !(await claimReminder(subscription.endpoint, localDate))) continue;
     const message = reminderMessage(subscription.pathId, localDate, subscription.task, subscription.details === true);
     const result = await sendPush({ endpoint: subscription.endpoint, keys: subscription.keys }, message);
+    // Counted for Admin → Analytics (sent, failures); who, never what it said.
+    const userId = ObjectId.isValid(subscription.userId) ? new ObjectId(subscription.userId) : null;
+    await recordServerEvent(result === "sent" ? "notification_sent" : "notification_failed", { userId }, result === "sent" ? { kind: "practice" } : { kind: "practice", reason: result });
     if (result === "sent") {
       sent += 1;
     } else {
