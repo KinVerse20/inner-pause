@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition, type ComponentType, type ReactNode } from "react";
 
-import { NavGuideIcon, NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
+import { NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
 import { MiniPlayer } from "@/components/mini-player";
 import { sessionIsActive, usePauseSession } from "@/components/pause-session";
 import { haptic } from "@/lib/haptics";
@@ -14,15 +14,13 @@ import { EXPAND, expandName, markPageTransition } from "@/lib/view-transition";
 
 type TabIcon = ComponentType<{ active: boolean; className?: string }>;
 
-// Moments has its own tab (letting out lives there); Guide explains the
-// app (components/guide-screen.tsx). The last tab is You,
+// Moments has its own tab (letting out lives there). The last tab is You,
 // where people expect it (Instagram, Headspace, Calm): your Journey diary,
-// with settings behind its gear (/profile).
+// with settings behind its gear (/profile); the Guide is one of them.
 const destinations: Array<{ href: string; label: string; Icon: TabIcon }> = [
   { href: "/", label: "Home", Icon: NavHomeIcon },
   { href: "/moments", label: "Moments", Icon: NavMomentsIcon },
   { href: "/practice", label: "Practice", Icon: NavPracticeIcon },
-  { href: "/guide", label: "Guide", Icon: NavGuideIcon },
   { href: "/journey", label: "You", Icon: NavYouIcon },
 ];
 
@@ -81,12 +79,10 @@ function PauseBottomNav() {
   return (
     <nav className="ds-nav fixed inset-x-0 bottom-0 z-40" style={{ viewTransitionName: "ip-bottom-nav" }}>
       <MiniPlayer />
-      {/* Two tabs left of Pause, three right: the left ones take as much width
-          in all as the right ones (sized to their labels), so Pause stays in
-          the middle. */}
+      {/* Two tabs each side of Pause, so it sits in the middle. */}
       <div
         className="mx-auto grid max-w-[30rem] items-end px-1 pb-[calc(0.55rem+env(safe-area-inset-bottom))] pt-2 md:max-w-[40rem]"
-        style={{ gridTemplateColumns: "minmax(0,3fr) minmax(0,3fr) minmax(0,3.4fr) minmax(0,2.4fr) minmax(0,1.9fr) minmax(0,1.7fr)" }}
+        style={{ gridTemplateColumns: "minmax(0,3fr) minmax(0,3fr) minmax(0,3.4fr) minmax(0,3fr) minmax(0,3fr)" }}
       >
         {destinations.slice(0, 2).map((item) => (
           <NavDestination key={item.href} item={item} active={isActive(pathname, item.href)} />
@@ -124,8 +120,8 @@ function PauseBottomNav() {
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
-  // Settings live under You.
-  if (href === "/journey") return pathname.startsWith("/journey") || pathname.startsWith("/profile");
+  // Settings, and the Guide among them, live under You.
+  if (href === "/journey") return pathname.startsWith("/journey") || pathname.startsWith("/profile") || pathname.startsWith("/guide");
   return pathname.startsWith(href);
 }
 

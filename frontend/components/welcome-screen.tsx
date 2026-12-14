@@ -20,6 +20,7 @@ import {
   IconSpark,
   IconWave,
 } from "@/components/pause-icons";
+import { ShareIcon } from "@/components/install-guide";
 import { NavGuideIcon } from "@/components/nav-icons";
 import { Reveal } from "@/components/reveal";
 import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
@@ -138,7 +139,7 @@ const FAQ = [
   { q: "Do I need headphones?", a: "Not for most sounds. Binaural, Mindspace and bilateral calm need them, and everything sounds richer with them." },
   { q: "What do the frequencies do?", a: "Each Pause is tuned to a frequency traditionally linked with one of seven energy centres. While it plays, the app shows what that frequency works on, such as fear at Root 396 Hz or overthinking at Third Eye 852 Hz. The research is still young, so we offer it as something gentle to try, not a promise." },
   { q: "What do I get free?", a: "One complete Pause when you create an account: the whole experience, start to finish. No card or payment details needed." },
-  { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page. If you like it, you can add it to your home screen in two taps, like an app." },
+  { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page, with nothing to download from an app store. If you like it, add it to your home screen and it opens like any other app: the steps for iPhone and Android are just above." },
   { q: "How does paying work?", a: "After your free Pause, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It never renews by itself, so there's nothing to cancel." },
   { q: "Is it a replacement for therapy?", a: "No. Inner Pause supports everyday wellbeing. It isn't medical or mental health care." },
 ];
@@ -242,6 +243,12 @@ export function WelcomeScreen() {
         <Reveal>
           <div className="mx-auto max-w-[40rem]">
             <Pricing startHref={startHref} offer={offer} />
+          </div>
+        </Reveal>
+
+        <Reveal>
+          <div className="mx-auto max-w-[40rem]">
+            <InstallSteps />
           </div>
         </Reveal>
 
@@ -508,6 +515,71 @@ function FloatingCta({ href, hidden }: { href: string; hidden: boolean }) {
         {PRIMARY_CTA}
       </Link>
     </div>
+  );
+}
+
+const IPHONE_STEPS: ReactNode[] = [
+  <>Open <strong>theinnerpause.com</strong> in <strong>Safari</strong></>,
+  <>Tap <ShareIcon /> <strong>Share</strong> at the bottom of the screen</>,
+  <>Scroll down, tap <strong>Add to Home Screen</strong>, then <strong>Add</strong></>,
+  <>Open Inner Pause from your Home Screen</>,
+];
+
+const ANDROID_STEPS: ReactNode[] = [
+  <>Open <strong>theinnerpause.com</strong> in <strong>Chrome</strong></>,
+  <>Tap the menu <strong aria-label="three dots">⋮</strong> at the top right</>,
+  <>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>), then <strong>Install</strong></>,
+  <>Open Inner Pause from your home screen</>,
+];
+
+// Putting it on the home screen, for both phones, so nobody has to guess.
+// The words follow components/install-guide.tsx, which the app shows after
+// the first Pause for the phone it's on.
+function InstallSteps() {
+  const platforms = [
+    { id: "iphone", title: "iPhone", note: "Safari", steps: IPHONE_STEPS },
+    { id: "android", title: "Android", note: "Chrome", steps: ANDROID_STEPS },
+  ];
+  return (
+    <section id="install" aria-labelledby="install-title" className="scroll-mt-6 space-y-4">
+      <SectionHead id="install-title" eyebrow="Like an app" title="Put it on your home screen">
+        No app store and no download. Add Inner Pause to your home screen and it opens full screen, like any other app. After your free Pause, the app shows
+        you these steps for your phone too.
+      </SectionHead>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {platforms.map((platform) => (
+          <div key={platform.id} className="ds-card px-5 py-5">
+            <p className="flex items-baseline justify-between gap-2">
+              <span className="ds-h3">{platform.title}</span>
+              <span className="text-[0.8rem] font-medium" style={{ color: "var(--ds-text-muted)" }}>
+                in {platform.note}
+              </span>
+            </p>
+            <ol className="mt-3 space-y-3 text-[0.9rem] leading-6">
+              {platform.steps.map((step, index) => (
+                <li key={index} className="flex gap-3">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[0.8rem] font-semibold" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }} aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span className="pt-0.5">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+      <div className="ds-card px-5 py-4 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+        <p className="ds-h3" style={{ color: "var(--ds-text)" }}>
+          Opened this from Instagram?
+        </p>
+        <p className="mt-1">
+          Apps can&rsquo;t be installed from inside Instagram. Tap the menu at the top right (<strong style={{ color: "var(--ds-text)" }}>•••</strong> on iPhone,{" "}
+          <strong style={{ color: "var(--ds-text)" }}>⋮</strong> on Android) and choose <strong style={{ color: "var(--ds-text)" }}>Open in external browser</strong>{" "}
+          (on Android it may say <strong style={{ color: "var(--ds-text)" }}>Open in Chrome</strong>), then follow the steps above.
+        </p>
+        <p className="mt-2">On iPhone, reminders and notifications work once Inner Pause is on your Home Screen.</p>
+      </div>
+    </section>
   );
 }
 

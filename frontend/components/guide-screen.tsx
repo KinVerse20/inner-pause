@@ -6,8 +6,9 @@ import { PASS_LIST_PRICE_INR, PASS_PRICE_INR } from "@inner-pause/shared";
 
 import { PauseShell } from "@/components/pause-shell";
 import { IconChevronRight, IconFeather, IconMic, IconPencil, IconSliders } from "@/components/pause-icons";
-import { NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
+import { GuideIcon, NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
 import { Stagger, StaggerItem } from "@/components/reveal";
+import { YouScreenHeader } from "@/components/settings-row";
 import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
 import { ALL_CENTRES_SUMMARY, CENTRE_HEALING } from "@/lib/centre-healing";
 import { showIntroTour } from "@/components/intro-tour";
@@ -90,9 +91,9 @@ export function GuideScreen() {
     <PauseShell>
       <Stagger className="space-y-7 pb-4 pt-2">
         <StaggerItem>
-          <header>
-            <h1 className="ds-display text-[1.85rem]">Guide</h1>
-            <p className="mt-1.5 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+          <div>
+            <YouScreenHeader title="Guide" Icon={GuideIcon} tone="var(--ds-accent)" />
+            <p className="mt-3 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
               Inner Pause gives you short guided Pauses of sound tuned to a frequency, with slow breathing, to steady you in a few minutes.
             </p>
             <button
@@ -107,7 +108,7 @@ export function GuideScreen() {
               Show the introduction again
               <IconChevronRight className="h-4 w-4" />
             </button>
-          </header>
+          </div>
         </StaggerItem>
 
         <StaggerItem>

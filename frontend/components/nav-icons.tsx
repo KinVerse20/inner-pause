@@ -66,6 +66,11 @@ export function NavMomentsIcon({ active, className }: NavIconProps) {
   );
 }
 
+/** The Guide's book at rest, for its row in Settings (an icon that only takes a className). */
+export function GuideIcon({ className }: { className?: string }) {
+  return <NavGuideIcon active={false} className={className} />;
+}
+
 /** Guide: an open book. */
 export function NavGuideIcon({ active, className }: NavIconProps) {
   return (

@@ -588,9 +588,11 @@ async function flows(browser, theme) {
     await page.getByRole("button", { name: "End Pause" }).click();
   });
 
-  await step("guide: on the bar, and every Try it link opens its place", async (page) => {
+  await step("guide: in Settings (not on the bar), and every Try it link opens its place", async (page) => {
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.locator("nav").getByRole("link", { name: "Guide" }).click();
+    check((await page.locator("nav").getByRole("link", { name: "Guide" }).count()) === 0, `${theme} Guide is still on the bar`);
+    await page.goto(`${BASE}/profile`, { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: /^Guide/ }).click();
     await page.waitForURL(/\/guide$/);
     await settle(page);
     await expect(page, "How to use it", "Guide page");

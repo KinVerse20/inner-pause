@@ -231,7 +231,8 @@ function StepNumber({ n }: { n: number }) {
   );
 }
 
-function ShareIcon() {
+/** Safari's Share symbol, so the steps look like what's on screen (also on /welcome). */
+export function ShareIcon() {
   return (
     <svg viewBox="0 0 24 24" className="mx-0.5 inline h-[1.15em] w-[1.15em] -translate-y-px align-middle" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: "var(--ds-accent)" }}>
       <path d="M12 3v12" />
