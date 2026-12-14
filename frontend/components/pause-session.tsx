@@ -17,6 +17,7 @@ import type { ToneSetting } from "@/components/sound-sheet";
 import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
 import { useTunedSound } from "@/lib/use-tuned-sound";
 import { completeFreePause, isFreePause } from "@/lib/trial";
+import { brandIcons } from "@/lib/brand-assets";
 
 // The running Pause, for the whole app. It lives in the root layout, so the
 // sound, the tone and the clock carry on while you move between tabs (like
@@ -698,8 +699,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
           : [record.chakraName.replace(/ Chakra$/, ""), record.frequencyLabel].filter(Boolean).join(" · "),
         album: "Inner Pause",
         artwork: [
-          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: brandIcons.icon192, sizes: "192x192", type: "image/png" },
+          { src: brandIcons.icon512, sizes: "512x512", type: "image/png" },
         ],
       });
     }

@@ -15,18 +15,46 @@ const isPauseAudio = (pathname) =>
   /^\/api\/sounds\/[a-f0-9]{24}\/file$/.test(pathname);
 const OFFLINE_URL = "/offline";
 
-const APP_SHELL_ASSETS = [
-  OFFLINE_URL,
-  "/manifest.webmanifest",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable-512.png",
-  "/icons/apple-touch-icon.png",
-];
+// The app's icons are not listed here: which set is live is a build setting
+// (frontend/lib/brand-assets.ts), and the manifest names them. Install reads
+// the manifest and caches whatever icons it lists.
+const APP_SHELL_ASSETS = [OFFLINE_URL, "/manifest.webmanifest"];
+const FALLBACK_ICON = "/icons/icon-192.png";
+
+// The notification icon is the manifest's 192px icon, so a change of the
+// app's icon reaches notifications without editing this file.
+const manifestIcon = async () => {
+  try {
+    const response =
+      (await caches.match("/manifest.webmanifest")) || (await fetch("/manifest.webmanifest"));
+    const manifest = await response.clone().json();
+    const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+    const icon =
+      icons.find((entry) => entry.sizes === "192x192" && entry.purpose !== "maskable") ||
+      icons.find((entry) => entry.purpose !== "maskable");
+    return icon?.src || FALLBACK_ICON;
+  } catch {
+    return FALLBACK_ICON;
+  }
+};
+
+const manifestIconUrls = async (cache) => {
+  try {
+    const manifest = await (await cache.match("/manifest.webmanifest")).json();
+    return (manifest.icons || []).map((entry) => entry.src).filter(Boolean);
+  } catch {
+    return [];
+  }
+};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll(APP_SHELL_ASSETS)),
+    caches.open(APP_SHELL_CACHE).then(async (cache) => {
+      await cache.addAll(APP_SHELL_ASSETS);
+      const icons = await manifestIconUrls(cache);
+      // An icon that fails to download must not stop the update.
+      await Promise.all(icons.map((url) => cache.add(url).catch(() => {})));
+    }),
   );
 });
 
@@ -159,10 +187,29 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // The manifest decides which icons the phone shows, so read it fresh when
+  // online; the saved copy is only for offline.
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(APP_SHELL_CACHE).then((cache) => cache.put("/manifest.webmanifest", copy));
+          }
+          return response;
+        })
+        .catch(async () => (await caches.match("/manifest.webmanifest")) || Response.error()),
+    );
+    return;
+  }
+
+  // Icons and build files: answer from the cache at once and refresh it in
+  // the background, so a changed file shows from the next visit on.
   if (
     url.pathname.startsWith("/_next/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname === "/manifest.webmanifest" ||
+    url.pathname.startsWith("/branding/") ||
     url.pathname === "/favicon.ico"
   ) {
     event.respondWith(
@@ -196,15 +243,18 @@ self.addEventListener("push", (event) => {
     payload = { body: event.data?.text() };
   }
   const title = payload.title || "Your Practice is ready";
-  const options = {
-    body: payload.body || "Take a few minutes to return to yourself.",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
-    tag: payload.tag || "innerpause-daily-practice",
-    renotify: false,
-    data: { url: payload.url || "/practice" },
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    manifestIcon().then((icon) =>
+      self.registration.showNotification(title, {
+        body: payload.body || "Take a few minutes to return to yourself.",
+        icon,
+        badge: icon,
+        tag: payload.tag || "innerpause-daily-practice",
+        renotify: false,
+        data: { url: payload.url || "/practice" },
+      }),
+    ),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

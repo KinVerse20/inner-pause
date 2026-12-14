@@ -11,6 +11,7 @@ import { ContentSync } from "@/components/content-sync";
 import { EntryGate } from "@/components/entry-gate";
 import { JournalSyncAgent } from "@/components/journal-sync-agent";
 import { ThemeApplier } from "@/components/theme-applier";
+import { brandIcons } from "@/lib/brand-assets";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -49,10 +50,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      ...brandIcons.favicons.map(({ url, size }) => ({ url, sizes: `${size}x${size}`, type: "image/png" })),
+      { url: brandIcons.icon192, sizes: "192x192", type: "image/png" },
+      { url: brandIcons.icon512, sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: brandIcons.apple180, sizes: "180x180", type: "image/png" }],
   },
 };
 
