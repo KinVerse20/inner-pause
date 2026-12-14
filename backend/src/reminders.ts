@@ -80,12 +80,22 @@ export function taskQuestion(task: string) {
   return `Did you get to: ${text}?`;
 }
 
+/** What a reminder says when it may not show details: nothing about the path or its task. */
+export const DISCREET_REMINDER = {
+  title: "Inner Pause",
+  body: "A few quiet minutes are ready for you, whenever you are.",
+} as const;
+
 /**
- * What the notification says (service worker: frontend/public/sw.js). With
- * the task your last day gave you, it asks about that.
+ * What the notification says (service worker: frontend/public/sw.js). A lock
+ * screen can be read by anyone, so by default it names nothing: not the path
+ * ("Uncertainty", "Rest") and not the day's task. With details switched on
+ * (You → Notifications), it names the path or asks about the task.
  */
-export function reminderMessage(pathId: string, localDate: string, task?: string) {
+export function reminderMessage(pathId: string, localDate: string, task?: string, details = false) {
   const name = PRACTICE_PATH_NAMES[pathId];
+  const common = { tag: `practice-${pathId}-${localDate}`, url: `/practice/${pathId}` };
+  if (!details) return { ...DISCREET_REMINDER, ...common };
   return {
     title: "Your Practice is ready",
     body: task
@@ -93,7 +103,16 @@ export function reminderMessage(pathId: string, localDate: string, task?: string
       : name
         ? `A few minutes for your ${name} path. Small steps count.`
         : "A few minutes for your Practice. Small steps count.",
-    tag: `practice-${pathId}-${localDate}`,
-    url: `/practice/${pathId}`,
+    ...common,
+  };
+}
+
+/** The "Send a test notification" message. */
+export function testMessage() {
+  return {
+    title: "Inner Pause",
+    body: "Notifications work on this device.",
+    tag: "innerpause-test",
+    url: "/profile/notifications",
   };
 }

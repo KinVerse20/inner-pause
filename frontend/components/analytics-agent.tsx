@@ -16,6 +16,16 @@ export function AnalyticsAgent() {
 
   useEffect(() => {
     track("app_open", { standalone: isStandalone() });
+    // Opened by tapping a notification (public/sw.js marks the address):
+    // count it, then take the mark out of the address.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("from") === "notification") {
+      track("notification_opened", { kind: params.get("kind") ?? "other" });
+      params.delete("from");
+      params.delete("kind");
+      const rest = params.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    }
     let last: string | null | undefined;
     const sync = () => {
       const id = getAccount()?.id ?? null;

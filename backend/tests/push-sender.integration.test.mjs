@@ -92,9 +92,10 @@ test("due reminders are sent once, encrypted, and dead subscriptions retire", { 
     const ok = received.find((item) => item.path === "/ok");
     assert.equal(ok.headers["content-encoding"], "aes128gcm");
     assert.match(ok.headers.authorization, /^vapid t=.+, k=.+/);
+    // Discreet by default: the lock screen names neither the path nor the task.
     assert.deepEqual(JSON.parse(decrypt(ok.body, receiver, authSecret)), {
-      title: "Your Practice is ready",
-      body: "A few minutes for your Confidence path. Small steps count.",
+      title: "Inner Pause",
+      body: "A few quiet minutes are ready for you, whenever you are.",
       tag: "practice-confidence-2026-11-25",
       url: "/practice/confidence",
     });
@@ -115,6 +116,115 @@ test("due reminders are sent once, encrypted, and dead subscriptions retire", { 
     server.close();
     await db.collection("push_subscriptions").deleteMany({});
     await (await import("../src/mongo.ts")).closeMongo();
+    delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  }
+});
+
+test("You → Notifications: status, travel, time change, details, renewal and a test notification", { skip }, async () => {
+  process.env.MONGODB_URI = MONGO;
+  process.env.AUTH_SECRET = "test-secret-for-push-0123456789abcdef";
+  const webpush = await import("web-push");
+  const keys = webpush.generateVAPIDKeys();
+  process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+  process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+
+  const { getDb, usersCollection, closeMongo } = await import("../src/mongo.ts");
+  const { createSessionToken } = await import("../src/auth/session.ts");
+  const { createApp } = await import("../src/app.ts");
+  const { sendDueReminders } = await import("../src/push-scheduler.ts");
+  const db = await getDb();
+  await db.collection("push_subscriptions").deleteMany({});
+  const users = await usersCollection();
+  await users.deleteMany({ email: { $in: ["push-asha@example.com", "push-ravi@example.com"] } });
+  const make = async (email) => {
+    const { insertedId } = await users.insertOne({ email, passwordHash: "x", fullName: "Test", phone: "", createdAt: new Date(), updatedAt: new Date() });
+    return `ip_session=${createSessionToken({ id: insertedId.toString(), email, fullName: "Test", phone: "" })}`;
+  };
+  const asha = await make("push-asha@example.com");
+  const ravi = await make("push-ravi@example.com");
+  const app = createApp();
+  const call = (method, path, cookie, body) =>
+    app.request(path, { method, headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+
+  const received = [];
+  const statusFor = {};
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  const server = https.createServer(selfSignedCertificate(), (req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      received.push({ path: req.url, body: Buffer.concat(chunks) });
+      res.writeHead(statusFor[req.url] ?? 201).end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const origin = `https://127.0.0.1:${server.address().port}`;
+  const receiver = crypto.createECDH("prime256v1");
+  receiver.generateKeys();
+  const authSecret = crypto.randomBytes(16);
+  const subKeys = { p256dh: receiver.getPublicKey().toString("base64url"), auth: authSecret.toString("base64url") };
+  const phone = { endpoint: `${origin}/phone`, keys: subKeys };
+
+  try {
+    // Signed out: nothing about anyone's reminder.
+    assert.deepEqual(await (await call("POST", "/api/practice/push-status", null, { endpoint: phone.endpoint })).json(), { configured: true, signedIn: false, reminder: null });
+
+    // A test notification works before any Practice path.
+    assert.equal((await call("POST", "/api/practice/push-test", null, { subscription: phone })).status, 401);
+    assert.equal((await call("POST", "/api/practice/push-test", asha, { subscription: phone })).status, 200);
+    const test1 = JSON.parse(decrypt(received.at(-1).body, receiver, authSecret));
+    assert.equal(test1.body, "Notifications work on this device.");
+
+    // Start a path in Kolkata; status shows it.
+    assert.equal((await call("POST", "/api/practice/push-subscriptions", asha, { subscription: phone, pathId: "sleep", reminderTime: "20:00", timezone: "Asia/Kolkata" })).status, 200);
+    let status = await (await call("POST", "/api/practice/push-status", asha, { endpoint: phone.endpoint, timezone: "Asia/Kolkata" })).json();
+    assert.equal(status.reminder.pathName, "Rest");
+    assert.equal(status.reminder.details, false);
+
+    // Someone else's account sees nothing and can change nothing.
+    status = await (await call("POST", "/api/practice/push-status", ravi, { endpoint: phone.endpoint })).json();
+    assert.equal(status.reminder, null);
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", ravi, { endpoint: phone.endpoint, reminderTime: "06:00" })).status, 404);
+
+    // Travel to London: opening the app moves the reminder to London time.
+    status = await (await call("POST", "/api/practice/push-status", asha, { endpoint: phone.endpoint, timezone: "Europe/London" })).json();
+    assert.equal(status.reminder.timezone, "Europe/London");
+
+    // New time and details on.
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", asha, { endpoint: phone.endpoint, reminderTime: "7:00" })).status, 400);
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", asha, { endpoint: phone.endpoint, reminderTime: "07:15", details: true })).status, 200);
+    received.length = 0;
+    // 07:15 in London (winter, UTC+0) is 07:15 UTC; 20:00 Kolkata would have been 14:30 UTC.
+    assert.deepEqual(await sendDueReminders(new Date("2026-12-15T14:31:00Z")), { sent: 0, failed: 0 }, "the old Kolkata time no longer fires");
+    assert.deepEqual(await sendDueReminders(new Date("2026-12-16T07:16:00Z")), { sent: 1, failed: 0 });
+    const reminder = JSON.parse(decrypt(received.at(-1).body, receiver, authSecret));
+    assert.equal(reminder.body, "A few minutes for your Rest path. Small steps count.", "details on: names the path");
+
+    // The browser renews the subscription: the reminder follows it.
+    const renewed = { endpoint: `${origin}/phone-2`, keys: subKeys };
+    assert.equal((await call("POST", "/api/practice/push-subscriptions/renew", ravi, { oldEndpoint: phone.endpoint, subscription: renewed })).status, 404);
+    assert.equal((await call("POST", "/api/practice/push-subscriptions/renew", asha, { oldEndpoint: phone.endpoint, subscription: renewed })).status, 200);
+    status = await (await call("POST", "/api/practice/push-status", asha, { endpoint: renewed.endpoint })).json();
+    assert.equal(status.reminder.reminderTime, "07:15");
+    assert.equal(status.reminder.details, true);
+    assert.equal(await db.collection("push_subscriptions").countDocuments({ endpoint: phone.endpoint }), 0);
+
+    // Permission withdrawn on the phone: the push service answers 410, the test says so and the reminder stops.
+    statusFor["/phone-2"] = 410;
+    const gone = await call("POST", "/api/practice/push-test", asha, { subscription: renewed });
+    assert.equal(gone.status, 410);
+    status = await (await call("POST", "/api/practice/push-status", asha, { endpoint: renewed.endpoint })).json();
+    assert.equal(status.reminder.active, false);
+
+    // Tests are limited: five in ten minutes.
+    const limited = [];
+    for (let i = 0; i < 5; i += 1) limited.push((await call("POST", "/api/practice/push-test", asha, { subscription: phone })).status);
+    assert.equal(limited.at(-1), 429);
+  } finally {
+    server.close();
+    await db.collection("push_subscriptions").deleteMany({});
+    await users.deleteMany({ email: { $in: ["push-asha@example.com", "push-ravi@example.com"] } });
+    await closeMongo();
     delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
   }
 });

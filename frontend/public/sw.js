@@ -259,7 +259,12 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const destination = new URL(event.notification.data?.url || "/practice", self.location.origin).href;
+  // Marked so the app can count the tap (notification_opened); the app
+  // removes the mark from the address at once.
+  const target = new URL(event.notification.data?.url || "/practice", self.location.origin);
+  target.searchParams.set("from", "notification");
+  target.searchParams.set("kind", (event.notification.tag || "").startsWith("practice-") ? "practice" : event.notification.tag === "innerpause-test" ? "test" : "other");
+  const destination = target.href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       const existing = clients.find((client) => client.url.startsWith(self.location.origin));
@@ -269,5 +274,30 @@ self.addEventListener("notificationclick", (event) => {
       }
       return self.clients.openWindow(destination);
     }),
+  );
+});
+
+// The browser replaced this device's push subscription (it expired or was
+// refreshed). Subscribe again with the same key and tell the server, so the
+// Practice reminder keeps arriving. If this fails, the app reconnects the
+// reminder next time it opens (syncPushSubscription).
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const oldEndpoint = event.oldSubscription?.endpoint;
+      const applicationServerKey = event.oldSubscription?.options?.applicationServerKey;
+      const subscription =
+        event.newSubscription ||
+        (applicationServerKey
+          ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
+          : null);
+      if (!oldEndpoint || !subscription) return;
+      await fetch("/api/practice/push-subscriptions/renew", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ oldEndpoint, subscription: subscription.toJSON() }),
+      });
+    })().catch(() => {}),
   );
 });

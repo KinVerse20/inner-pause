@@ -15,6 +15,8 @@ export interface PushSubscriptionDocument {
   timezone: string;
   /** The task the last Practice day gave, quoted by the reminder. */
   task?: string;
+  /** Whether the lock screen may show the path and task. Missing = no (discreet). */
+  details?: boolean;
   active: boolean;
   /** The listener's local date of the last reminder sent: at most one a day. */
   lastSentLocalDate?: string;
@@ -45,6 +47,48 @@ export async function saveSubscription(input: Omit<PushSubscriptionDocument, "_i
     },
     { upsert: true },
   );
+}
+
+/** This device's reminder, if it belongs to this account. */
+export async function findSubscription(userId: string, endpoint: string) {
+  return (await subscriptions()).findOne({ userId, endpoint });
+}
+
+/** Changes this device's reminder time, time zone or detail setting. */
+export async function updateSubscription(
+  userId: string,
+  endpoint: string,
+  changes: Partial<Pick<PushSubscriptionDocument, "reminderTime" | "timezone" | "details">>,
+) {
+  const result = await (await subscriptions()).updateOne({ userId, endpoint }, { $set: { ...changes, updatedAt: new Date() } });
+  return result.matchedCount === 1;
+}
+
+/**
+ * The browser replaced this device's push subscription (its
+ * pushsubscriptionchange event): the reminder moves to the new one.
+ */
+export async function moveSubscription(
+  userId: string,
+  oldEndpoint: string,
+  next: { endpoint: string; keys: { p256dh: string; auth: string } },
+) {
+  const collection = await subscriptions();
+  const old = await collection.findOne({ userId, endpoint: oldEndpoint });
+  if (!old) return false;
+  if (oldEndpoint === next.endpoint) {
+    await collection.updateOne({ _id: old._id }, { $set: { keys: next.keys, active: true, updatedAt: new Date() } });
+    return true;
+  }
+  const { _id, ...rest } = old;
+  void _id;
+  await collection.updateOne(
+    { endpoint: next.endpoint },
+    { $set: { ...rest, endpoint: next.endpoint, keys: next.keys, active: true, updatedAt: new Date() } },
+    { upsert: true },
+  );
+  await collection.deleteOne({ _id: old._id });
+  return true;
 }
 
 /** Stops this device's reminder; only its own account can. */

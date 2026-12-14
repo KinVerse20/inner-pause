@@ -32,7 +32,10 @@ test("a bad time or time zone never sends", () => {
 });
 
 test("the reminder names the path and opens it", () => {
-  const message = reminderMessage("anxiety", "2026-11-25");
+  const discreet = reminderMessage("anxiety", "2026-11-25", "Pause and label one doubtful thought.");
+  assert.equal(discreet.title, "Inner Pause");
+  assert.equal(discreet.body, "A few quiet minutes are ready for you, whenever you are.", "by default the lock screen names no path and no task");
+  const message = reminderMessage("anxiety", "2026-11-25", undefined, true);
   assert.equal(message.body, "A few minutes for your Uncertainty path. Small steps count.");
   assert.equal(message.url, "/practice/anxiety");
   assert.equal(message.tag, "practice-anxiety-2026-11-25");
@@ -40,7 +43,7 @@ test("the reminder names the path and opens it", () => {
 });
 
 test("a reminder asks about the task your last day gave you", () => {
-  const message = reminderMessage("confidence", "2026-11-25", "Pause and label one doubtful thought.");
+  const message = reminderMessage("confidence", "2026-11-25", "Pause and label one doubtful thought.", true);
   assert.equal(message.body, "Did you get to: pause and label one doubtful thought?");
   assert.equal(taskQuestion("Pause and label one doubtful thought: “This is doubt, not certainty.”"), "Did you get to: pause and label one doubtful thought: “This is doubt, not certainty”?");
   assert.equal(taskQuestion("I will rest."), "Did you get to: I will rest?");

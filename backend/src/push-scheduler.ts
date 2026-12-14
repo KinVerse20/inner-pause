@@ -18,41 +18,61 @@ export function vapidConfig() {
   return { publicKey, privateKey, subject };
 }
 
+export type PushTarget = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/**
+ * Sends one notification. "gone" means the device no longer takes them
+ * (unsubscribed, permission withdrawn, expired), so stop using it.
+ */
+export async function sendPush(target: PushTarget, message: object): Promise<"sent" | "gone" | "failed"> {
+  try {
+    await sendNotification(target, JSON.stringify(message), { TTL: 60 * 60, urgency: "normal" });
+    return "sent";
+  } catch (error) {
+    const status = error instanceof WebPushError ? error.statusCode : undefined;
+    if (status === 404 || status === 410) return "gone";
+    console.error("[push] send failed:", status ?? (error instanceof Error ? error.message : error));
+    return "failed";
+  }
+}
+
+let vapidReady = false;
+/** Gets web-push ready to send, once. False when VAPID keys are missing. */
+export function ensureVapid() {
+  if (vapidReady) return true;
+  const config = vapidConfig();
+  if (!config) return false;
+  setVapidDetails(config.subject, config.publicKey, config.privateKey);
+  vapidReady = true;
+  return true;
+}
+
 export async function sendDueReminders(now = new Date()) {
   let sent = 0;
   let failed = 0;
   for (const subscription of await listActiveSubscriptions()) {
     const localDate = dueLocalDate(subscription, now);
     if (!localDate || !(await claimReminder(subscription.endpoint, localDate))) continue;
-    try {
-      await sendNotification(
-        { endpoint: subscription.endpoint, keys: subscription.keys },
-        JSON.stringify(reminderMessage(subscription.pathId, localDate, subscription.task)),
-        { TTL: 60 * 60, urgency: "normal" },
-      );
+    const message = reminderMessage(subscription.pathId, localDate, subscription.task, subscription.details === true);
+    const result = await sendPush({ endpoint: subscription.endpoint, keys: subscription.keys }, message);
+    if (result === "sent") {
       sent += 1;
-    } catch (error) {
+    } else {
       failed += 1;
-      const status = error instanceof WebPushError ? error.statusCode : undefined;
-      if (status === 404 || status === 410) {
-        // Unsubscribed or expired on the device: stop trying.
-        await deactivateSubscription(subscription.endpoint);
-      } else {
-        await releaseReminder(subscription.endpoint, localDate, subscription.lastSentLocalDate);
-        console.error("[reminders] send failed:", status ?? (error instanceof Error ? error.message : error));
-      }
+      // Gone: unsubscribed or expired on the device, so stop trying.
+      // Failed: give the claim back so a later minute tries again.
+      if (result === "gone") await deactivateSubscription(subscription.endpoint);
+      else await releaseReminder(subscription.endpoint, localDate, subscription.lastSentLocalDate);
     }
   }
   return { sent, failed };
 }
 
 export function startReminderScheduler() {
-  const config = vapidConfig();
-  if (!config) {
+  if (!ensureVapid()) {
     console.log("[reminders] off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to send Practice reminders.");
     return;
   }
-  setVapidDetails(config.subject, config.publicKey, config.privateKey);
   let running = false;
   const tick = async () => {
     if (running) return;

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { applyServerAccount, clearAccount, getAccount } from "@/lib/account-store";
 import { getCurrentUser, redeemHandoff } from "@/lib/auth-client";
 import { clearMvpAuthenticatedUser, setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
+import { syncPushSubscription } from "@/lib/programme-notifications";
 import { sendPendingFreePauseDone } from "@/lib/trial";
 
 export function AuthSessionSync() {
@@ -46,6 +47,8 @@ export function AuthSessionSync() {
       applyServerAccount(user);
       // A free Pause listened to while offline is recorded now.
       sendPendingFreePauseDone();
+      // The reminder follows the device's time zone and reconnects if lost.
+      void syncPushSubscription();
     };
 
     void syncSession();
