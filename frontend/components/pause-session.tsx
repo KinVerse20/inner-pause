@@ -332,13 +332,11 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (phase === "checkin" && trackedRef.current.completed !== record.id) {
       trackedRef.current.completed = record.id;
       track("pause_completed", props);
-      // The free Pause, listened to the end: used from now on (the server
-      // records it; lib/trial.ts).
-      if (isFreePause(record.id)) {
-        track("free_pause_completed");
-        void completeFreePause(record.id);
-      }
     }
+    // The free Pause, listened to its natural end (the closing beat; ending
+    // early or skipping past the last centre doesn't count, so it can be
+    // started again): used from now on. The server records it (lib/trial.ts).
+    if (phase === "closing" && isFreePause(record.id)) void completeFreePause(record.id);
   }, [phase, record]);
 
   // Only a Pause without "I'm ready" moves on by itself: the Ground Pause

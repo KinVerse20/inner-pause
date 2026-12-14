@@ -148,6 +148,17 @@ export async function completeFreePause(pauseId: string) {
   }
 }
 
+/** The free Pause `pauseId` was listened to the end (just now, or recorded by the server). */
+export function freePauseFinished(pauseId: string) {
+  try {
+    if (window.localStorage.getItem(DONE_KEY) === pauseId) return true;
+  } catch {
+    // Fall back to what the server said.
+  }
+  const trial = getTrial();
+  return trial.kind === "pause" && trial.pauseId === pauseId && Boolean(trial.completedAt);
+}
+
 /** Sends a free Pause listened while offline (called once the account is known). */
 export function sendPendingFreePauseDone() {
   try {

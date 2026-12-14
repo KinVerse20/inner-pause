@@ -26,7 +26,7 @@ import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
 import { rupees } from "@/lib/pass-summary";
 import { getTrial } from "@/lib/entitlements";
-import { isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
+import { freePauseFinished, isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
 import { expandName, markPageTransition } from "@/lib/view-transition";
 import { track } from "@/lib/analytics";
 
@@ -226,8 +226,9 @@ ${text}` : text });
     haptic("success");
     saveNote();
     completePauseRecord(record.id, feedback);
-    // The free Pause: on to what comes next (install, then the Pass).
-    if (freePauseId === record.id) {
+    // The free Pause, listened to the end: on to what comes next (install,
+    // then the Pass). Ended early, it's still theirs to start again.
+    if (freePauseId === record.id && freePauseFinished(record.id)) {
       finalizeAndLeave(feedback === "better" ? "Glad that helped." : "Thank you for noticing.", "/first-pause-done");
       return;
     }
@@ -261,7 +262,7 @@ ${text}` : text });
     saveNote();
     completePauseRecord(record.id, undefined);
     session.finish();
-    leaveTo(freePauseId === record.id ? "/first-pause-done" : (record.returnTo ?? "/"));
+    leaveTo(freePauseId === record.id && freePauseFinished(record.id) ? "/first-pause-done" : (record.returnTo ?? "/"));
   };
 
   if (missing) {

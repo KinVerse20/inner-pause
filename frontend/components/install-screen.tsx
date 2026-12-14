@@ -2,39 +2,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
-
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+import { useEffect, useState } from "react";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
-import { haptic } from "@/lib/haptics";
-import {
-  canPromptInstall,
-  installPlatform,
-  isStandalone,
-  justInstalled,
-  promptInstall,
-  rememberSource,
-  subscribeInstall,
-  type InstallPlatform,
-} from "@/lib/install-prompt";
+import { InstallGuide } from "@/components/install-guide";
+import { isStandalone, rememberSource } from "@/lib/install-prompt";
 import { upsertProfile } from "@/lib/mvp-storage";
+import { usePassOffer } from "@/lib/pass-client";
 import { rupees } from "@/lib/pass-summary";
 import { track } from "@/lib/analytics";
 
-// /install: where the ads send people (docs/COMMERCIAL_PLAN.md C5). One
-// line about Inner Pause, the trial and the price, then the way to install
-// it on this phone: a real Install button on Android, the Share steps on
-// iPhone (Apple allows no button), and "open it on your phone" elsewhere.
+// /install: a short page for links that should lead with installing. One
+// line about Inner Pause, the free Pause and the price, the way straight
+// into the first Pause, and how to put it on this phone (install-guide.tsx).
 
 const POINTS = ["A Pause of a few minutes, whenever you need one", "Help through big moments, before, during and after", "Five Practice paths that grow with you"];
 
 export function InstallScreen() {
   const router = useRouter();
-  const [platform, setPlatform] = useState<InstallPlatform | null>(null);
-  const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false);
-  const installed = useSyncExternalStore(subscribeInstall, justInstalled, () => false);
-  const [busy, setBusy] = useState(false);
+  const offer = usePassOffer();
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     rememberSource(window.location.search);
@@ -45,25 +32,8 @@ export function InstallScreen() {
       return;
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPlatform(installPlatform());
+    setSearch(window.location.search);
   }, [router]);
-
-  const install = async () => {
-    haptic("tap");
-    track("landing_cta", { from: "install" });
-    setBusy(true);
-    try {
-      if (await promptInstall()) haptic("success");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const useInBrowser = () => {
-    track("landing_cta", { from: "install-browser" });
-    upsertProfile({ onboardingCompleted: true });
-    router.push("/");
-  };
 
   return (
     <div
@@ -96,49 +66,29 @@ export function InstallScreen() {
         </ul>
 
         <section className="ds-settle ds-card mt-6 px-5 py-4 text-center" style={{ animationDelay: "0.1s" }} aria-label="Price">
-          <p className="text-[0.95rem] font-semibold">Try {TRIAL_DAYS} days free</p>
+          <p className="text-[0.95rem] font-semibold">Your first Pause is free</p>
           <p className="mt-1 text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
             Then{" "}
-            {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
+            {offer.priceInr < offer.listPriceInr ? (
               <s className="mr-1" style={{ color: "var(--ds-text-muted)" }}>
-                {rupees(PASS_LIST_PRICE_INR)}
+                {rupees(offer.listPriceInr)}
               </s>
             ) : null}
             <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
-              {rupees(PASS_PRICE_INR)}
+              {rupees(offer.priceInr)}
             </span>{" "}
-            a year{PASS_PRICE_INR < PASS_LIST_PRICE_INR ? ", launch offer" : ""}
+            a year{offer.priceInr < offer.listPriceInr ? ", launch offer" : ""}
           </p>
         </section>
 
         <div className="ds-settle mt-auto space-y-3 pt-8" style={{ animationDelay: "0.14s" }}>
-          {installed ? (
-            <div className="ds-card px-5 py-4 text-center" role="status">
-              <p className="font-semibold">Installed</p>
-              <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                Open Inner Pause from your home screen.
-              </p>
-            </div>
-          ) : canPrompt ? (
-            <button type="button" onClick={() => void install()} disabled={busy} className="ds-filled ds-tap w-full">
-              {busy ? "Installing" : "Install the app"}
-            </button>
-          ) : platform === "ios" ? (
-            <IosSteps />
-          ) : platform === "android" ? (
-            <div className="ds-card px-5 py-4 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              Open your browser&rsquo;s menu <span aria-hidden="true">⋮</span> and choose <strong style={{ color: "var(--ds-text)" }}>Install app</strong> or{" "}
-              <strong style={{ color: "var(--ds-text)" }}>Add to Home screen</strong>.
-            </div>
-          ) : platform === "desktop" ? (
-            <div className="ds-card px-5 py-4 text-center text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              Inner Pause is made for your phone. Open this page on it to install.
-            </div>
-          ) : null}
-
-          <button type="button" onClick={useInBrowser} className="ds-tap min-h-11 w-full rounded-full text-[0.9rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
-            {installed ? "Continue here instead" : "Use it in the browser"}
-          </button>
+          <Link href={`/start${search}`} onClick={() => track("landing_cta", { from: "install" })} className="ds-filled ds-tap w-full text-center">
+            Experience Your First Pause – Free
+          </Link>
+          <p className="pt-2 text-center text-[0.8rem] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--ds-text-muted)" }}>
+            Or put it on your home screen
+          </p>
+          <InstallGuide from="install" path={`/start${search}`} />
           <p className="text-center text-[0.75rem]" style={{ color: "var(--ds-text-muted)" }}>
             <Link href="/terms" className="underline underline-offset-2">
               Terms
@@ -151,46 +101,5 @@ export function InstallScreen() {
         </div>
       </main>
     </div>
-  );
-}
-
-function IosSteps() {
-  return (
-    <ol className="ds-card space-y-3 px-5 py-4 text-[0.9rem] leading-6" aria-label="Add Inner Pause to your home screen">
-      <li className="flex items-center gap-3">
-        <StepNumber n={1} />
-        <span>
-          Tap <ShareIcon /> <strong>Share</strong> in Safari&rsquo;s toolbar
-        </span>
-      </li>
-      <li className="flex items-center gap-3">
-        <StepNumber n={2} />
-        <span>
-          Choose <strong>Add to Home Screen</strong>
-        </span>
-      </li>
-      <li className="flex items-center gap-3">
-        <StepNumber n={3} />
-        <span>Open Inner Pause from your home screen</span>
-      </li>
-    </ol>
-  );
-}
-
-function StepNumber({ n }: { n: number }) {
-  return (
-    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[0.8rem] font-semibold" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }} aria-hidden="true">
-      {n}
-    </span>
-  );
-}
-
-function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="mx-0.5 inline h-[1.15em] w-[1.15em] -translate-y-px align-middle" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: "var(--ds-accent)" }}>
-      <path d="M12 3v12" />
-      <path d="m8 7 4-4 4 4" />
-      <path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" />
-    </svg>
   );
 }
