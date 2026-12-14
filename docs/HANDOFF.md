@@ -1,6 +1,17 @@
 # Session handoff — Inner Pause UI unification
 
-Last updated: 2026-11-27. Read this first in a new session, then continue from "Next up".
+Last updated: 2026-12-14. Read this first in a new session, then continue from "Next up".
+
+## Built 2026-12-14: ready for Instagram ads (branch feature/instagram-ready)
+
+- **One free Pause replaces the 3 free days** for every account made from 14 Dec. Server-side only (`startFreePause` in `backend/src/pass-store.ts`, `POST /api/pass/trial` with `{pauseId, deviceId}`, `POST /api/pass/trial/complete`). It is used up only when the Pause is listened to the end (phase "closing"); ending early leaves it. A retry of the same Pause within 24 h is allowed, and up to 3 different Pauses can stand in before it's used. One per person: a hashed email (Gmail dots and +tags ignored) and the device's random id, `free_pause_claims` (`free-pause-guard.ts`). Accounts made before 14 Dec keep their 3 days (`migrations.ts`, `trialPlan: "days"`). Admin can give the free Pause back.
+- **Landing page** `/welcome`: "Experience Your First Pause – Free" → `/start` → sign up → the free Pause; "Explore Inner Pause" scrolls to what it is, how it works (real screenshots), price and FAQ. Sign up is one short form (name, email, password; phone optional), Google / Apple buttons when `GOOGLE_CLIENT_ID` / `APPLE_SERVICE_ID` are set (hidden inside Instagram's browser, where Google refuses).
+- **Install**: `/install` and after the free Pause (`/first-pause-done`): Android install prompt or menu steps, iPhone Share → Add to Home Screen steps, Instagram's browser → open in Chrome (Android) or Safari via ••• (iPhone) with a one-time sign in link so the account comes along (`/api/auth/handoff`).
+- **Icons**: all from `frontend/lib/brand-assets.ts`. The live lotus stays; `NEXT_PUBLIC_BRAND_ICONS=proposed` switches to the Harmony rings set (not approved yet). `node frontend/scripts/make-brand-icons.mjs` makes every size from an SVG. The service worker reads the manifest fresh and notifications take their icon from it.
+- **Notifications** (You → Notifications): real status (browser permission, iPhone Home Screen / iOS 16.4 / Instagram limits, the server's reminder for this device), Send a test notification, change the reminder time, lock-screen details off by default (the reminder names no path or task). The reminder follows the device's time zone, reconnects itself, and survives a browser renewing its subscription. Return to Me, Calendar and Gentle Pause were switches for notifications nothing sends; they're listed as coming later.
+- **Analytics** (`docs/ANALYTICS.md`): first-party events in our database, a cookie banner, Meta Pixel + Conversions API with the same event ids (set in Admin → Advertising, never wellness data), and Admin → Analytics with sections A to G, filters and CSV. Unknown numbers show as Unavailable, never 0.
+- **Privacy Policy** updated for all of the above; You → Data & Privacy has a switch to change the ads answer.
+- **Not live.** Production still runs the 3-day trial (79a403f). Deploy only after the founder approves (see `deploy/ec2/README.md`).
 
 ## Built 2026-11-27 (later): the founder's issues list
 
