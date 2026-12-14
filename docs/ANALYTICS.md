@@ -36,8 +36,8 @@ change their answer in You → Data & Privacy.
 | Event | When |
 | --- | --- |
 | `landing_view` | A public page (/welcome, /install, /start) opened |
-| `landing_engaged` | Scrolled half the landing page or used its demo |
-| `landing_cta`, `explore_clicked` | Tapped the main or "Explore" button |
+| `landing_engaged` | Scrolled half the landing page or used its feeling picker |
+| `landing_cta`, `explore_clicked` | Tapped a start button (`from`: floating, feelings, pricing, final) or "See how it helps" |
 | `sign_up_started` | The sign up form opened |
 | `sign_up`, `login` | Account created / signed in (`method`) |
 | `free_pause_started`, `free_pause_completed` | The one free Pause began / reached its end |

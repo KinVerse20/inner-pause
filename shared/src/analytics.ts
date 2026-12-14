@@ -7,9 +7,9 @@
 export const ANALYTICS_EVENTS = [
   // Acquisition
   "landing_view", // a public page (/welcome, /install) was opened
-  "landing_engaged", // scrolled half the landing page, or used its breath demo / feeling picker
+  "landing_engaged", // scrolled half the landing page, or used its feeling picker
   "landing_cta", // tapped a main button (from)
-  "explore_clicked", // "Explore Inner Pause"
+  "explore_clicked", // "See how it helps"
   // Sign up and in
   "sign_up_started", // the sign up form was opened (from)
   "sign_up", // created an account (method, with_phone)

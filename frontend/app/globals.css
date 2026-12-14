@@ -2172,7 +2172,7 @@ html {
 }
 
 /* /welcome (components/welcome-screen.tsx): soft lights drifting behind the
-   hero, the rings breathing, and the try-it breath circle. All still with
+   hero, and the floating start button arriving and gently pulsing. All still with
    reduced motion. */
 .welcome-orb {
   position: absolute;
@@ -2202,26 +2202,58 @@ html {
   from { transform: translate3d(0, 0, 0) scale(1); }
   to { transform: translate3d(3rem, 2rem, 0) scale(1.15); }
 }
-.welcome-breathe {
-  width: 100%;
-  animation: welcome-breathe 10s ease-in-out infinite;
+.welcome-float {
+  animation: welcome-float-in 600ms 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-@keyframes welcome-breathe {
-  0%, 100% { transform: scale(0.9); }
-  40% { transform: scale(1.04); }
+@keyframes welcome-float-in {
+  from { transform: translateY(140%); opacity: 0; }
 }
-.welcome-breath-ring {
-  background: radial-gradient(circle, color-mix(in srgb, var(--ds-accent) 28%, transparent) 0%, color-mix(in srgb, var(--ds-accent) 10%, transparent) 60%, transparent 72%);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ds-accent) 35%, transparent);
-  transition-property: transform;
-  transition-timing-function: ease-in-out;
+/* Navy on the light page; lavender in dark mode, where navy would sink into the navy cards. */
+.welcome-float {
+  background: #2b2766;
+  color: #fff;
+  box-shadow: 0 14px 36px rgba(29, 27, 76, 0.45), inset 0 0 0 1px rgba(196, 181, 253, 0.25);
+}
+.welcome-float-icon {
+  background: #c4b5fd;
+  color: #1d1b4c;
+}
+:root[data-theme="dark"] .welcome-float {
+  background: #c4b5fd;
+  color: #1d1b4c;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+:root[data-theme="dark"] .welcome-float-icon {
+  background: #1d1b4c;
+  color: #c4b5fd;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .welcome-float {
+    background: #c4b5fd;
+    color: #1d1b4c;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+  }
+  :root:not([data-theme="light"]) .welcome-float-icon {
+    background: #1d1b4c;
+    color: #c4b5fd;
+  }
+}
+.welcome-float-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 0 rgba(196, 181, 253, 0.6);
+  animation: welcome-float-pulse 2.6s ease-out infinite;
+}
+@keyframes welcome-float-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(196, 181, 253, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 12px rgba(196, 181, 253, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .welcome-orb,
-  .welcome-breathe {
+  .welcome-float,
+  .welcome-float-icon::after {
     animation: none;
-  }
-  .welcome-breath-ring {
-    transition: none;
   }
 }
