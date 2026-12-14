@@ -136,6 +136,10 @@ export function YouPassScreen() {
                   ? `Your Pass ends on ${formatPassDate(summary.endsAt)}. Renewing now adds a year to that date.`
                   : standing === "expired"
                     ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted: your whole story is still here.`
+                    : summary?.trialKind === "pause"
+                      ? standing === "trial"
+                        ? "Your first Pause is free. After it, the Pass opens every Pause."
+                        : "You’ve had your free Pause."
                     : standing === "trial"
                       ? summary?.trialDaysLeft == null
                         ? `Your ${TRIAL_DAYS} free days start with your first Pause. Everything is open while they last.`

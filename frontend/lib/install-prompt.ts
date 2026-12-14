@@ -68,13 +68,96 @@ export function installPlatform(): InstallPlatform {
   return "desktop";
 }
 
+/** Opened inside an app's own browser (an Instagram or Facebook ad), where installing isn't possible. */
+export function inAppBrowser(): "instagram" | "facebook" | null {
+  if (typeof window === "undefined") return null;
+  const agent = window.navigator.userAgent;
+  if (/instagram/i.test(agent)) return "instagram";
+  if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(agent)) return "facebook";
+  return null;
+}
+
+/** On iPhone: which browser. Safari, and since iOS 16.4 Chrome, Edge and Firefox, can add to the Home Screen. */
+export function iosBrowser(): "safari" | "chrome" | "edge" | "firefox" | "other" {
+  const agent = typeof window === "undefined" ? "" : window.navigator.userAgent;
+  if (/CriOS/i.test(agent)) return "chrome";
+  if (/EdgiOS/i.test(agent)) return "edge";
+  if (/FxiOS/i.test(agent)) return "firefox";
+  if (/Safari/i.test(agent) && !/GSA|OPiOS|YaBrowser/i.test(agent)) return "safari";
+  return "other";
+}
+
+/** The iOS version (16.4 as 16.4), or null when it isn't iOS or can't be read. */
+export function iosVersion(): number | null {
+  const match = typeof window === "undefined" ? null : window.navigator.userAgent.match(/OS (\d+)[_.](\d+)/);
+  return match ? Number(`${match[1]}.${match[2]}`) : null;
+}
+
+/**
+ * How Inner Pause can be installed here:
+ * - "installed": already open as the app
+ * - "prompt": the browser's own Install button (Android, desktop Chrome/Edge)
+ * - "ios-safari": Share, then Add to Home Screen
+ * - "ios-other": Chrome/Edge/Firefox on iOS 16.4+: the Share button in the address bar, then Add to Home Screen
+ * - "ios-open-safari": an iPhone browser that can't add it: open in Safari first
+ * - "in-app": Instagram/Facebook's browser: open in Chrome or Safari first
+ * - "android-menu": Android without the prompt (yet): the browser menu
+ * - "desktop": a computer without the prompt: open on the phone
+ */
+export type InstallMethod = "installed" | "prompt" | "ios-safari" | "ios-other" | "ios-open-safari" | "in-app" | "android-menu" | "desktop";
+
+export function installMethod(): InstallMethod {
+  if (isStandalone()) return "installed";
+  if (inAppBrowser()) return "in-app";
+  if (canPromptInstall()) return "prompt";
+  const platform = installPlatform();
+  if (platform === "ios") {
+    const browser = iosBrowser();
+    if (browser === "safari") return "ios-safari";
+    const version = iosVersion();
+    return browser !== "other" && (version === null || version >= 16.4) ? "ios-other" : "ios-open-safari";
+  }
+  return platform === "android" ? "android-menu" : "desktop";
+}
+
+/**
+ * Android only: a link that opens this page in Chrome from inside Instagram
+ * (an intent URL). iPhone has no such link: people use the ••• menu.
+ */
+export function openInChromeUrl(url: string) {
+  const parsed = new URL(url);
+  return `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+}
+
+const DISMISS_KEY = "inner-pause:install-dismissed-at";
+const DISMISS_DAYS = 7;
+
+/** "Not now" on an install card: it stays away for a week. */
+export function dismissInstall() {
+  try {
+    window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+  } catch {
+    // Storage blocked: it shows again next time.
+  }
+}
+
+export function installDismissed(now = Date.now()) {
+  try {
+    const at = Number(window.localStorage.getItem(DISMISS_KEY));
+    return Number.isFinite(at) && at > 0 && now - at < DISMISS_DAYS * 24 * 60 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
 const SOURCE_KEY = "inner-pause:install-source";
 
 /** Keeps the ad's utm_* tags from the first visit, so sign up can record where people came from. */
 export function rememberSource(search: string) {
   try {
     const params = new URLSearchParams(search);
-    const tags = Object.fromEntries([...params].filter(([key]) => key.startsWith("utm_")).map(([key, value]) => [key, value.slice(0, 100)]));
+    // The ad's tags, and Meta's click id (fbclid) so a sign up can be matched to the ad.
+    const tags = Object.fromEntries([...params].filter(([key]) => key.startsWith("utm_") || key === "fbclid").map(([key, value]) => [key, value.slice(0, 500)]));
     if (Object.keys(tags).length && !window.localStorage.getItem(SOURCE_KEY)) {
       window.localStorage.setItem(SOURCE_KEY, JSON.stringify({ ...tags, landedAt: new Date().toISOString() }));
     }

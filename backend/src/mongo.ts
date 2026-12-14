@@ -22,8 +22,18 @@ export interface UserDocument {
   passActivatedAt?: Date;
   /** The ad that brought them (utm_* tags from /install), if any. */
   signupSource?: Record<string, string>;
-  /** The free trial (pass-store.ts): when the first Pause started it. It runs TRIAL_DAYS from then. */
+  /**
+   * Which free trial this account has (pass-store.ts): "days" for accounts
+   * made before 14 Dec (set once by migrations.ts), missing for the one free
+   * Pause every newer account gets.
+   */
+  trialPlan?: "days";
+  /** The "days" trial: when the first Pause started it. It runs TRIAL_DAYS from then. */
   trialStartedAt?: Date;
+  /** The one free Pause (pass-store.ts startFreePause), once started. */
+  freePause?: FreePauseRecord;
+  /** An admin gave the free Pause back: it isn't refused for a device or email that had one. */
+  freePauseGranted?: boolean;
   /** Before 9 Dec the trial was 2 Pauses; the ones it counted. Read only by admin now. */
   trialPauseIds?: string[];
   /** The "trial ends today" email, once sent. */
@@ -34,6 +44,19 @@ export interface UserDocument {
   /** The end date the "Pass ends soon" emails were sent for, and the last one sent (days before: 7, then 1). */
   passReminderSentFor?: Date;
   passReminderDays?: number;
+}
+
+export interface FreePauseRecord {
+  /** The Pause (its record id in the app) that is the free one. */
+  pauseId: string;
+  /** When it was first started (the retry window counts from here). */
+  startedAt: Date;
+  /** When it was listened to the end: from then on it's used. */
+  completedAt?: Date;
+  /** How many different Pauses have been the free one (at most FREE_PAUSE_ATTEMPTS). */
+  attempts: number;
+  /** Why it can't be used, when another account already used it on this device or email. */
+  blocked?: "device" | "email";
 }
 
 export function getMongoUri() {

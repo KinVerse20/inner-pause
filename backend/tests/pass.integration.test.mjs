@@ -21,6 +21,8 @@ async function setup() {
   const db = await getDb();
   await db.collection("users").deleteMany({});
   await db.collection("pass_orders").deleteMany({});
+  await db.collection("free_pause_claims").deleteMany({});
+  await db.collection("migrations").deleteMany({});
   const users = await usersCollection();
   const make = async (fields = {}) => {
     const { insertedId } = await users.insertOne({
@@ -73,10 +75,10 @@ test("a paid order gives a year; paying again early adds a year to the end date"
   }
 });
 
-test("the trial is 3 days from the first Pause, started once, and an active Pass never uses it", { skip }, async () => {
+test("older accounts: the trial is 3 days from the first Pause, started once, and an active Pass never uses it", { skip }, async () => {
   const { users, store, make, closeMongo } = await setup();
   try {
-    const id = await make();
+    const id = await make({ trialPlan: "days" });
     const before = store.passStateOf(await users.findOne({ _id: id }));
     assert.equal(before.trial.startedAt, null, "signing up doesn't start it");
     let result = await store.startTrial(id);
@@ -85,19 +87,19 @@ test("the trial is 3 days from the first Pause, started once, and an active Pass
     assert.ok(Math.abs(startedAt - Date.now()) < 60_000);
     assert.equal(Date.parse(result.pass.trial.endsAt), startedAt + 3 * DAY);
     // Later Pauses within the days: allowed, and the start doesn't move.
-    result = await store.startTrial(id, new Date(Date.now() + 2 * DAY));
+    result = await store.startTrial(id, "p2", "", new Date(Date.now() + 2 * DAY));
     assert.equal(result.allowed, true);
     assert.equal(Date.parse(result.pass.trial.startedAt), startedAt);
     // After 3 days: refused.
-    result = await store.startTrial(id, new Date(Date.now() + 3 * DAY + 60_000));
+    result = await store.startTrial(id, "p3", "", new Date(Date.now() + 3 * DAY + 60_000));
     assert.equal(result.allowed, false, "a Pause after the 3 days is refused");
 
     // Two devices starting it at once: one start time.
-    const racer = await make();
+    const racer = await make({ trialPlan: "days" });
     await Promise.all([store.startTrial(racer), store.startTrial(racer)]);
     assert.ok((await users.findOne({ _id: racer })).trialStartedAt instanceof Date);
 
-    const paid = await make({ passExpiresAt: new Date(Date.now() + 30 * DAY) });
+    const paid = await make({ trialPlan: "days", passExpiresAt: new Date(Date.now() + 30 * DAY) });
     result = await store.startTrial(paid);
     assert.equal(result.allowed, true);
     assert.equal(result.pass.trial.startedAt, null, "the Pass doesn't touch the trial");
@@ -180,6 +182,132 @@ test("the ends soon email goes 7 days and 1 day before, once each", { skip }, as
     mailer.__setTransportForTests(null);
     delete process.env.SMTP_HOST;
     delete process.env.MAIL_FROM;
+    await closeMongo();
+  }
+});
+
+const HOUR = 60 * 60 * 1000;
+
+test("new accounts: one free Pause, started again within 24 hours, swapped at most 3 times, used once listened", { skip }, async () => {
+  const { users, store, make, closeMongo } = await setup();
+  try {
+    const id = await make();
+    const fresh = store.passStateOf(await users.findOne({ _id: id }));
+    assert.equal(fresh.trial.kind, "pause");
+    assert.equal(fresh.trial.startedAt, null);
+    assert.equal(store.trialOpen(fresh.trial), true);
+
+    const t0 = new Date();
+    let result = await store.startTrial(id, "pause-a", "device-aaaaaaaa", t0);
+    assert.equal(result.allowed, true, "the first Pause plays");
+    assert.equal(result.pass.trial.pauseId, "pause-a");
+    assert.equal(result.pass.trial.attemptsLeft, 2);
+
+    // The same Pause again (it failed, the tab closed): allowed within 24 hours.
+    result = await store.startTrial(id, "pause-a", "device-aaaaaaaa", new Date(t0.getTime() + 23 * HOUR));
+    assert.equal(result.allowed, true);
+    // Another Pause instead: allowed while attempts are left (2 more).
+    result = await store.startTrial(id, "pause-b", "device-aaaaaaaa", new Date(t0.getTime() + HOUR));
+    assert.equal(result.allowed, true);
+    assert.equal(result.pass.trial.pauseId, "pause-b");
+    result = await store.startTrial(id, "pause-c", "device-aaaaaaaa", new Date(t0.getTime() + 2 * HOUR));
+    assert.equal(result.allowed, true);
+    result = await store.startTrial(id, "pause-d", "device-aaaaaaaa", new Date(t0.getTime() + 3 * HOUR));
+    assert.equal(result.allowed, false, "a 4th different Pause is refused");
+    assert.equal(result.reason, "attempts");
+    // The current one still plays.
+    result = await store.startTrial(id, "pause-c", "device-aaaaaaaa", new Date(t0.getTime() + 3 * HOUR));
+    assert.equal(result.allowed, true);
+
+    // Listened to the end: used. Completing another Pause changes nothing.
+    let pass = await store.completeFreePause(id, "pause-x");
+    assert.equal(pass.trial.completedAt, null, "only the free Pause counts");
+    pass = await store.completeFreePause(id, "pause-c");
+    assert.ok(pass.trial.completedAt);
+    assert.equal(store.trialOpen(pass.trial), false);
+    result = await store.startTrial(id, "pause-c", "device-aaaaaaaa");
+    assert.equal(result.allowed, false, "no second listen");
+    assert.equal(result.reason, "used");
+
+    // A started one not finished in 24 hours, with no swaps left, is used.
+    const slow = await make();
+    await store.startTrial(slow, "s1", "", t0);
+    await store.startTrial(slow, "s2", "", t0);
+    await store.startTrial(slow, "s3", "", t0);
+    result = await store.startTrial(slow, "s3", "", new Date(t0.getTime() + 25 * HOUR));
+    assert.equal(result.allowed, false);
+    assert.equal(store.trialOpen(result.pass.trial, t0.getTime() + 25 * HOUR), false);
+
+    // An active Pass never touches it.
+    const paid = await make({ passExpiresAt: new Date(Date.now() + 30 * 24 * HOUR) });
+    result = await store.startTrial(paid, "p", "dev-paid-123");
+    assert.equal(result.allowed, true);
+    assert.equal((await users.findOne({ _id: paid })).freePause, undefined);
+  } finally {
+    await closeMongo();
+  }
+});
+
+test("the free Pause can't be claimed twice at once, or swapped past the limit by parallel requests", { skip }, async () => {
+  const { users, store, make, closeMongo } = await setup();
+  try {
+    const id = await make();
+    const results = await Promise.all(["a", "b", "c", "d", "e", "f"].map((p) => store.startTrial(id, p, "device-race-01")));
+    const record = (await users.findOne({ _id: id })).freePause;
+    assert.ok(record.attempts <= 3, `attempts stayed within the limit (${record.attempts})`);
+    assert.ok(results.filter((r) => r.allowed).length <= 3);
+    assert.equal(await (await import("../src/mongo.ts")).getDb().then((db) => db.collection("free_pause_claims").countDocuments({})), 1, "one claim");
+  } finally {
+    await closeMongo();
+  }
+});
+
+test("a second account on the same device or the same Gmail (dots, +tag) gets no free Pause; an admin can give it back", { skip }, async () => {
+  const { users, store, make, closeMongo } = await setup();
+  try {
+    const first = await make({ email: "asha.rao@gmail.com" });
+    assert.equal((await store.startTrial(first, "p1", "device-shared-1")).allowed, true);
+
+    const sameMailbox = await make({ email: "AshaRao+again@googlemail.com" });
+    let result = await store.startTrial(sameMailbox, "p2", "device-other-22");
+    assert.equal(result.allowed, false);
+    assert.equal(result.reason, "email");
+    assert.equal(result.pass.trial.blocked, true);
+
+    const sameDevice = await make({ email: "someone.else@example.com" });
+    result = await store.startTrial(sameDevice, "p3", "device-shared-1");
+    assert.equal(result.allowed, false);
+    assert.equal(result.reason, "device");
+
+    const unrelated = await make({ email: "third@example.com" });
+    assert.equal((await store.startTrial(unrelated, "p4", "device-third-33")).allowed, true);
+
+    // An admin gives it back (routes/admin.ts resetTrial): no longer refused.
+    await users.updateOne({ _id: sameDevice }, { $unset: { freePause: "" }, $set: { freePauseGranted: true } });
+    assert.equal((await store.startTrial(sameDevice, "p5", "device-shared-1")).allowed, true);
+
+    const { emailKeyOf } = await import("../src/free-pause-guard.ts");
+    assert.equal(emailKeyOf("A.Sha.Rao+ads@Gmail.com"), "asharao@gmail.com");
+    assert.equal(emailKeyOf("a.b+x@example.com"), "a.b@example.com", "dots kept outside Gmail");
+  } finally {
+    await closeMongo();
+  }
+});
+
+test("existing accounts keep their 3 free days (migration runs once); new ones get the free Pause", { skip }, async () => {
+  const { users, store, make, closeMongo } = await setup();
+  try {
+    const older = await make();
+    const started = await make({ trialStartedAt: new Date() });
+    const { runMigrations } = await import("../src/migrations.ts");
+    await runMigrations();
+    assert.equal((await users.findOne({ _id: older })).trialPlan, "days");
+    assert.equal(store.passStateOf(await users.findOne({ _id: started })).trial.kind, "days");
+    const newer = await make();
+    await runMigrations();
+    assert.equal((await users.findOne({ _id: newer })).trialPlan, undefined, "runs once: later accounts aren't touched");
+    assert.equal(store.passStateOf(await users.findOne({ _id: newer })).trial.kind, "pause");
+  } finally {
     await closeMongo();
   }
 });

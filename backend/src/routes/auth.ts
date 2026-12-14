@@ -4,12 +4,14 @@ import { Hono } from "hono";
 import { randomBytes } from "node:crypto";
 
 import { LOCAL_TEST_EMAIL, LOCAL_TEST_NAME, localTestAuthEnabled } from "../auth/local-test";
+import { createHandoff, redeemHandoff } from "../auth/handoff";
 import { hashPassword, verifyPassword } from "../auth/password";
 import { clearSession, createResetToken, getVerifiedSession, writeSession } from "../auth/session";
 import {
   createUser,
   deleteUser,
   findUserByEmail,
+  findUserById,
   findUserByResetToken,
   normalizeEmail,
   setResetToken,
@@ -177,6 +179,30 @@ async function findOrCreateTestListener(): Promise<{ id: string; user: UserDocum
     return created ? { id: created._id.toString(), user: created } : null;
   }
 }
+
+// A one-time sign in link for this account, to carry the sign in into
+// another browser on the same phone (out of Instagram, to install). See
+// auth/handoff.ts. A few an hour is plenty.
+authRoutes.post("/handoff", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const key = `handoff:${verified.record._id.toString()}`;
+  if (countRecent(key, 60 * 60 * 1000) >= 10) return c.json({ error: "Too many links. Please wait a while." }, 429);
+  recordEvent(key, 60 * 60 * 1000);
+  return c.json({ token: await createHandoff(verified.record._id) });
+});
+
+// Opening that link in the other browser signs it in, once.
+authRoutes.post("/handoff/redeem", async (c) => {
+  const body = await readJsonObject(c);
+  if (!body) return invalidBody(c);
+  const userId = await redeemHandoff(stringField(body.token, 100));
+  const record = userId ? await findUserById(userId.toString()) : null;
+  if (!record) return c.json({ error: "This link has expired. Please sign in." }, 401);
+  const publicUser = toPublicUser(record._id.toString(), record);
+  writeSession(c, publicUser);
+  return c.json({ user: withAccount(publicUser, record) });
+});
 
 authRoutes.post("/logout", (c) => {
   clearSession(c);

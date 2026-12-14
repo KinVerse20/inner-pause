@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+import { PASS_LIST_PRICE_INR, PASS_PRICE_INR } from "@inner-pause/shared";
 
 import { PauseShell } from "@/components/pause-shell";
 import { IconChevronRight, IconFeather, IconMic, IconPencil, IconSliders } from "@/components/pause-icons";
@@ -202,7 +202,7 @@ export function GuideScreen() {
           <Section id="guide-pass" title="Your trial and the Pass">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                A new account gets {TRIAL_DAYS} free days of everything. They start with your first Pause, after you confirm. After that, the Inner Pause Pass opens everything for a year
+                A new account&rsquo;s first Pause is free: the whole experience, no card needed. After that, the Inner Pause Pass opens everything for a year
                 {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
                   <>
                     {" "}for <s>{rupees(PASS_LIST_PRICE_INR)}</s> <span className="font-semibold" style={{ color: "var(--ds-text)" }}>{rupees(PASS_PRICE_INR)}</span>.

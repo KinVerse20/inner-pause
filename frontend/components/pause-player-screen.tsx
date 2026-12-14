@@ -25,7 +25,8 @@ import { completePauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, t
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
 import { rupees } from "@/lib/pass-summary";
-import { pauseAccess, startTrial, trialNotStarted, type PauseAccess } from "@/lib/trial";
+import { getTrial } from "@/lib/entitlements";
+import { isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
 import { expandName, markPageTransition } from "@/lib/view-transition";
 import { track } from "@/lib/analytics";
 
@@ -78,10 +79,44 @@ export function PausePlayerScreen() {
   // then the Pass or the free days. The one already running is never stopped.
   const [locked, setLocked] = useState<Exclude<PauseAccess, "ok"> | null>(null);
   const runningId = session.record?.id;
-  // The first Pause on a new account asks first: "your 3 free days start
+  // An older account's first Pause asks first: "your 3 free days start
   // now". It loads (and starts the days, on the server) only once the
   // listener says Start.
   const [confirmTrial, setConfirmTrial] = useState<{ id: string } | null>(null);
+  // A newer account without the Pass: the server says whether this Pause may
+  // be the free one before it loads (nothing to confirm: it just plays).
+  const [checkingFree, setCheckingFree] = useState<{ id: string; offline: boolean } | null>(null);
+  const [refusal, setRefusal] = useState<TrialRefusal | undefined>(undefined);
+  // The free Pause this player holds: after its check in, the listener goes
+  // on to the "first Pause done" screen (install, then the Pass).
+  const [freePauseId, setFreePauseId] = useState<string | null>(null);
+
+  const checkFreePause = (id: string) => {
+    setCheckingFree({ id, offline: false });
+    void startTrial(id).then(({ result, reason }) => {
+      if (result === "offline") {
+        setCheckingFree({ id, offline: true });
+        return;
+      }
+      setCheckingFree(null);
+      if (result === "sign-in") {
+        setLocked("sign-in");
+        return;
+      }
+      if (result === "used-up") {
+        setRefusal(reason);
+        setLocked("pass");
+        return;
+      }
+      const found = getPauseRecord(id);
+      if (!found) return;
+      if (isFreePause(id)) {
+        setFreePauseId(id);
+        track("free_pause_started");
+      }
+      load(found.id, resume ? { resumeAt: resumeAt(found) } : undefined);
+    });
+  };
 
   // One-time read from localStorage on mount or id change.
   useEffect(() => {
@@ -97,7 +132,12 @@ export function PausePlayerScreen() {
       return;
     }
     setConfirmTrial(null);
-    load(found.id, resume ? { resumeAt: resumeAt(found) } : undefined);
+    if (runningId !== found.id && needsFreePauseCheck()) {
+      checkFreePause(found.id);
+    } else {
+      if (runningId === found.id && isFreePause(found.id)) setFreePauseId(found.id);
+      load(found.id, resume ? { resumeAt: resumeAt(found) } : undefined);
+    }
     // The Moment this Pause belongs to, if any (for letting it out first).
     setMoment(listMomentRecords().find((item) => item.linkedPauseRecordId === found.id) ?? null);
     setNotBetterStreak(getPreviousCompletedPauseRecord(found.id)?.feedback === "not-better");
@@ -186,6 +226,11 @@ ${text}` : text });
     haptic("success");
     saveNote();
     completePauseRecord(record.id, feedback);
+    // The free Pause: on to what comes next (install, then the Pass).
+    if (freePauseId === record.id) {
+      finalizeAndLeave(feedback === "better" ? "Glad that helped." : "Thank you for noticing.", "/first-pause-done");
+      return;
+    }
     // A Pause inside a flow (a Practice day) always returns to that flow,
     // whatever the answer: the flow carries the next step.
     if (record.returnTo && record.pauseType === "practice") {
@@ -216,7 +261,7 @@ ${text}` : text });
     saveNote();
     completePauseRecord(record.id, undefined);
     session.finish();
-    leaveTo(record.returnTo ?? "/");
+    leaveTo(freePauseId === record.id ? "/first-pause-done" : (record.returnTo ?? "/"));
   };
 
   if (missing) {
@@ -232,12 +277,39 @@ ${text}` : text });
     );
   }
 
+  if (checkingFree) {
+    return (
+      <PlayerFrame from={from}>
+        <div className="grid flex-1 place-items-center text-center">
+          <div className="grid max-w-[19rem] justify-items-center">
+            <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,12rem)] opacity-70" />
+            {checkingFree.offline ? (
+              <>
+                <p role="status" className="mt-8 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
+                  We couldn&rsquo;t reach Inner Pause. Check your connection and try again.
+                </p>
+                <NavyButton onClick={() => checkFreePause(checkingFree.id)} className="mt-6 px-8">
+                  Try again
+                </NavyButton>
+                <button type="button" onClick={() => leaveTo(session.backTo)} className="ds-tap mt-3 min-h-11 px-4 text-sm font-medium underline underline-offset-4" style={{ color: "var(--ds-on-navy-muted)" }}>
+                  Not now
+                </button>
+              </>
+            ) : (
+              <p className="sr-only">Preparing your Pause</p>
+            )}
+          </div>
+        </div>
+      </PlayerFrame>
+    );
+  }
+
   if (confirmTrial) {
     return (
       <PlayerFrame from={from}>
         <TrialConfirm
           onStart={async () => {
-            const result = await startTrial();
+            const { result } = await startTrial(confirmTrial.id);
             if (result === "ok") track("trial_started");
             if (result === "offline") return false;
             if (result === "used-up") setLocked("pass");
@@ -258,7 +330,7 @@ ${text}` : text });
   if (locked) {
     return (
       <PlayerFrame from={from}>
-        <TrialGate need={locked} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
+        <TrialGate need={locked} reason={refusal} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
       </PlayerFrame>
     );
   }
@@ -319,6 +391,11 @@ ${text}` : text });
             </p>
           ) : null}
           {stops && phase !== "checkin" ? <StopDots stops={stops} current={session.stopIndex} /> : null}
+          {freePauseId === record.id && phase !== "checkin" ? (
+            <p className="ds-caption mt-1 font-semibold" style={{ color: "#C4B5FD" }}>
+              Your free Pause
+            </p>
+          ) : null}
         </div>
         {phase === "playing" || (phase === "transition" && playing) ? (
           <button
@@ -735,7 +812,20 @@ function TrialConfirm({ onStart, onBack }: { onStart: () => Promise<boolean>; on
 
 // Before a Pause can start: sign in (the trial belongs to an account), or,
 // with the trial used, the Pass. Calm, one clear way on, and a way back.
-function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAccess, "ok">; sessionId: string; onBack: () => void; onPass: () => void }) {
+function TrialGate({
+  need,
+  reason,
+  sessionId,
+  onBack,
+  onPass,
+}: {
+  need: Exclude<PauseAccess, "ok">;
+  reason?: TrialRefusal;
+  sessionId: string;
+  onBack: () => void;
+  onPass: () => void;
+}) {
+  const days = getTrial().kind === "days";
   const router = useRouter();
   useEffect(() => {
     if (need === "pass") track("trial_ended_gate");
@@ -743,7 +833,7 @@ function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAcc
   const signIn = () => {
     haptic("tap");
     markPageTransition("hold");
-    router.push(`/auth?redirectTo=${encodeURIComponent(`/pause/player?session=${sessionId}`)}`);
+    router.push(`/auth?mode=signup&redirectTo=${encodeURIComponent(`/pause/player?session=${sessionId}`)}`);
   };
   return (
     <div className="grid flex-1 place-items-center text-center">
@@ -751,19 +841,24 @@ function TrialGate({ need, sessionId, onBack, onPass }: { need: Exclude<PauseAcc
         <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
         {need === "sign-in" ? (
           <>
-            <h1 className="mt-8 text-xl font-semibold">Your first {TRIAL_DAYS} days are on us</h1>
+            <h1 className="mt-8 text-xl font-semibold">Your first Pause is free</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              Sign in or create an account to begin. Your free days and everything you save stay with it.
+              Create an account to begin. Your free Pause and everything you save stay with it.
             </p>
             <NavyButton onClick={signIn} className="mt-8 px-8">
-              Sign in to begin
+              Create account to begin
             </NavyButton>
           </>
         ) : (
           <>
             <h1 className="mt-8 text-xl font-semibold">Ready to keep going?</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              Your {TRIAL_DAYS} free days are over. The Inner Pause Pass opens every Pause for a year.
+              {days
+                ? `Your ${TRIAL_DAYS} free days are over.`
+                : reason === "device" || reason === "email"
+                  ? "A free Pause was already used on this device or email."
+                  : "You’ve had your free Pause."}{" "}
+              The Inner Pause Pass opens every Pause for a year.
             </p>
             <p className="mt-4 text-base">
               {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (

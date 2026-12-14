@@ -1,10 +1,20 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { adminEmails } from "./admin/admins";
-import { PASS_DURATION_DAYS, PASS_PRICE_INR, TRIAL_DAYS, type PassState, type TrialState } from "@inner-pause/shared";
+import {
+  FREE_PAUSE_ATTEMPTS,
+  FREE_PAUSE_RETRY_HOURS,
+  PASS_DURATION_DAYS,
+  PASS_PRICE_INR,
+  TRIAL_DAYS,
+  trialIsOpen,
+  type PassState,
+  type TrialState,
+} from "@inner-pause/shared";
 import { ObjectId, type Collection } from "mongodb";
 
 import { getDb, usersCollection, type UserDocument } from "./mongo";
+import { claimFreePauseFor } from "./free-pause-guard";
 
 // The Inner Pause Pass: one Razorpay payment for a year, held on the user's
 // account (docs/COMMERCIAL_PLAN.md C1). Paying again while it's still on
@@ -27,25 +37,46 @@ export const razorpayKeyId = () => process.env.RAZORPAY_KEY_ID?.trim() ?? "";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type PassFields = Pick<UserDocument, "passExpiresAt" | "passLifetime" | "trialStartedAt"> & { email?: string };
+export type PassFields = Pick<UserDocument, "passExpiresAt" | "passLifetime" | "trialStartedAt" | "trialPlan" | "freePause"> & { email?: string };
 
 /** When a trial started at `startedAt` ends. */
 export const trialEndsAt = (startedAt: Date) => new Date(startedAt.getTime() + TRIAL_DAYS * DAY_MS);
 
-/** The free trial (C2): TRIAL_DAYS of everything, from the first Pause. */
+/**
+ * The free trial. Accounts made since 14 Dec get one free Pause; older ones
+ * keep TRIAL_DAYS of everything from their first Pause (trialPlan "days").
+ */
 export function trialOf(user: PassFields): TrialState {
-  const startedAt = user.trialStartedAt ?? null;
+  if (user.trialPlan === "days") {
+    const startedAt = user.trialStartedAt ?? null;
+    return {
+      kind: "days",
+      days: TRIAL_DAYS,
+      startedAt: startedAt ? startedAt.toISOString() : null,
+      endsAt: startedAt ? trialEndsAt(startedAt).toISOString() : null,
+      pauseId: null,
+      completedAt: null,
+      attemptsLeft: 0,
+      blocked: false,
+    };
+  }
+  const free = user.freePause;
   return {
-    days: TRIAL_DAYS,
-    startedAt: startedAt ? startedAt.toISOString() : null,
-    endsAt: startedAt ? trialEndsAt(startedAt).toISOString() : null,
+    kind: "pause",
+    days: 0,
+    startedAt: free ? free.startedAt.toISOString() : null,
+    endsAt: null,
+    pauseId: free?.pauseId ?? null,
+    completedAt: free?.completedAt ? free.completedAt.toISOString() : null,
+    attemptsLeft: Math.max(0, FREE_PAUSE_ATTEMPTS - (free?.attempts ?? 0)),
+    blocked: Boolean(free?.blocked),
   };
 }
 
-/** Whether the trial can still be used: not started yet, or within its days. */
-export function trialOpen(trial: TrialState, now = Date.now()) {
-  return !trial.endsAt || Date.parse(trial.endsAt) > now;
-}
+const RETRY_MS = FREE_PAUSE_RETRY_HOURS * 60 * 60 * 1000;
+
+/** Whether the trial can still be used (shared/src/brand.ts trialIsOpen). */
+export const trialOpen = trialIsOpen;
 
 export function passStateOf(user: PassFields): PassState {
   const trial = trialOf(user);
@@ -179,18 +210,109 @@ export async function detachOrdersFromUser(userId: string) {
  * Starts the free trial with the first Pause (C2), in one atomic update so
  * two devices can't both start it at different times. An active Pass doesn't
  * use the trial. Returns the user's Pass and whether a Pause may play: false
- * only once the trial's days are over.
+ * once the trial is used.
+ *
+ * "days" accounts: the first Pause starts the days. "pause" accounts: see
+ * startFreePause.
  */
-export async function startTrial(userId: ObjectId, now = new Date()): Promise<{ pass: PassState; allowed: boolean } | null> {
+export async function startTrial(
+  userId: ObjectId,
+  pauseId = "",
+  deviceId = "",
+  now = new Date(),
+): Promise<{ pass: PassState; allowed: boolean; reason?: FreePauseRefusal } | null> {
   const users = await usersCollection();
   const user = await users.findOne({ _id: userId });
   if (!user) return null;
   const before = passStateOf(user);
   if (before.status === "active") return { pass: before, allowed: true };
+  if (user.trialPlan !== "days") return startFreePause(user, pauseId, deviceId, now);
   if (!user.trialStartedAt) {
     await users.updateOne({ _id: userId, trialStartedAt: { $exists: false } }, { $set: { trialStartedAt: now, updatedAt: now } });
   }
   const after = await users.findOne({ _id: userId });
   const pass = passStateOf(after ?? user);
   return { pass, allowed: pass.status === "active" || trialOpen(pass.trial, now.getTime()) };
+}
+
+/** Why a free Pause couldn't start. */
+export type FreePauseRefusal = "used" | "device" | "email" | "attempts";
+
+/**
+ * Starts (or restarts) the one free Pause. Every step is a single
+ * conditional update, so two taps, tabs or devices at once can't both claim
+ * it or push the attempts past the limit.
+ *
+ * - The first start claims it for this Pause (unless this device or this
+ *   email, minus dots and +tags, already had one on another account).
+ * - The same Pause may start again within FREE_PAUSE_RETRY_HOURS (a failed
+ *   download, a closed tab).
+ * - A different Pause may take its place while it isn't finished, up to
+ *   FREE_PAUSE_ATTEMPTS Pauses in all (lost on a phone that was changed, say).
+ * - Once listened to the end (completeFreePause) it's used.
+ */
+async function startFreePause(
+  user: UserDocument & { _id: ObjectId },
+  pauseIdInput: string,
+  deviceId: string,
+  now: Date,
+): Promise<{ pass: PassState; allowed: boolean; reason?: FreePauseRefusal }> {
+  const users = await usersCollection();
+  // Older app versions don't send the Pause: one id stands for all of them.
+  const pauseId = pauseIdInput || "unnamed";
+  const answer = async (allowed: boolean, reason?: FreePauseRefusal) => {
+    const fresh = (await users.findOne({ _id: user._id })) ?? user;
+    return { pass: passStateOf(fresh), allowed, ...(reason ? { reason } : {}) };
+  };
+
+  const free = user.freePause;
+  if (free?.blocked) return answer(false, free.blocked);
+  if (free?.completedAt) return answer(false, "used");
+
+  if (!free) {
+    const blocked = user.freePauseGranted ? null : await claimFreePauseFor({ userId: user._id, email: user.email, deviceId, now });
+    const record = blocked
+      ? { pauseId, startedAt: now, attempts: 0, blocked }
+      : { pauseId, startedAt: now, attempts: 1 };
+    const claimed = await users.updateOne(
+      { _id: user._id, freePause: { $exists: false } },
+      { $set: { freePause: record, updatedAt: now } },
+    );
+    if (claimed.modifiedCount === 1) return answer(!blocked, blocked ?? undefined);
+    // Another request claimed it first: decide again on what it saved.
+    const fresh = await users.findOne({ _id: user._id });
+    return fresh ? startFreePause(fresh, pauseIdInput, deviceId, now) : answer(false, "used");
+  }
+
+  if (free.pauseId === pauseId) {
+    return free.startedAt.getTime() + RETRY_MS > now.getTime() ? answer(true) : answer(false, "used");
+  }
+
+  // A different Pause becomes the free one, while attempts are left.
+  const swapped = await users.updateOne(
+    {
+      _id: user._id,
+      "freePause.pauseId": free.pauseId,
+      "freePause.completedAt": { $exists: false },
+      "freePause.attempts": { $lt: FREE_PAUSE_ATTEMPTS },
+    },
+    { $set: { "freePause.pauseId": pauseId, "freePause.startedAt": now, updatedAt: now }, $inc: { "freePause.attempts": 1 } },
+  );
+  return swapped.modifiedCount === 1 ? answer(true) : answer(false, "attempts");
+}
+
+/**
+ * The free Pause was listened to the end: it's used from now on. Only the
+ * Pause that is the free one counts; an active Pass or "days" account has
+ * nothing to record. Returns the user's Pass.
+ */
+export async function completeFreePause(userId: ObjectId, pauseIdInput: string, now = new Date()) {
+  const users = await usersCollection();
+  const pauseId = pauseIdInput || "unnamed";
+  await users.updateOne(
+    { _id: userId, "freePause.pauseId": pauseId, "freePause.completedAt": { $exists: false }, "freePause.blocked": { $exists: false } },
+    { $set: { "freePause.completedAt": now, updatedAt: now } },
+  );
+  const user = await users.findOne({ _id: userId });
+  return user ? passStateOf(user) : null;
 }

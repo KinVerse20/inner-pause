@@ -6,6 +6,7 @@ import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/sh
 import { haptic } from "@/lib/haptics";
 import { rupees } from "@/lib/pass-summary";
 import type { PauseAccess } from "@/lib/trial";
+import { getTrial } from "@/lib/entitlements";
 
 // The light version of the player's trial gate (pause-player-screen.tsx
 // TrialGate), for screens outside a Pause: sign in for the trial, or, with
@@ -27,23 +28,24 @@ export function PassGateCard({
     <section aria-label={need === "sign-in" ? "Sign in to begin" : "The Inner Pause Pass"} className="ds-card ds-settle px-5 py-5 text-center">
       {need === "sign-in" ? (
         <>
-          <h2 className="ds-h3">Your first {TRIAL_DAYS} days are on us</h2>
+          <h2 className="ds-h3">Your first Pause is free</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            Sign in or create an account to {what}. Everything you save stays with it.
+            Create an account to {what}. Everything you save stays with it.
           </p>
           <Link
-            href={`/auth?redirectTo=${encodeURIComponent(redirectTo)}`}
+            href={`/auth?mode=signup&redirectTo=${encodeURIComponent(redirectTo)}`}
             onClick={() => haptic("tap")}
             className="ds-filled ds-tap mt-4 inline-flex justify-center px-8"
           >
-            Sign in to begin
+            Create account
           </Link>
         </>
       ) : (
         <>
           <h2 className="ds-h3">Ready to keep going?</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            Your {TRIAL_DAYS} free days are over. The Inner Pause Pass opens everything for a year. What you&rsquo;ve saved stays yours to read.
+            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : "You’ve had your free Pause."} The Inner Pause Pass opens everything for a year.
+            What you&rsquo;ve saved stays yours to read.
           </p>
           <p className="mt-3 text-base">
             {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (

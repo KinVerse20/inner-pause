@@ -52,7 +52,7 @@ async function setup() {
   const { createSessionToken } = await import("../src/auth/session.ts");
   const { createApp } = await import("../src/app.ts");
   const db = await getDb();
-  for (const name of ["users", "pass_orders", "bug_reports", "pass_grants", "admin_changes"]) await db.collection(name).deleteMany({});
+  for (const name of ["users", "pass_orders", "bug_reports", "pass_grants", "admin_changes", "free_pause_claims", "auth_handoffs"]) await db.collection(name).deleteMany({});
   const users = await usersCollection();
   const make = async (email) => {
     const { insertedId } = await users.insertOne({ email, passwordHash: "x", fullName: email.split("@")[0], phone: "", createdAt: new Date(), updatedAt: new Date() });
@@ -123,20 +123,70 @@ test("buy the Pass: order, verify, then the webhook for the same payment", { ski
   }
 });
 
-test("the trial through the API: starts with the first Pause, 402 once the 3 days are over", { skip }, async () => {
+test("the trial through the API: older accounts get 3 days from the first Pause, 402 once over", { skip }, async () => {
   const { app, users, make, done } = await setup();
   try {
     const user = await make("trial@example.com");
+    await users.updateOne({ _id: user.id }, { $set: { trialPlan: "days" } });
     const start = () => app.request("/api/pass/trial", json(user.cookie, { pauseId: "p1" }));
     const first = await start();
     assert.equal(first.status, 200);
     const { pass } = await first.json();
+    assert.equal(pass.trial.kind, "days");
     assert.ok(pass.trial.startedAt && pass.trial.endsAt);
     assert.equal((await start()).status, 200, "again within the days");
     await users.updateOne({ _id: user.id }, { $set: { trialStartedAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000) } });
     const over = await start();
     assert.equal(over.status, 402);
     assert.equal((await over.json()).allowed, false);
+  } finally {
+    await done();
+  }
+});
+
+test("the free Pause through the API: plays once, recorded used at its check in, then 402", { skip }, async () => {
+  const { app, make, done } = await setup();
+  try {
+    const user = await make("free@example.com");
+    const start = (pauseId, deviceId = "device-api-0001") => app.request("/api/pass/trial", json(user.cookie, { pauseId, deviceId }));
+    const first = await start("pause-1");
+    assert.equal(first.status, 200);
+    const { pass } = await first.json();
+    assert.equal(pass.trial.kind, "pause");
+    assert.equal(pass.trial.pauseId, "pause-1");
+    assert.equal((await start("pause-1")).status, 200, "the same Pause again (a retry)");
+    const done1 = await app.request("/api/pass/trial/complete", json(user.cookie, { pauseId: "pause-1" }));
+    assert.equal(done1.status, 200);
+    assert.ok((await done1.json()).pass.trial.completedAt);
+    const after = await start("pause-2");
+    assert.equal(after.status, 402);
+    assert.equal((await after.json()).reason, "used");
+
+    // Signed out: 401. A second account on the same device: refused.
+    assert.equal((await app.request("/api/pass/trial", json("", { pauseId: "x" }))).status, 401);
+    const second = await make("free2@example.com");
+    const refused = await app.request("/api/pass/trial", json(second.cookie, { pauseId: "pause-9", deviceId: "device-api-0001" }));
+    assert.equal(refused.status, 402);
+    assert.equal((await refused.json()).reason, "device");
+  } finally {
+    await done();
+  }
+});
+
+test("a one-time sign in link signs another browser in once, within 10 minutes", { skip }, async () => {
+  const { app, make, done } = await setup();
+  try {
+    const user = await make("handoff@example.com");
+    assert.equal((await app.request("/api/auth/handoff", json("", {}))).status, 401);
+    const { token } = await (await app.request("/api/auth/handoff", json(user.cookie, {}))).json();
+    assert.ok(token.length >= 20);
+    const redeem = () => app.request("/api/auth/handoff/redeem", json("", { token }));
+    const first = await redeem();
+    assert.equal(first.status, 200);
+    assert.match(first.headers.get("set-cookie") ?? "", /=/, "a session cookie");
+    assert.equal((await first.json()).user.email, "handoff@example.com");
+    assert.equal((await redeem()).status, 401, "only once");
+    assert.equal((await app.request("/api/auth/handoff/redeem", json("", { token: "not-a-real-token-at-all" }))).status, 401);
   } finally {
     await done();
   }

@@ -22,7 +22,14 @@ export const analyticsEnabled = () => Boolean(META_PIXEL_ID || POSTHOG_KEY);
 export type AnalyticsEvent =
   | "landing_cta" // tapped "Try 3 days free" on /welcome or /install
   | "sign_up" // created an account
-  | "trial_started" // confirmed the first Pause: the free days begin
+  | "trial_started" // older accounts: confirmed the first Pause, the free days begin
+  | "free_pause_started" // newer accounts: the free Pause began
+  | "free_pause_completed" // the free Pause reached its check in (it's used)
+  | "first_pause_done_viewed" // the screen after the free Pause
+  | "pass_offer_clicked" // "Get the Pass" on an offer (from)
+  | "install_prompt_shown" // an install guide was shown (from, method)
+  | "install_clicked" // tapped Install / Open in Chrome (from, method)
+  | "install_completed" // the browser reported the app installed
   | "pause_started" // any Pause began playing
   | "pause_completed" // reached the check in
   | "trial_ended_gate" // saw "Your free days are over"

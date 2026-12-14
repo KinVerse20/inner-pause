@@ -50,7 +50,9 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          Every new account can use everything free for {TRIAL_DAYS} days, starting with its first Pause. After that, starting a Pause needs the Pass.
+          Every new account gets one free Pause, listened to the end, with no payment details asked. After that, starting a Pause needs the Pass. One free
+          Pause per person: a second account on the same device or email doesn&rsquo;t get another. Accounts made before 14 December 2026 keep the {TRIAL_DAYS}{" "}
+          free days they were offered, starting with their first Pause.
         </li>
         <li>
           The Pass costs ₹{PASS_PRICE_INR} for one year, inclusive of applicable taxes

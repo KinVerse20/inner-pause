@@ -169,7 +169,7 @@ adminRoutes.get("/users.csv", async (c) => {
     return `"${safe.replace(/"/g, '""')}"`;
   };
   const day = (date: Date | undefined | null) => (date ? date.toISOString().slice(0, 10) : "");
-  const header = ["Name", "Email", "Phone", "WhatsApp OK", "Signed up", "Trial started", "Trial ends", "Pass", "Pass ends", "Source"];
+  const header = ["Name", "Email", "Phone", "WhatsApp OK", "Signed up", "Trial", "Trial started", "Trial ends / free Pause listened", "Pass", "Pass ends", "Source"];
   const rows = all.map((user) => {
     const pass = passStateOf(user);
     const source = user.signupSource ? Object.entries(user.signupSource).map(([key, value]) => `${key}=${value}`).join(" ") : "";
@@ -179,8 +179,9 @@ adminRoutes.get("/users.csv", async (c) => {
       user.phone ?? "",
       user.whatsappOptIn ? "yes" : "no",
       day(user.createdAt),
+      pass.trial.kind === "days" ? "3 free days" : pass.trial.blocked ? "1 free Pause (refused: had one)" : "1 free Pause",
       pass.trial.startedAt?.slice(0, 10) ?? "",
-      pass.trial.endsAt?.slice(0, 10) ?? "",
+      (pass.trial.endsAt ?? pass.trial.completedAt)?.slice(0, 10) ?? "",
       pass.status === "active" ? (pass.lifetime ? "lifetime" : "active") : pass.status,
       pass.expiresAt?.slice(0, 10) ?? "",
       source,
@@ -325,6 +326,10 @@ adminRoutes.patch("/users/:id", async (c) => {
     unset.trialStartedAt = "";
     unset.trialPauseIds = "";
     unset.trialReminderSentAt = "";
+    // The free Pause too: given back, even on a device or email that had one.
+    if (before.freePause) note("freePause", before.freePause.completedAt ? "used" : before.freePause.blocked ? `blocked (${before.freePause.blocked})` : "started", null);
+    unset.freePause = "";
+    set.freePauseGranted = true;
   }
   if (typeof body.newPassword === "string") {
     if (body.newPassword.length < 6 || body.newPassword.length > MAX_PASSWORD) return c.json({ error: "A password needs at least 6 characters." }, 400);

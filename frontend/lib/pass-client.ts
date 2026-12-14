@@ -1,6 +1,7 @@
 "use client";
 
-import type { PassState } from "@inner-pause/shared";
+import { useEffect, useState } from "react";
+import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, type PassState } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
 import { setServerPass } from "@/lib/entitlements";
@@ -17,6 +18,8 @@ export interface PassOffer {
   listPriceInr: number;
   durationDays: number;
   trialDays: number;
+  /** Free Pauses a new account gets. */
+  freePauses?: number;
   /** False until Razorpay is configured on the server. */
   available: boolean;
   /** The signed-in account's Pass; null when signed out. */
@@ -131,4 +134,29 @@ export async function buyPass(): Promise<PassState> {
     track("checkout_opened", { value: order.amount / 100 });
     checkout.open();
   });
+}
+
+/**
+ * The Pass offer as React state: the server's price (so a price change is
+ * one place, shared/src/brand.ts, served by /api/pass), with the app's own
+ * copy of it until the server answers or when it can't be reached.
+ */
+export function usePassOffer(): Pick<PassOffer, "priceInr" | "listPriceInr" | "durationDays"> & { loaded: boolean; available: boolean } {
+  const [offer, setOffer] = useState<PassOffer | null>(null);
+  useEffect(() => {
+    let active = true;
+    getPassOffer()
+      .then((value) => active && setOffer(value))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  return {
+    priceInr: offer?.priceInr ?? PASS_PRICE_INR,
+    listPriceInr: offer?.listPriceInr ?? PASS_LIST_PRICE_INR,
+    durationDays: offer?.durationDays ?? PASS_DURATION_DAYS,
+    available: offer?.available ?? false,
+    loaded: offer !== null,
+  };
 }

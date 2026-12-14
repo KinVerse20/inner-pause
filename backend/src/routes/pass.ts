@@ -1,9 +1,11 @@
-import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+import { FREE_PAUSES, PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
 import { Hono } from "hono";
 
 import { getVerifiedSession } from "../auth/session";
 import { invalidBody, readJsonObject, stringField } from "../http";
+import { deviceIdField } from "../free-pause-guard";
 import {
+  completeFreePause,
   completePassOrder,
   startTrial,
   createPassOrder,
@@ -24,6 +26,7 @@ passRoutes.get("/", async (c) => {
     listPriceInr: PASS_LIST_PRICE_INR,
     durationDays: PASS_DURATION_DAYS,
     trialDays: TRIAL_DAYS,
+    freePauses: FREE_PAUSES,
     available: razorpayConfigured(),
     pass: verified ? passStateOf(verified.record) : null,
   });
@@ -48,15 +51,29 @@ passRoutes.post("/order", async (c) => {
   }
 });
 
-// The first Pause starts the free trial: the app calls this when the
-// listener confirms "your 3 free days start now", before anything plays.
-// Later Pauses within the days call it too and are simply allowed.
+// Before a Pause plays without the Pass, the app asks here. Newer accounts:
+// the one free Pause (the Pause's id, and the device's random id, to keep it
+// to one per person). Older accounts: the first Pause starts their 3 free
+// days, and later ones within the days are simply allowed. 402 when the
+// trial is used; `reason` says why.
 passRoutes.post("/trial", async (c) => {
   const verified = await getVerifiedSession(c);
   if (!verified) return c.json({ error: "Sign in to start your trial." }, 401);
-  const result = await startTrial(verified.record._id);
+  const body = (await readJsonObject(c)) ?? {};
+  const pauseId = stringField(body.pauseId, 100) ?? "";
+  const result = await startTrial(verified.record._id, pauseId, deviceIdField(body.deviceId));
   if (!result) return c.json({ error: "Authentication required." }, 401);
   return c.json(result, result.allowed ? 200 : 402);
+});
+
+// The free Pause reached its check in: it's used from now on.
+passRoutes.post("/trial/complete", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const body = (await readJsonObject(c)) ?? {};
+  const pass = await completeFreePause(verified.record._id, stringField(body.pauseId, 100) ?? "");
+  if (!pass) return c.json({ error: "Authentication required." }, 401);
+  return c.json({ pass });
 });
 
 // Called by the app after Razorpay Checkout succeeds.

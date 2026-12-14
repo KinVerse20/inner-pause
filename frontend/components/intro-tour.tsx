@@ -11,6 +11,7 @@ import { chakraMap } from "@/data/chakras";
 import { haptic } from "@/lib/haptics";
 import { readMvpState, subscribeMvpState } from "@/lib/mvp-storage";
 import { rupees } from "@/lib/pass-summary";
+import { getTrial } from "@/lib/entitlements";
 
 // The first time someone reaches the app (founder, 9 Dec: "a proper
 // introduction... how to use the app and when to use it"): four short
@@ -89,6 +90,8 @@ interface Step {
 }
 
 function steps(): Step[] {
+  // Older accounts kept their free days; everyone else gets one free Pause.
+  const days = getTrial().kind === "days";
   const onOffer = PASS_PRICE_INR < PASS_LIST_PRICE_INR;
   return [
     {
@@ -155,12 +158,14 @@ function steps(): Step[] {
       ),
     },
     {
-      label: "Your free days",
-      title: `${TRIAL_DAYS} days of everything, free`,
+      label: days ? "Your free days" : "Your free Pause",
+      title: days ? `${TRIAL_DAYS} days of everything, free` : "Your first Pause is free",
       body: (
         <>
           <p>
-            Every Pause, Practice path and feature is open for {TRIAL_DAYS} days. They start with your first Pause, not before.
+            {days
+              ? `Every Pause, Practice path and feature is open for ${TRIAL_DAYS} days. They start with your first Pause, not before.`
+              : "Create an account and your first Pause is on us: the whole experience, no card needed."}
           </p>
           <p className="mt-3">
             After that, the Inner Pause Pass is{" "}

@@ -16,6 +16,7 @@ import { generatedGain, playableSound, soundUrlFor, undertoneGain, type BuiltInS
 import type { ToneSetting } from "@/components/sound-sheet";
 import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
 import { useTunedSound } from "@/lib/use-tuned-sound";
+import { completeFreePause, isFreePause } from "@/lib/trial";
 
 // The running Pause, for the whole app. It lives in the root layout, so the
 // sound, the tone and the clock carry on while you move between tabs (like
@@ -331,6 +332,12 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (phase === "checkin" && trackedRef.current.completed !== record.id) {
       trackedRef.current.completed = record.id;
       track("pause_completed", props);
+      // The free Pause, listened to the end: used from now on (the server
+      // records it; lib/trial.ts).
+      if (isFreePause(record.id)) {
+        track("free_pause_completed");
+        void completeFreePause(record.id);
+      }
     }
   }, [phase, record]);
 

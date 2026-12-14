@@ -104,3 +104,36 @@ export async function testSignIn() {
   const payload = (await response.json()) as { user: AuthUser };
   return payload.user;
 }
+
+/**
+ * A link to `path` on this site that signs the other browser in once
+ * (backend auth/handoff.ts): for leaving Instagram's browser to install.
+ * Null when it couldn't be made (then the plain link is used).
+ */
+export async function createHandoffUrl(path: string) {
+  try {
+    const response = await apiFetch("/api/auth/handoff", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!response.ok) return null;
+    const { token } = (await response.json()) as { token: string };
+    const url = new URL(path, window.location.origin);
+    url.searchParams.set("handoff", token);
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Signs this browser in with a one-time link's token. The account, or null when the link is used or expired. */
+export async function redeemHandoff(token: string) {
+  try {
+    const response = await apiFetch("/api/auth/handoff/redeem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (!response.ok) return null;
+    return ((await response.json()) as { user: AuthUser }).user;
+  } catch {
+    return null;
+  }
+}

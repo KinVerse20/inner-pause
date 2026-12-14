@@ -71,9 +71,15 @@ export {
   PASS_LIST_PRICE_INR,
   PASS_PRICE_INR,
   SUPPORT_EMAIL,
+  FREE_PAUSE_ATTEMPTS,
+  FRESH_TRIAL,
+  trialIsOpen,
+  FREE_PAUSE_RETRY_HOURS,
+  FREE_PAUSES,
   TRIAL_DAYS,
   type PassState,
   type PassStatus,
+  type TrialKind,
   type TrialState,
 } from "./brand";
 export { FEELING_CENTRES, MAX_PAUSE_STOPS, planFeelingStops, stopAt, type PauseStop } from "./session-plan";
