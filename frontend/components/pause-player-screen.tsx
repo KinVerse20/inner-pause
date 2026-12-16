@@ -519,6 +519,9 @@ ${text}` : text });
 
       {phase === "playing" ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+          {/* A Moment's Pause: letting it out sits first, in view while you listen. */}
+          {offerLetOut ? (letOutKept ? <LetItOutKept text={letOutKept} onOpen={openLetOut} /> : <LetItOutOffer onOpen={openLetOut} />) : null}
+
           <div className="relative grid place-items-center">
             {/* Several centres: a soft glow in the colour of the one playing, drifting to the next. */}
             {centreColor ? (
@@ -630,8 +633,6 @@ ${text}` : text });
               {builtInSound.headphoneOnly ? " · best with headphones" : ""}
             </p>
           ) : null}
-
-          {offerLetOut ? (letOutKept ? <LetItOutKept text={letOutKept} onOpen={openLetOut} /> : <LetItOutOffer onOpen={openLetOut} />) : null}
 
           {/* No gap of its own: the thought card folds away between thoughts. */}
           <div className="-mt-5 flex w-full justify-center">

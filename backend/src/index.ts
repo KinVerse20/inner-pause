@@ -1,3 +1,5 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
+
 import { serve } from "@hono/node-server";
 
 import { createApp } from "./app";
@@ -8,6 +10,11 @@ import { startReminderScheduler } from "./push-scheduler";
 import { startRenderWorker } from "./render-store";
 
 loadBackendEnv();
+
+// Node tries each address of a host for only 250 ms by default. From the
+// Mumbai server, Apple's push service (web.push.apple.com) takes about that long
+// to answer, so iPhone notifications failed at random. Give each try 2.5 s.
+setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
 const app = createApp();
 const port = getPort();

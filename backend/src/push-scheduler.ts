@@ -53,9 +53,22 @@ export async function sendPush(target: PushTarget, message: object): Promise<"se
   } catch (error) {
     const status = error instanceof WebPushError ? error.statusCode : undefined;
     if (status === 404 || status === 410) return "gone";
-    console.error("[push] send failed:", status ?? (error instanceof Error ? error.message : error));
+    console.error("[push] send failed:", new URL(target.endpoint).host, describePushError(error));
     return "failed";
   }
+}
+
+/** A readable reason: the push service's status and reply, or the network error codes (a failed
+ * connection is an AggregateError with an empty message, which used to log nothing). */
+export function describePushError(error: unknown): string {
+  if (error instanceof WebPushError) return `${error.statusCode} ${String(error.body ?? "").slice(0, 200)}`.trim();
+  if (error instanceof AggregateError) {
+    const codes = [...new Set(error.errors.map((e) => (e as { code?: string })?.code ?? String(e)))];
+    return `network: ${codes.join(", ")}`;
+  }
+  const code = (error as { code?: string })?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  return [code, message].filter(Boolean).join(" ") || "unknown error";
 }
 
 let vapidReady = false;
