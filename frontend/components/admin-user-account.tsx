@@ -76,6 +76,12 @@ function standing(account: Account) {
 }
 
 function trialLine(trial: PassState["trial"]) {
+  if (trial.kind === "pause") {
+    if (trial.blocked) return "free trial refused (had one on this device or email)";
+    if (trial.completedAt) return `free Sleep + Calm used ${formatPassDate(new Date(trial.completedAt))}`;
+    const used = (["sleep", "calm"] as const).filter((kind) => trial.free?.[kind]?.countedAt);
+    return used.length ? `free ${used.join(" used, ")} used` : trial.startedAt ? "free Pause started, not counted yet" : "free Pauses not used";
+  }
   if (!trial.startedAt || !trial.endsAt) return "trial not started";
   return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
@@ -217,16 +223,33 @@ export function AdminUserAccount({ userId, onBack }: { userId: string; onBack: (
         </div>
       </Card>
 
-      <Card title="Trial">
-        <p className="text-[0.88rem]">
-          {account.pass.trial.startedAt && account.pass.trial.endsAt
-            ? `Started ${stamp(account.pass.trial.startedAt)}, ${endsOrEnded(account.pass.trial.endsAt)} ${stamp(account.pass.trial.endsAt)}`
-            : `Not started yet: the ${account.pass.trial.days} free days start with their first Pause.`}
-        </p>
-        <Action quiet disabled={busy || !account.trialStartedAt} onClick={() => void change({ resetTrial: true }, `The trial starts again: ${account.pass.trial.days} free days from their next Pause.`)}>
-          Start the trial again
-        </Action>
-      </Card>
+      {account.pass.trial.kind === "pause" ? (
+        <Card title="Free Pause">
+          <p className="text-[0.88rem]">
+            {account.pass.trial.blocked
+              ? "Refused: another account already had the free trial on this device or email."
+              : account.pass.trial.completedAt
+                ? `Used: listened to the end ${stamp(account.pass.trial.completedAt)}.`
+                : account.pass.trial.startedAt
+                  ? `Started ${stamp(account.pass.trial.startedAt)}, not finished yet. ${account.pass.trial.attemptsLeft} swap(s) left.`
+                  : "Not used yet: one Sleep and one Calm Pause are free."}
+          </p>
+          <Action quiet disabled={busy || !account.pass.trial.startedAt} onClick={() => void change({ resetTrial: true }, "Their free Pauses are given back: one Sleep and one Calm Pause are free again.")}>
+            Give the free Pauses back
+          </Action>
+        </Card>
+      ) : (
+        <Card title="Trial (3 free days, older account)">
+          <p className="text-[0.88rem]">
+            {account.pass.trial.startedAt && account.pass.trial.endsAt
+              ? `Started ${stamp(account.pass.trial.startedAt)}, ${endsOrEnded(account.pass.trial.endsAt)} ${stamp(account.pass.trial.endsAt)}`
+              : `Not started yet: the ${account.pass.trial.days} free days start with their first Pause.`}
+          </p>
+          <Action quiet disabled={busy || !account.trialStartedAt} onClick={() => void change({ resetTrial: true }, `The trial starts again: ${account.pass.trial.days} free days from their next Pause.`)}>
+            Start the trial again
+          </Action>
+        </Card>
+      )}
 
       <Card title="Sign in">
         <Field label="New password (at least 6 characters)" id="admin-password">

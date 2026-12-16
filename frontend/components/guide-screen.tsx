@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+
 
 import { PauseShell } from "@/components/pause-shell";
 import { IconChevronRight, IconFeather, IconMic, IconPencil, IconSliders } from "@/components/pause-icons";
-import { NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
+import { GuideIcon, NavHomeIcon, NavMomentsIcon, NavPracticeIcon, NavYouIcon } from "@/components/nav-icons";
 import { Stagger, StaggerItem } from "@/components/reveal";
+import { YouScreenHeader } from "@/components/settings-row";
 import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
 import { ALL_CENTRES_SUMMARY, CENTRE_HEALING } from "@/lib/centre-healing";
 import { showIntroTour } from "@/components/intro-tour";
 import { haptic } from "@/lib/haptics";
 import { rupees } from "@/lib/pass-summary";
+import { usePassOffer } from "@/lib/pass-client";
 
 // Guide (a tab of its own): what Inner Pause is, how it helps, and how to
 // use each part, with a way to try each one. Plain words, nothing promised
@@ -86,13 +88,14 @@ const TIPS = [
 ];
 
 export function GuideScreen() {
+  const offer = usePassOffer();
   return (
     <PauseShell>
       <Stagger className="space-y-7 pb-4 pt-2">
         <StaggerItem>
-          <header>
-            <h1 className="ds-display text-[1.85rem]">Guide</h1>
-            <p className="mt-1.5 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+          <div>
+            <YouScreenHeader title="Guide" Icon={GuideIcon} tone="var(--ds-accent)" />
+            <p className="mt-3 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
               Inner Pause gives you short guided Pauses of sound tuned to a frequency, with slow breathing, to steady you in a few minutes.
             </p>
             <button
@@ -107,7 +110,7 @@ export function GuideScreen() {
               Show the introduction again
               <IconChevronRight className="h-4 w-4" />
             </button>
-          </header>
+          </div>
         </StaggerItem>
 
         <StaggerItem>
@@ -202,13 +205,13 @@ export function GuideScreen() {
           <Section id="guide-pass" title="Your trial and the Pass">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                A new account gets {TRIAL_DAYS} free days of everything. They start with your first Pause, after you confirm. After that, the Inner Pause Pass opens everything for a year
-                {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
+                Look around the whole app freely. A new account gets one Sleep and one Calm Pause free, no card needed. After that, the Inner Pause Pass opens everything for a year
+                {offer.priceInr < offer.listPriceInr ? (
                   <>
-                    {" "}for <s>{rupees(PASS_LIST_PRICE_INR)}</s> <span className="font-semibold" style={{ color: "var(--ds-text)" }}>{rupees(PASS_PRICE_INR)}</span>.
+                    {" "}for <s>{rupees(offer.listPriceInr)}</s> <span className="font-semibold" style={{ color: "var(--ds-text)" }}>{rupees(offer.priceInr)}</span>.
                   </>
                 ) : (
-                  <> for {rupees(PASS_PRICE_INR)}.</>
+                  <> for {rupees(offer.priceInr)}.</>
                 )}{" "}
                 It never renews by itself.
               </p>

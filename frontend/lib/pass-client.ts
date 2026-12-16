@@ -1,10 +1,12 @@
 "use client";
 
-import type { PassState } from "@inner-pause/shared";
+import { useEffect, useState } from "react";
+import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, type PassState } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
 import { setServerPass } from "@/lib/entitlements";
-import { track } from "@/lib/analytics";
+import { arrivalPayload, track } from "@/lib/analytics";
+import { knownPassPrice, rememberPassPrice } from "@/lib/pass-price";
 
 // Buying the Inner Pause Pass: the server creates a Razorpay order, Razorpay
 // Checkout takes the payment (UPI, cards, netbanking, wallets), and the
@@ -17,6 +19,8 @@ export interface PassOffer {
   listPriceInr: number;
   durationDays: number;
   trialDays: number;
+  /** Free Pauses a new account gets. */
+  freePauses?: number;
   /** False until Razorpay is configured on the server. */
   available: boolean;
   /** The signed-in account's Pass; null when signed out. */
@@ -49,7 +53,9 @@ async function readError(response: Response, fallback: string) {
 export async function getPassOffer(): Promise<PassOffer> {
   const response = await apiFetch("/api/pass", { cache: "no-store" });
   if (!response.ok) throw new Error(await readError(response, "Couldn't load the Pass. Check your connection."));
-  return (await response.json()) as PassOffer;
+  const offer = (await response.json()) as PassOffer;
+  rememberPassPrice(offer);
+  return offer;
 }
 
 function loadCheckout(): Promise<RazorpayConstructor> {
@@ -77,7 +83,7 @@ export class PaymentCancelledError extends Error {}
  * the payment window, or an Error with a message to show.
  */
 export async function buyPass(): Promise<PassState> {
-  const orderResponse = await apiFetch("/api/pass/order", { method: "POST" });
+  const orderResponse = await apiFetch("/api/pass/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(arrivalPayload()) });
   if (!orderResponse.ok) throw new Error(await readError(orderResponse, "Couldn't start the payment. Please try again."));
   const order = (await orderResponse.json()) as {
     orderId: string;
@@ -116,19 +122,53 @@ export async function buyPass(): Promise<PassState> {
           }
           const { pass } = (await verifyResponse.json()) as { pass: PassState };
           setServerPass(pass);
-          track("purchase", { value: order.amount / 100 });
+          track("purchase", { value: order.amount / 100 }, { eventId: `purchase-${order.orderId}` });
           resolve(pass);
         })().catch(() => reject(new Error("Your payment went through but couldn't be confirmed yet. Contact us and we'll sort it out.")));
       },
       modal: {
         // Closed without paying (Razorpay keeps the window open to retry a failed payment).
-        ondismiss: () => reject(lastFailure ? new Error(lastFailure) : new PaymentCancelledError("Payment cancelled.")),
+        ondismiss: () => {
+          track(lastFailure ? "checkout_failed" : "checkout_cancelled", { value: order.amount / 100 });
+          reject(lastFailure ? new Error(lastFailure) : new PaymentCancelledError("Payment cancelled."));
+        },
       },
     });
     checkout.on("payment.failed", (response) => {
       lastFailure = response.error?.description ? `Payment failed: ${response.error.description}` : "Payment failed. No money was taken.";
     });
-    track("checkout_opened", { value: order.amount / 100 });
+    track("checkout_opened", { value: order.amount / 100 }, { eventId: `checkout-${order.orderId}` });
     checkout.open();
   });
+}
+
+/**
+ * The Pass offer as React state: the server's price (the admin sets it:
+ * Admin → Pricing, served by /api/pass), with the last price this device
+ * saw until the server answers or when it can't be reached.
+ */
+export function usePassOffer(): Pick<PassOffer, "priceInr" | "listPriceInr" | "durationDays"> & { loaded: boolean; available: boolean } {
+  const [offer, setOffer] = useState<PassOffer | null>(null);
+  // The first render matches the server's (no device storage); then the
+  // last price the device saw, until the server answers.
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  useEffect(() => {
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoadedOnce(true);
+    getPassOffer()
+      .then((value) => active && setOffer(value))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const known = offer ?? (loadedOnce ? knownPassPrice() : { priceInr: PASS_PRICE_INR, listPriceInr: PASS_LIST_PRICE_INR });
+  return {
+    priceInr: known.priceInr,
+    listPriceInr: known.listPriceInr,
+    durationDays: offer?.durationDays ?? PASS_DURATION_DAYS,
+    available: offer?.available ?? false,
+    loaded: offer !== null,
+  };
 }

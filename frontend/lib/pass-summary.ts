@@ -1,8 +1,8 @@
 "use client";
 
-import { PASS_PRICE_INR } from "@inner-pause/shared";
+import { knownPassPrice } from "@/lib/pass-price";
 
-import { getPassExpiresAt, getPassState, getTrial, hasLifetimePass, trialDaysLeft } from "@/lib/entitlements";
+import { getPassExpiresAt, getPassState, getTrial, hasLifetimePass, trialDaysLeft, trialOpen } from "@/lib/entitlements";
 
 // One way of saying where someone stands with the Pass, for the You card,
 // the Pass page and the player: the same words everywhere.
@@ -26,6 +26,8 @@ export interface PassSummary {
   trialDays: number;
   /** When the free days end, once started. */
   trialEndsAt: Date | null;
+  /** "pause": one free Pause (accounts since 14 Dec); "days": the older free days. */
+  trialKind: "pause" | "days";
 }
 
 export const formatPassDate = (date: Date) => date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -38,8 +40,8 @@ export function getPassSummary(now = Date.now()): PassSummary {
   const endsAt = expiresAt ? new Date(expiresAt) : null;
   const trial = getTrial();
   const daysLeft = trialDaysLeft(now);
-  const base = { endsAt, trialDaysLeft: daysLeft, trialDays: trial.days, trialEndsAt: trial.endsAt ? new Date(trial.endsAt) : null };
-  const price = `${rupees(PASS_PRICE_INR)} a year`;
+  const base = { endsAt, trialDaysLeft: daysLeft, trialDays: trial.days, trialEndsAt: trial.endsAt ? new Date(trial.endsAt) : null, trialKind: trial.kind };
+  const price = `${rupees(knownPassPrice().priceInr)} a year`;
 
   if (state === "active" && hasLifetimePass()) return { ...base, standing: "lifetime", label: "For life", line: "Yours for life. Thank you." };
   if (state === "active" && endsAt) {
@@ -51,6 +53,12 @@ export function getPassSummary(now = Date.now()): PassSummary {
   if (state === "active") return { ...base, standing: "active", label: "Active", line: "Thank you." };
   if (state === "expired") {
     return { ...base, standing: "expired", label: "Ended", line: endsAt ? `Ended on ${formatPassDate(endsAt)} · renew for ${price}` : `Renew for ${price}` };
+  }
+  if (trial.kind === "pause") {
+    if (!trialOpen(now)) return { ...base, standing: "trial-used", label: "Free Pause used", line: `Keep going with the Pass · ${price}` };
+    return trial.startedAt
+      ? { ...base, standing: "trial", label: "Free Pause", line: `Finish your free Pause · then ${price}` }
+      : { ...base, standing: "trial", label: "Free Pause", line: `Your first Pause is free · then ${price}` };
   }
   if (daysLeft === null) {
     return { ...base, standing: "trial", label: "Free trial", line: `${trial.days} free days start with your first Pause · then ${price}` };

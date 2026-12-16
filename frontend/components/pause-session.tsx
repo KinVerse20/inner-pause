@@ -16,6 +16,9 @@ import { generatedGain, playableSound, soundUrlFor, undertoneGain, type BuiltInS
 import type { ToneSetting } from "@/components/sound-sheet";
 import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
 import { useTunedSound } from "@/lib/use-tuned-sound";
+import { countFreePause, freeKindOf, freePauseCounted, isFreePause } from "@/lib/trial";
+import { FREE_PAUSE_COUNT_SECONDS } from "@inner-pause/shared";
+import { brandIcons } from "@/lib/brand-assets";
 
 // The running Pause, for the whole app. It lives in the root layout, so the
 // sound, the tone and the clock carry on while you move between tabs (like
@@ -333,6 +336,19 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       track("pause_completed", props);
     }
   }, [phase, record]);
+
+  // A free Sleep or Calm Pause is used once it has played 10 seconds
+  // (founder, 16 Dec 2026); it can still be finished. The server records it
+  // (lib/trial.ts).
+  const countedRef = useRef<string | null>(null);
+  const pastCount = elapsed >= FREE_PAUSE_COUNT_SECONDS;
+  useEffect(() => {
+    if (!record || !pastCount || phase !== "playing" || countedRef.current === record.id) return;
+    const kind = freeKindOf(record);
+    if (!kind || !isFreePause(record) || freePauseCounted(record)) return;
+    countedRef.current = record.id;
+    void countFreePause(kind, record.id);
+  }, [pastCount, phase, record]);
 
   // Only a Pause without "I'm ready" moves on by itself: the Ground Pause
   // after its brief "Get comfortable", Happening now at once.
@@ -693,8 +709,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
           : [record.chakraName.replace(/ Chakra$/, ""), record.frequencyLabel].filter(Boolean).join(" · "),
         album: "Inner Pause",
         artwork: [
-          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: brandIcons.icon192, sizes: "192x192", type: "image/png" },
+          { src: brandIcons.icon512, sizes: "512x512", type: "image/png" },
         ],
       });
     }
@@ -720,6 +736,21 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !record || finished) return;
     navigator.mediaSession.playbackState = playing ? "playing" : "paused";
   }, [playing, record, finished]);
+
+  // The lock screen's time bar: the whole Pause (10 minutes, a Moment's 3, 5
+  // or 7), not the sound clip looping under it (about 30 seconds), which is
+  // what a phone shows when it isn't told. Set on play and pause, and again
+  // every few seconds so it never drifts from the Pause's own clock.
+  const positionStep = Math.floor(elapsed / 5);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !record || finished) return;
+    const media = navigator.mediaSession;
+    if (typeof media.setPositionState !== "function") return;
+    const duration = Math.max(1, record.durationSeconds);
+    try {
+      media.setPositionState({ duration, position: Math.min(duration, Math.max(0, live.current.elapsed)), playbackRate: 1 });
+    } catch {}
+  }, [record, finished, playing, positionStep]);
 
   const value: PauseSession = {
     record,

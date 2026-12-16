@@ -171,9 +171,41 @@ export function deleteJourneyData() {
   for (const key of JOURNEY_DATA_KEYS) window.localStorage.removeItem(key);
 }
 
+// Whose personal data this browser holds (journal, Moments, Pauses, Practice).
+// It all lives on the device, so without this a second person signing in on
+// the same phone, or a brand-new account made on it, would see what the last
+// person wrote (founder's feedback, 15 Dec 2026: a new account showed a
+// journal entry from 2 November). Theme and sound preferences stay.
+export const DATA_OWNER_KEY = "inner-pause:data-owner";
+
+const KEPT_ON_ACCOUNT_CHANGE = new Set(["inner-pause:preferences", "inner-pause:local-account"]);
+
+/** Removes every account's personal data from this browser, keeping its preferences. */
+function clearPersonalData() {
+  for (const key of ALL_LOCAL_DATA_KEYS) {
+    if (!KEPT_ON_ACCOUNT_CHANGE.has(key)) window.localStorage.removeItem(key);
+  }
+}
+
+/**
+ * Makes this browser's personal data belong to `userId`. Data written by a
+ * different account is cleared first. With no owner recorded yet (data from
+ * before owners were kept), a sign in keeps it as theirs, but a new account
+ * never inherits it. Returns whether anything was cleared.
+ */
+export function claimLocalDataFor(userId: string, options: { newAccount?: boolean } = {}) {
+  if (!isBrowser() || !userId) return false;
+  const owner = window.localStorage.getItem(DATA_OWNER_KEY);
+  const foreign = owner ? owner !== userId : options.newAccount === true;
+  if (foreign) clearPersonalData();
+  if (owner !== userId) window.localStorage.setItem(DATA_OWNER_KEY, userId);
+  return foreign;
+}
+
 export async function deleteAllLocalData() {
   if (!isBrowser()) return;
   for (const key of ALL_LOCAL_DATA_KEYS) window.localStorage.removeItem(key);
+  window.localStorage.removeItem(DATA_OWNER_KEY);
   clearAccount();
   await logout().catch(() => undefined);
 }

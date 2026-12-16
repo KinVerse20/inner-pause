@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+import { PASS_DURATION_DAYS, TRIAL_DAYS } from "@inner-pause/shared";
+import { knownPassPrice } from "@/lib/pass-price";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { IconCheck } from "@/components/pause-icons";
@@ -59,8 +60,8 @@ export function YouPassScreen() {
     };
   }, []);
 
-  const price = offer?.priceInr ?? PASS_PRICE_INR;
-  const listPrice = offer?.listPriceInr ?? PASS_LIST_PRICE_INR;
+  const price = offer?.priceInr ?? knownPassPrice().priceInr;
+  const listPrice = offer?.listPriceInr ?? knownPassPrice().listPriceInr;
   const onOffer = price < listPrice;
   const percentOff = onOffer ? Math.round((1 - price / listPrice) * 100) : 0;
   const standing = summary?.standing ?? "trial";
@@ -136,6 +137,10 @@ export function YouPassScreen() {
                   ? `Your Pass ends on ${formatPassDate(summary.endsAt)}. Renewing now adds a year to that date.`
                   : standing === "expired"
                     ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted: your whole story is still here.`
+                    : summary?.trialKind === "pause"
+                      ? standing === "trial"
+                        ? "One Sleep and one Calm Pause are free. The Pass opens every Pause."
+                        : "You’ve had your free Sleep and Calm Pauses."
                     : standing === "trial"
                       ? summary?.trialDaysLeft == null
                         ? `Your ${TRIAL_DAYS} free days start with your first Pause. Everything is open while they last.`

@@ -10,7 +10,8 @@ import type { useVoiceTranscription } from "@/lib/use-voice-transcription";
 
 type Voice = ReturnType<typeof useVoiceTranscription>;
 
-// Letting it out, inside a Moment's Pause (pause-player-screen.tsx). The
+// Letting it out, inside a Moment's Pause (pause-player-screen.tsx) and on
+// the Moments screen (MomentLetItOut, components/moments-screen.tsx). The
 // Pause is already running; this is only an offer you can ignore. Speak or
 // write in a panel over the Pause, with nothing read back, judged or
 // analysed: it's yours, kept with the Moment in your Journey. Closing the
@@ -31,6 +32,34 @@ export function LetItOutOffer({ onOpen }: { onOpen: (mode: LetOutMode) => void }
       </p>
       <OfferButton label="Speak" icon={<IconMic className="h-4 w-4" />} onClick={() => onOpen("speak")} />
       <OfferButton label="Write" icon={<IconPencil className="h-4 w-4" />} onClick={() => onOpen("write")} />
+    </section>
+  );
+}
+
+/**
+ * What was let out, kept on screen in the running Pause: reading it back is
+ * part of letting it go. Add more opens the panel again.
+ */
+export function LetItOutKept({ text, onOpen }: { text: string; onOpen: (mode: LetOutMode) => void }) {
+  return (
+    <section
+      aria-label="What you let out"
+      className="ds-settle w-full max-w-[22rem] rounded-[var(--ds-radius-lg)] px-4 py-3 text-left"
+      style={{ background: "rgba(196,181,253,0.08)", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.16)" }}
+    >
+      <p className="ds-caption" style={{ color: "#C4B5FD" }}>
+        You let it out · kept privately in your Journey
+      </p>
+      <p className="mt-1.5 max-h-[7.5rem] overflow-y-auto whitespace-pre-wrap text-[0.95rem] leading-6" style={{ color: "var(--ds-on-navy)" }}>
+        {text}
+      </p>
+      <div className="mt-2 flex items-center justify-end gap-2">
+        <span className="mr-auto text-[0.85rem]" style={{ color: "var(--ds-on-navy-muted)" }}>
+          Add more
+        </span>
+        <OfferButton label="Speak" icon={<IconMic className="h-4 w-4" />} onClick={() => onOpen("speak")} />
+        <OfferButton label="Write" icon={<IconPencil className="h-4 w-4" />} onClick={() => onOpen("write")} />
+      </div>
     </section>
   );
 }

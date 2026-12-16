@@ -1,9 +1,31 @@
+import { ObjectId } from "mongodb";
 import { sendNotification, setVapidDetails, WebPushError } from "web-push";
 
-import { claimReminder, deactivateSubscription, listActiveSubscriptions, releaseReminder } from "./push-store";
-import { dueLocalDate, reminderMessage } from "./reminders";
+import { recordServerEvent } from "./events-store";
+import {
+  claimDaily,
+  claimPlannedMoment,
+  claimReminder,
+  deactivateSubscription,
+  listActiveSubscriptions,
+  listActiveSubscriptionsFor,
+  releaseDaily,
+  releaseReminder,
+} from "./push-store";
+import {
+  DEFAULT_EVENING_TIME,
+  DEFAULT_GENTLE_TIME,
+  dueLocalDate,
+  eveningMessage,
+  gentleMessage,
+  kindOn,
+  MOMENT_LEAD_MINUTES,
+  passEndingMessage,
+  plannedMomentMessage,
+  reminderMessage,
+} from "./reminders";
 
-// Sends due Practice reminders by web push, once a minute, from this same
+// Sends due notifications by web push (the five kinds, reminders.ts), once a minute, from this same
 // process (one server, like the render worker). Each send is claimed first
 // (push-store.ts), so it's safe to run on more than one server too.
 
@@ -18,41 +40,113 @@ export function vapidConfig() {
   return { publicKey, privateKey, subject };
 }
 
+export type PushTarget = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/**
+ * Sends one notification. "gone" means the device no longer takes them
+ * (unsubscribed, permission withdrawn, expired), so stop using it.
+ */
+export async function sendPush(target: PushTarget, message: object): Promise<"sent" | "gone" | "failed"> {
+  try {
+    await sendNotification(target, JSON.stringify(message), { TTL: 60 * 60, urgency: "normal" });
+    return "sent";
+  } catch (error) {
+    const status = error instanceof WebPushError ? error.statusCode : undefined;
+    if (status === 404 || status === 410) return "gone";
+    console.error("[push] send failed:", status ?? (error instanceof Error ? error.message : error));
+    return "failed";
+  }
+}
+
+let vapidReady = false;
+/** Gets web-push ready to send, once. False when VAPID keys are missing. */
+export function ensureVapid() {
+  if (vapidReady) return true;
+  const config = vapidConfig();
+  if (!config) return false;
+  setVapidDetails(config.subject, config.publicKey, config.privateKey);
+  vapidReady = true;
+  return true;
+}
+
+type Subscription = Awaited<ReturnType<typeof listActiveSubscriptions>>[number];
+
+/** Sends one notification of a kind, counts it, and stops using a device that's gone. */
+async function deliver(subscription: Subscription, kind: string, message: object): Promise<"sent" | "gone" | "failed"> {
+  const result = await sendPush({ endpoint: subscription.endpoint, keys: subscription.keys }, message);
+  // Counted for Admin → Analytics (sent, failures); who and which kind, never what it said.
+  const userId = ObjectId.isValid(subscription.userId) ? new ObjectId(subscription.userId) : null;
+  await recordServerEvent(result === "sent" ? "notification_sent" : "notification_failed", { userId }, result === "sent" ? { kind } : { kind, reason: result });
+  if (result === "gone") await deactivateSubscription(subscription.endpoint);
+  return result;
+}
+
+/**
+ * Every minute: each device's due notifications, kind by kind (the main
+ * switch and each kind's own switch decide, reminders.ts kindOn). Each is
+ * claimed before it's sent, so it goes once even with two servers; a
+ * passing failure gives the claim back for the next minute.
+ */
 export async function sendDueReminders(now = new Date()) {
   let sent = 0;
   let failed = 0;
+  const count = (result: "sent" | "gone" | "failed") => (result === "sent" ? (sent += 1) : (failed += 1));
   for (const subscription of await listActiveSubscriptions()) {
-    const localDate = dueLocalDate(subscription, now);
-    if (!localDate || !(await claimReminder(subscription.endpoint, localDate))) continue;
-    try {
-      await sendNotification(
-        { endpoint: subscription.endpoint, keys: subscription.keys },
-        JSON.stringify(reminderMessage(subscription.pathId, localDate, subscription.task)),
-        { TTL: 60 * 60, urgency: "normal" },
-      );
-      sent += 1;
-    } catch (error) {
-      failed += 1;
-      const status = error instanceof WebPushError ? error.statusCode : undefined;
-      if (status === 404 || status === 410) {
-        // Unsubscribed or expired on the device: stop trying.
-        await deactivateSubscription(subscription.endpoint);
-      } else {
-        await releaseReminder(subscription.endpoint, localDate, subscription.lastSentLocalDate);
-        console.error("[reminders] send failed:", status ?? (error instanceof Error ? error.message : error));
+    if (subscription.enabled === false) continue;
+    const details = subscription.details === true;
+
+    // The Practice path's reminder, at the time chosen for the path.
+    if (kindOn(subscription, "practice") && subscription.pathId && subscription.reminderTime) {
+      const schedule = { reminderTime: subscription.reminderTime, timezone: subscription.timezone, lastSentLocalDate: subscription.lastSentLocalDate };
+      const localDate = dueLocalDate(schedule, now);
+      if (localDate && (await claimReminder(subscription.endpoint, localDate))) {
+        const result = await deliver(subscription, "practice", reminderMessage(subscription.pathId, localDate, subscription.task, details));
+        count(result);
+        if (result === "failed") await releaseReminder(subscription.endpoint, localDate, subscription.lastSentLocalDate);
+        if (result === "gone") continue;
+      }
+    }
+
+    // The gentle daily Pause reminder, and the evening check in.
+    for (const kind of ["gentle", "evening"] as const) {
+      if (!kindOn(subscription, kind)) continue;
+      const time = kind === "gentle" ? (subscription.gentleTime ?? DEFAULT_GENTLE_TIME) : (subscription.eveningTime ?? DEFAULT_EVENING_TIME);
+      const localDate = dueLocalDate({ reminderTime: time, timezone: subscription.timezone, lastSentLocalDate: subscription.sentOn?.[kind] }, now);
+      if (!localDate || !(await claimDaily(subscription.endpoint, kind, localDate))) continue;
+      const result = await deliver(subscription, kind, kind === "gentle" ? gentleMessage(localDate) : eveningMessage(localDate));
+      count(result);
+      if (result === "failed") await releaseDaily(subscription.endpoint, kind, localDate);
+    }
+
+    // Moments planned in Coming up: 15 minutes before, while it's still ahead.
+    if (kindOn(subscription, "moments")) {
+      for (const moment of subscription.plannedMoments ?? []) {
+        const lead = moment.at.getTime() - MOMENT_LEAD_MINUTES * 60 * 1000;
+        if (moment.sent || now.getTime() < lead || now.getTime() >= moment.at.getTime()) continue;
+        if (!(await claimPlannedMoment(subscription.endpoint, moment.id))) continue;
+        count(await deliver(subscription, "moments", plannedMomentMessage(moment, details)));
       }
     }
   }
   return { sent, failed };
 }
 
+/** The Pass ending (pass-reminders.ts): to every device of the account that has that kind on. */
+export async function pushPassEnding(userId: string, daysLeft: number, endsOn: string) {
+  if (!ensureVapid()) return 0;
+  let sent = 0;
+  for (const subscription of await listActiveSubscriptionsFor([userId])) {
+    if (!kindOn(subscription, "pass")) continue;
+    if ((await deliver(subscription, "pass", passEndingMessage(daysLeft, endsOn))) === "sent") sent += 1;
+  }
+  return sent;
+}
+
 export function startReminderScheduler() {
-  const config = vapidConfig();
-  if (!config) {
-    console.log("[reminders] off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to send Practice reminders.");
+  if (!ensureVapid()) {
+    console.log("[reminders] off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to send notifications.");
     return;
   }
-  setVapidDetails(config.subject, config.publicKey, config.privateKey);
   let running = false;
   const tick = async () => {
     if (running) return;

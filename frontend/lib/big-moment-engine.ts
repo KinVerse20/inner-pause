@@ -86,11 +86,18 @@ const DEFAULT_CATEGORY: Record<BigMomentMode, PauseCategoryId> = {
 
 // docs/PRODUCT_FLOW.md §12-§14 duration ranges — one concrete default per
 // mode, same "app chooses, never asks" rule as Right Now.
-const MODE_DURATION_SECONDS: Record<BigMomentMode, number> = {
-  before: 3 * 60,
-  during: 60,
-  after: 4 * 60,
+// Founder's call, 16 Dec 2026: Happening now 3 minutes (enough to step away
+// and slow down), Coming up 5 (fits the wait before it), Just happened 7
+// (coming down takes longer). Anyone needing longer gets "5 more minutes" at
+// the end (MOMENT_EXTRA_SECONDS).
+export const MODE_DURATION_SECONDS: Record<BigMomentMode, number> = {
+  before: 5 * 60,
+  during: 3 * 60,
+  after: 7 * 60,
 };
+
+/** "5 more minutes" at the end of a Moment's Pause. */
+export const MOMENT_EXTRA_SECONDS = 5 * 60;
 
 // docs/PRODUCT_FLOW.md §13: "During skips Arrive by rule." Now every Moment
 // starts at once: the sound and clock run from the first tap.

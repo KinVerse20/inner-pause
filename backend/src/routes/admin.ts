@@ -22,6 +22,8 @@ import { readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendMail } from "../mailer";
 import { getDb, usersCollection, type UserDocument } from "../mongo";
 import { extendPass, passStateOf } from "../pass-store";
+import { DEFAULT_PASS_PRICE, checkPassPrice, passPrice, savePassPrice } from "../pass-price";
+import { adminInsightsRoutes } from "./admin-insights";
 import { streamFile } from "./sounds";
 
 // The founder's tools (docs/COMMERCIAL_PLAN.md C7): review bug reports, and
@@ -83,6 +85,15 @@ adminRoutes.use("*", async (c, next) => {
 });
 
 adminRoutes.get("/me", (c) => c.json({ admin: true }));
+
+// Admin → Pricing: the Pass's MRP (struck out) and the price charged.
+adminRoutes.get("/pricing", async (c) => c.json({ ...(await passPrice()), defaults: DEFAULT_PASS_PRICE }));
+adminRoutes.put("/pricing", async (c) => {
+  const checked = checkPassPrice(await readJsonObject(c));
+  if (!checked.ok) return c.json({ error: checked.error }, 400);
+  await savePassPrice(checked.value, c.get("adminEmail"));
+  return c.json({ ...checked.value, defaults: DEFAULT_PASS_PRICE });
+});
 
 adminRoutes.get("/bugs", async (c) => {
   const status = c.req.query("status");
@@ -169,7 +180,7 @@ adminRoutes.get("/users.csv", async (c) => {
     return `"${safe.replace(/"/g, '""')}"`;
   };
   const day = (date: Date | undefined | null) => (date ? date.toISOString().slice(0, 10) : "");
-  const header = ["Name", "Email", "Phone", "WhatsApp OK", "Signed up", "Trial started", "Trial ends", "Pass", "Pass ends", "Source"];
+  const header = ["Name", "Email", "Phone", "WhatsApp OK", "Signed up", "Trial", "Trial started", "Trial ends / free Pause listened", "Pass", "Pass ends", "Source"];
   const rows = all.map((user) => {
     const pass = passStateOf(user);
     const source = user.signupSource ? Object.entries(user.signupSource).map(([key, value]) => `${key}=${value}`).join(" ") : "";
@@ -179,8 +190,9 @@ adminRoutes.get("/users.csv", async (c) => {
       user.phone ?? "",
       user.whatsappOptIn ? "yes" : "no",
       day(user.createdAt),
+      pass.trial.kind === "days" ? "3 free days" : pass.trial.blocked ? "free Sleep + Calm (refused: had one)" : "free Sleep + Calm",
       pass.trial.startedAt?.slice(0, 10) ?? "",
-      pass.trial.endsAt?.slice(0, 10) ?? "",
+      (pass.trial.endsAt ?? pass.trial.completedAt)?.slice(0, 10) ?? "",
       pass.status === "active" ? (pass.lifetime ? "lifetime" : "active") : pass.status,
       pass.expiresAt?.slice(0, 10) ?? "",
       source,
@@ -325,6 +337,12 @@ adminRoutes.patch("/users/:id", async (c) => {
     unset.trialStartedAt = "";
     unset.trialPauseIds = "";
     unset.trialReminderSentAt = "";
+    // The free Pause too: given back, even on a device or email that had one.
+    if (before.freePause) note("freePause", before.freePause.completedAt ? "used" : before.freePause.blocked ? `blocked (${before.freePause.blocked})` : "started", null);
+    if (before.freeKinds) note("freeKinds", Object.keys(before.freeKinds).join(" + ") || "none", null);
+    unset.freePause = "";
+    unset.freeKinds = "";
+    set.freePauseGranted = true;
   }
   if (typeof body.newPassword === "string") {
     if (body.newPassword.length < 6 || body.newPassword.length > MAX_PASSWORD) return c.json({ error: "A password needs at least 6 characters." }, 400);
@@ -345,3 +363,6 @@ adminRoutes.patch("/users/:id", async (c) => {
   const after = await users.findOne({ _id: userId });
   return c.json({ user: after ? await accountView(after) : null, changed: Object.keys(fields) });
 });
+
+// Analytics and Advertising (routes/admin-insights.ts), behind the same admin check.
+adminRoutes.route("/", adminInsightsRoutes);

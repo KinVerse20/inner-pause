@@ -80,6 +80,8 @@ Calm · Modern · Trustworthy · Mindful · Grounded · Clear · Warm · Premium
 
 None of these files replace or overwrite the currently-live assets in `public/branding/` (`innerpause-icon.png`, `innerpause-logo.png`, `innerpause-logo-small.png`) or `public/icons/`. They are new, additive deliverables awaiting a future implementation step.
 
+**The app icon (14 Dec 2026).** The founder approved the Harmony rings as the app icon on 14 Dec 2026, replacing the gold lotus (whose built-in "THE INNER PAUSE" words were clipped by iPhone corners and Android's round mask). Every icon the app hands to browsers, home screens, the lock-screen player and notifications comes from one file, `frontend/lib/brand-assets.ts`: `harmony` (the PNGs above, default) and `lotus` (`public/icons/`, kept only to roll back with `NEXT_PUBLIC_BRAND_ICONS=lotus`). To use a different logo later, run `node frontend/scripts/make-brand-icons.mjs <icon.svg> <out-folder> [maskable.svg] [favicon.svg]`, add a set in `brand-assets.ts` pointing at the folder and make it the default. Each set has its own URLs and the service worker reads the manifest fresh when online, so caches cannot keep showing an old icon. One limit stays: an iPhone keeps the home-screen icon it was added with until the app is removed and added again; Android Chrome checks the manifest when the installed app is opened and updates the icon itself, typically within a few days.
+
 ### 2.2 Light vs. dark vs. monochrome — when to use which
 
 - **Full-color, light background** (`innerpause-mark.svg` / `innerpause-logo.svg` / `innerpause-wordmark.svg`): the default. Use on the warm background, white surfaces, or any light neutral.

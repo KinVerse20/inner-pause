@@ -17,6 +17,8 @@ import { getVisibleCards, subscribeAppContent } from "@/lib/content-store";
 import { composeCardPause } from "@/lib/pause-engine";
 import { createPauseRecord } from "@/lib/pause-storage";
 import { EXPAND, expandName, markPageTransition } from "@/lib/view-transition";
+import { usePauseMarks } from "@/lib/trial";
+import { PauseMarkBadge } from "@/components/pause-mark-badge";
 
 // The server render (and the first client paint) use the six shipped cards
 // so hydration matches; the admin-managed list from the content store is
@@ -33,6 +35,9 @@ export function PauseHomeScreen() {
   const router = useRouter();
   const [startingId, setStartingId] = useState<string | null>(null);
   const [cards, setCards] = useState<PublicCard[]>(INITIAL_CARDS);
+  // On the trial: Sleep and Calm say Free, the rest show greyed with a lock
+  // (they open the Pass from the player).
+  const markOf = usePauseMarks();
 
   useEffect(() => {
     const load = () => setCards(getVisibleCards());
@@ -78,6 +83,7 @@ export function PauseHomeScreen() {
           <section aria-label="Pauses for right now" className="grid grid-cols-3 gap-2.5">
             {cards.map((card) => {
               const isStarting = startingId === card.id;
+              const mark = markOf({ pauseType: "right-now", outcomeId: card.id });
               return (
                 <ViewTransition key={card.id} name={expandName(card.id)} share="expand" default="none">
                 <button
@@ -85,13 +91,17 @@ export function PauseHomeScreen() {
                   disabled={startingId !== null && !isStarting}
                   aria-busy={isStarting || undefined}
                   onClick={() => handleRightNow(card)}
-                  className="ds-card ds-card-lift ds-tap outcome-tile flex min-h-[7.6rem] flex-col items-center justify-center gap-1.5 px-1.5 py-3.5 text-center"
+                  aria-label={mark === "locked" ? `${card.label}, in the Pass` : mark === "free" ? `${card.label}, free` : undefined}
+                  data-mark={mark ?? undefined}
+                  className="ds-card ds-card-lift ds-tap outcome-tile relative flex min-h-[7.6rem] flex-col items-center justify-center gap-1.5 px-1.5 py-3.5 text-center"
                   style={{
                     ["--tile-color" as string]: `var(--ds-outcome-${card.tone})`,
                     ...(isStarting ? { borderColor: `var(--ds-outcome-${card.tone})` } : {}),
+                    ...(mark === "locked" ? { filter: "grayscale(0.85)", opacity: 0.6 } : {}),
                   }}
                 >
                   <TileMotif id={card.id} />
+                  <PauseMarkBadge mark={mark} />
                   {isEmblemId(card.id) ? (
                     <span className={`grid h-14 w-14 place-items-center ${isStarting ? "ds-breathe" : ""}`}>
                       <OutcomeEmblem id={card.id} className="h-14 w-14" />

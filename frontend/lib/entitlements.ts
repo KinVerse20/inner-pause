@@ -1,10 +1,10 @@
 "use client";
 
-import { TRIAL_DAYS, type PassState as ServerPassState, type TrialState } from "@inner-pause/shared";
+import { FRESH_TRIAL, trialIsOpen, type PassState as ServerPassState, type TrialState } from "@inner-pause/shared";
 
 // The Inner Pause Pass (docs/COMMERCIAL_PLAN.md): one year of every Pause,
-// paid a year at a time; no free version, only a trial of TRIAL_DAYS days
-// from the first Pause. The Pass and the trial are held on the user's account on the
+// paid a year at a time; no free version, only a trial: one free Pause for
+// accounts made since 14 Dec, TRIAL_DAYS days from the first Pause for older ones. The Pass and the trial are held on the user's account on the
 // server (backend/src/pass-store.ts); this keeps the server's answer for the
 // signed-in account (setServerPass), refreshed on every app load.
 //
@@ -92,10 +92,12 @@ function readStoredPass(): StoredPass | null {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The trial as the server last reported it; a fresh one when it hasn't yet. */
+/** The trial as the server last reported it; a fresh one (one free Pause) when it hasn't yet. */
 export function getTrial(): TrialState {
   const trial = readStoredPass()?.trial;
-  return trial && typeof trial.days === "number" ? trial : { days: TRIAL_DAYS, startedAt: null, endsAt: null };
+  // Stored by an app version before the free Pause: no kind means "days".
+  if (trial && typeof trial.days === "number" && !trial.kind) return { ...FRESH_TRIAL, ...trial, kind: "days" };
+  return trial && trial.kind ? trial : FRESH_TRIAL;
 }
 
 /** The first Pause has started the trial. */
@@ -103,10 +105,9 @@ export function trialStarted(): boolean {
   return Boolean(getTrial().startedAt);
 }
 
-/** The trial can still be used: not started yet, or within its days. */
+/** The trial can still be used (shared trialIsOpen). */
 export function trialOpen(now = Date.now()): boolean {
-  const { endsAt } = getTrial();
-  return !endsAt || Date.parse(endsAt) > now;
+  return trialIsOpen(getTrial(), now);
 }
 
 /** Whole days left, counting today (3, 2, 1), once started; 0 when over; null before it starts. */

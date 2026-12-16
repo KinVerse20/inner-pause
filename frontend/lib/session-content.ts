@@ -149,10 +149,26 @@ export function buildGuidanceLinePlaybackCues(lines: string[], chakraName: strin
 // mode-toned rather than outcome-toned, matching §12/§14's distinct copy
 // from Right Now. During (§13) is near-zero friction by rule: a single
 // steadying line, no chakra cue, no rotation.
+const DURING_MIDDLE = "Feel your feet on the ground. You're here.";
+const GROUND_LINES = ["Notice your breath.", "Let your shoulders soften.", "Take one last slow breath."] as const;
+
+/** Every line a Pause's own words can be, for the spoken guidance (scripts/make-voice-guidance.ts). */
+export const PAUSE_LINES: string[] = [
+  ...Object.values(THEME_GUIDANCE).flat(),
+  ...Object.values(THEME_QUOTES),
+  ...GRATITUDE_CUES,
+  ...GENTLE_REMINDERS,
+  ...Object.values(BIG_MOMENT_GUIDANCE).flat(),
+  ...GENERIC_GUIDANCE_LINES,
+  DURING_MIDDLE,
+  ...GROUND_LINES,
+];
+
 export function buildBigMomentPlaybackCues(mode: BigMomentMode, chakraName: string, frequencyLabel: string): PlaybackCue[] {
   const [opening, closing] = BIG_MOMENT_GUIDANCE[mode];
   if (mode === "during") {
-    return [{ kind: "guidance", lines: [opening] }];
+    // Three minutes now, so a middle beat to come back to the body.
+    return [{ kind: "guidance", lines: [opening] }, { kind: "guidance", lines: [DURING_MIDDLE] }, { kind: "guidance", lines: [closing] }];
   }
   // "release" is always gratitude-eligible (see GRATITUDE_ELIGIBLE_THEMES),
   // so After always gets one reflective beat plus the chakra cue; Before
@@ -172,10 +188,10 @@ export function buildGroundPlaybackCues(dayOfMonth: number): PlaybackCue[] {
   const closing: PlaybackCue =
     dayOfMonth % 5 === 0
       ? { kind: "reminder", lines: [pickDeterministic(GENTLE_REMINDERS, `ground:${dayOfMonth}`)] }
-      : { kind: "guidance", lines: ["Take one last slow breath."] };
+      : { kind: "guidance", lines: [GROUND_LINES[2]] };
   return [
-    { kind: "guidance", lines: ["Notice your breath."] },
-    { kind: "guidance", lines: ["Let your shoulders soften."] },
+    { kind: "guidance", lines: [GROUND_LINES[0]] },
+    { kind: "guidance", lines: [GROUND_LINES[1]] },
     closing,
   ];
 }

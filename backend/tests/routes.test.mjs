@@ -37,12 +37,12 @@ test("dev test sign-in does not exist unless switched on", async () => {
 
 test("the Pass is a year at the offer price; earlier Passes read as they were", async () => {
   const { passStateOf, extendedExpiry } = await import("../src/pass-store.ts");
-  const trial = { days: 3, startedAt: null, endsAt: null };
+  const trial = { kind: "pause", days: 0, startedAt: null, endsAt: null, pauseId: null, completedAt: null, attemptsLeft: 0, blocked: false, free: { sleep: null, calm: null } };
   assert.deepEqual(passStateOf({ passLifetime: true }), { status: "active", lifetime: true, expiresAt: null, trial });
   assert.deepEqual(passStateOf({}), { status: "none", lifetime: false, expiresAt: null, trial });
   const ended = passStateOf({ passExpiresAt: new Date(Date.now() - 1000) });
   assert.equal(ended.status, "expired", "an earlier 60 day Pass still reads as it was");
-  const started = passStateOf({ trialStartedAt: new Date("2026-12-09T10:00:00Z") }).trial;
+  const started = passStateOf({ trialPlan: "days", trialStartedAt: new Date("2026-12-09T10:00:00Z") }).trial;
   assert.equal(started.endsAt, "2026-12-12T10:00:00.000Z", "3 days from the first Pause");
 
   const now = new Date("2026-11-27T10:00:00Z");

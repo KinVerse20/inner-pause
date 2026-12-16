@@ -7,7 +7,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { LandscapeScene } from "@/components/landscape-scene";
 import {
   IconBell,
-  IconCalendar,
   IconChevronRight,
   IconBug,
   IconInfo,
@@ -18,6 +17,7 @@ import {
 } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { Stagger, StaggerItem } from "@/components/reveal";
+import { GuideIcon } from "@/components/nav-icons";
 import { SettingsRow } from "@/components/settings-row";
 import { getAccount, subscribeAccount, type LocalAccount } from "@/lib/account-store";
 import { subscribeEntitlements } from "@/lib/entitlements";
@@ -141,8 +141,8 @@ export function YouHomeScreen() {
             <SettingsRow href="/profile/account" label="Account" description="Profile · Sign in" status={account ? account.displayName : "Not signed in"} Icon={IconPerson} tone="var(--ds-accent)" flush />
             <SettingsRow href="/profile/preferences" label="Preferences" description="Theme · Sound · Practice · Offline" Icon={IconSliders} tone="var(--ds-outcome-focus)" flush />
             <SettingsRow href="/profile/notifications" label="Notifications" description="What Pause can bring you" Icon={IconBell} tone="var(--ds-outcome-confidence)" flush />
-            <SettingsRow href="/profile/calendar" label="Calendar" description="Google Calendar connection" Icon={IconCalendar} tone="var(--ds-outcome-calm)" flush />
             <SettingsRow href="/profile/privacy" label="Data & Privacy" description="What Pause remembers, export, delete" Icon={IconShield} tone="var(--ds-outcome-reset)" flush />
+            <SettingsRow href="/guide" label="Guide" description="How to use every part of Inner Pause" Icon={GuideIcon} tone="var(--ds-accent)" flush />
             <SettingsRow href="/profile/help" label="Help / About" description="Why Inner Pause · Sound & Traditions" Icon={IconInfo} tone="var(--ds-accent-secondary)" flush />
             <SettingsRow href="/profile/report-bug" label="Report a bug" description="Real bug found? A month of Pass, on us" Icon={IconBug} tone="var(--ds-outcome-release)" flush />
           </section>

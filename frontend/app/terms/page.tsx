@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { OPERATOR_COUNTRY, OPERATOR_NAME, PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+import { PassOfferNote, PassPriceText } from "@/components/pass-price-text";
+import { OPERATOR_COUNTRY, OPERATOR_NAME, PASS_DURATION_DAYS, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { LegalPage, SupportEmail, type LegalSection } from "@/components/legal-page";
 
@@ -50,11 +51,14 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          Every new account can use everything free for {TRIAL_DAYS} days, starting with its first Pause. After that, starting a Pause needs the Pass.
+          Anyone can look around the app. Every new account gets one free Sleep Pause and one free Calm Pause, with no payment details asked; each
+          counts as used once it has played for 10 seconds. Every other Pause, and every Pause after those two, needs the Pass. One free trial per
+          person: a second account on the same device or email doesn&rsquo;t get another. Accounts made before 14 December 2026 keep the {TRIAL_DAYS}{" "}
+          free days they were offered, starting with their first Pause.
         </li>
         <li>
-          The Pass costs ₹{PASS_PRICE_INR} for one year, inclusive of applicable taxes
-          {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? <> (a launch offer; the regular price is ₹{PASS_LIST_PRICE_INR})</> : null}, and
+          The Pass costs <PassPriceText /> for one year, inclusive of applicable taxes
+          <PassOfferNote />, and
           gives you every Pause and Pass feature for {PASS_DURATION_DAYS} days from the day you pay.
         </li>
         <li>
