@@ -25,7 +25,7 @@ import { completePauseRecord, createPauseRecord, getPauseRecord, getPreviousComp
 import { MOMENT_EXTRA_SECONDS } from "@/lib/big-moment-engine";
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
-import { useVoiceGuidance } from "@/lib/voice-guidance";
+import { useVoiceGuidance, VOICE_READY } from "@/lib/voice-guidance";
 import { rupees } from "@/lib/pass-summary";
 import { getTrial } from "@/lib/entitlements";
 import { freePauseFinished, isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
@@ -599,7 +599,7 @@ ${text}` : text });
             <PillButton onClick={toggleBreathingExercise} pressed={breathingExercise}>
               {breathingExercise ? "Back to the guide" : "Breathing exercise · 4 in, 6 out"}
             </PillButton>
-            {!breathingExercise ? (
+            {VOICE_READY && !breathingExercise ? (
               <PillButton onClick={toggleVoice} pressed={voiceOn} label={voiceOn ? "Voice guidance on. Tap to turn it off" : "Voice guidance off. Tap to turn it on"}>
                 {voiceOn ? "Voice on" : "Voice off"}
               </PillButton>

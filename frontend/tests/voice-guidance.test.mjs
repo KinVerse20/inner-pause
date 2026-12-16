@@ -9,7 +9,9 @@ import { normaliseLine, voiceKey } from "../lib/voice-key.ts";
 
 // Spoken guidance: every line the guide can show has a clip, so changing
 // the words without remaking the voice (scripts/make-voice-guidance.ts) fails here.
-test("every guide line and Pause line has a voice clip on disk", () => {
+// Until the real voice is made the manifest is empty and the voice stays off.
+const voiceMade = VOICE_GUIDANCE.keys.length > 0;
+test("every guide line and Pause line has a voice clip on disk", { skip: voiceMade ? false : "no voice clips made yet" }, () => {
   const known = new Set(VOICE_GUIDANCE.keys);
   for (const line of [...JOURNEY_LINES, ...PAUSE_LINES]) {
     const key = voiceKey(line);

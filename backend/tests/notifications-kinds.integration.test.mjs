@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 // Feedback 15 Dec 2026: the main switch and five kinds of notification, a
 // reminder before a planned Moment, and the email code before the free Pause.
 // Needs a throwaway database: TEST_MONGODB_URI=mongodb://127.0.0.1:27018/ip-test
-const MONGO = process.env.TEST_MONGODB_URI;
+// Its own database: the other push test clears every subscription while running alongside.
+const MONGO = process.env.TEST_MONGODB_URI?.replace(/\/([^/?]+)(\?|$)/, "/$1-kinds$2");
 const skip = MONGO ? false : "set TEST_MONGODB_URI to a throwaway database";
 
 test("main switch, kinds and planned Moments decide what is sent", { skip }, async () => {

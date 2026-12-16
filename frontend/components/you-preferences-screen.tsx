@@ -7,6 +7,7 @@ import { PauseShell } from "@/components/pause-shell";
 import { SettingsSectionTitle, YouScreenHeader } from "@/components/settings-row";
 import { ToggleSwitch } from "@/components/toggle-switch";
 import { BUILT_IN_SOUNDS, UNDERTONE_LEVELS } from "@/lib/sound-library";
+import { VOICE_READY } from "@/lib/voice-guidance";
 import { clearOfflineSounds, downloadPauseSoundsForOffline } from "@/lib/offline-audio";
 import {
   DEFAULT_PREFERENCES,
@@ -104,12 +105,17 @@ export function YouPreferencesScreen() {
               checked={preferences.soundAmbientEnabled}
               onChange={(value) => set({ soundAmbientEnabled: value })}
             />
-            <PreferenceToggleRow
-              label="Voice guidance"
-              description="A gentle voice says the guide's words, so you can keep your eyes closed"
-              checked={preferences.soundVoiceGuidanceEnabled}
-              onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
-            />
+            {/* Spoken guidance switches on once the real voice is made (lib/voice-guidance.ts). */}
+            {VOICE_READY ? (
+              <PreferenceToggleRow
+                label="Voice guidance"
+                description="A gentle voice says the guide's words, so you can keep your eyes closed"
+                checked={preferences.soundVoiceGuidanceEnabled}
+                onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
+              />
+            ) : (
+              <PreferenceToggleRow label="Voice guidance" description="Spoken cues during playback. Coming soon" checked={false} disabled onChange={() => {}} />
+            )}
             <PreferenceToggleRow
               label="Frequency"
               description="Each Pause's sound, tuned to its frequency"

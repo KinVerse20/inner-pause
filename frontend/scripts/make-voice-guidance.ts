@@ -137,7 +137,7 @@ async function main() {
   fs.writeFileSync(
     MANIFEST,
     `// Made by scripts/make-voice-guidance.ts: don't edit by hand.\n` +
-      `export const VOICE_GUIDANCE = ${JSON.stringify({ engine, voice, keys: sorted }, null, 2)} as const;\n`,
+      `export const VOICE_GUIDANCE: { engine: string; voice: string; keys: readonly string[] } = ${JSON.stringify({ engine, voice, keys: sorted }, null, 2)};\n`,
   );
   console.log(`\n${lines.length} lines, ${made} new clips (${engine}, ${voice}).`);
 }

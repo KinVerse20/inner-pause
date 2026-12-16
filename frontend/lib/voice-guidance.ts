@@ -16,6 +16,11 @@ import { voiceKey } from "@/lib/voice-key";
 // breaths, then leave the counting to you.
 
 const KNOWN = new Set<string>(VOICE_GUIDANCE.keys);
+/**
+ * On only with the real voice (OpenAI). A local draft (the Mac's voice) or
+ * no clips at all: the guide stays text only and the switch is hidden.
+ */
+export const VOICE_READY = VOICE_GUIDANCE.engine === "openai" && KNOWN.size > 0;
 /** How loud the voice sits over the sound. */
 const VOICE_GAIN = 0.95;
 /** Breaths of each round that are spoken. */
@@ -77,7 +82,7 @@ export function useVoiceGuidance({ journey, elapsed, playing, enabled }: { journ
   }, []);
 
   useEffect(() => {
-    if (!segment || start === null || !enabled || !playing) return;
+    if (!VOICE_READY || !segment || start === null || !enabled || !playing) return;
     if (spokenStart.current === start) return;
     spokenStart.current = start;
     // Only from the line's beginning: coming back to a Pause mid line stays quiet until the next.
