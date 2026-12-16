@@ -1,6 +1,7 @@
 import { APP_NAME, PASS_PRICE_INR, SUPPORT_EMAIL, TRIAL_DAYS } from "@inner-pause/shared";
 
 import { mailerConfigured, sendMail } from "./mailer";
+import { pushPassEnding, vapidConfig } from "./push-scheduler";
 import { usersCollection } from "./mongo";
 
 // "Your Pass ends soon" emails (docs/COMMERCIAL_PLAN.md C1): 7 days and
@@ -25,7 +26,10 @@ export function reminderDue(endsAt: Date, now = new Date()): number | null {
 const dateLabel = (date: Date) => date.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
 export async function sendPassReminders(now = new Date(), appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") {
-  if (!mailerConfigured()) return { sent: 0 };
+  // By email when it's set up, and as a notification on devices with the
+  // Pass kind on (You → Notifications). Neither set up: nothing to do.
+  const email = mailerConfigured();
+  if (!email && !vapidConfig()) return { sent: 0 };
   const users = await usersCollection();
   const soon = await users
     .find({ passLifetime: { $ne: true }, passExpiresAt: { $gt: now, $lte: new Date(now.getTime() + REMINDER_DAYS[0] * DAY_MS) } })
@@ -45,6 +49,13 @@ export async function sendPassReminders(now = new Date(), appUrl = process.env.A
       { $set: { passReminderSentFor: endsAt, passReminderDays: days } },
     );
     if (claimed.modifiedCount === 0) continue;
+    await pushPassEnding(user._id.toString(), days, dateLabel(endsAt)).catch((error) => {
+      console.error("[pass] reminder notification failed:", error instanceof Error ? error.message : error);
+    });
+    if (!email) {
+      sent += 1;
+      continue;
+    }
     const when = days === 1 ? "tomorrow" : `on ${dateLabel(endsAt)}`;
     const link = `${appUrl.replace(/\/$/, "")}/profile/pass`;
     try {
@@ -123,10 +134,8 @@ export async function sendTrialReminders(now = new Date(), appUrl = process.env.
 }
 
 export function startPassReminders() {
-  if (!mailerConfigured()) {
-    console.log("[pass] reminder emails off: set SMTP_HOST and MAIL_FROM to send them.");
-    return;
-  }
+  if (!mailerConfigured()) console.log("[pass] reminder emails off: set SMTP_HOST and MAIL_FROM to send them.");
+  if (!mailerConfigured() && !vapidConfig()) return;
   const tick = () => {
     void sendPassReminders().catch((error) => console.error("[pass] reminders failed:", error instanceof Error ? error.message : error));
     void sendTrialReminders().catch((error) => console.error("[pass] trial reminders failed:", error instanceof Error ? error.message : error));

@@ -101,7 +101,9 @@ rebuilt automatically if missing.
   business; ideally have a lawyer review them. They are written to match
   what the app does today.
 - Set a long random `AUTH_SECRET` (changing it later signs everyone out).
-- For Practice reminders, set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`, once; changing them later drops every reminder). Reminders need the site on HTTPS.
+- For notifications (all five kinds), set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`, once; changing them later drops every reminder). Without them the Notifications screen says they aren't switched on yet. Reminders need the site on HTTPS.
+- The email code before the free Pause is asked for only once SMTP is set up (above). Until then sign up works as before.
+- Spoken guidance: the clips in `frontend/public/audio/voice/` must be the real voice before release. Check `frontend/lib/voice-manifest.ts` says `"engine": "openai"`; if it says `say` (a local draft), run `OPENAI_API_KEY=... npx tsx scripts/make-voice-guidance.ts --engine openai --content-url https://theinnerpause.com/api/content` in `frontend/`. Run it again whenever the guide's words or a card's lines change.
 - For the optional journal backup, set `JOURNAL_ENCRYPTION_KEY` (`openssl rand -base64 32`) and keep it safe with your other secrets: losing or changing it makes existing backups unreadable.
 - Run `npm audit --omit=dev` and keep Next.js up to date.
 - Analytics (optional): `NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_POSTHOG_KEY` and, for an EU project, `NEXT_PUBLIC_POSTHOG_HOST`. They are read at build time, so set them before deploying. See `docs/ANALYTICS.md`.

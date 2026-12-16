@@ -7,6 +7,7 @@ import { getCurrentUser, redeemHandoff } from "@/lib/auth-client";
 import { clearMvpAuthenticatedUser, setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
 import { syncPushSubscription } from "@/lib/programme-notifications";
 import { sendPendingFreePauseDone } from "@/lib/trial";
+import { claimLocalDataFor } from "@/lib/privacy-controls";
 
 export function AuthSessionSync() {
   useEffect(() => {
@@ -38,6 +39,8 @@ export function AuthSessionSync() {
         clearAccount();
         return;
       }
+      // Personal data on this phone belongs to whoever is signed in now.
+      claimLocalDataFor(user.id);
       setMvpAuthenticatedUser(user.id);
       upsertProfile({
         fullName: user.fullName,

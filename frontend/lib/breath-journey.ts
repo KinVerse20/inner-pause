@@ -96,6 +96,22 @@ const RETURN = [
   "When you're ready, gently open your eyes.",
 ];
 
+/** What's said aloud at each breath (lib/voice-guidance.ts speaks the first breaths of a round). */
+export const BREATH_WORDS = { in: "Breathe in", out: "Breathe out" } as const;
+
+/** Every line the journey can show, for the spoken guidance (scripts/make-voice-guidance.ts). */
+export const JOURNEY_LINES: string[] = [
+  ...ARRIVE,
+  ...SOFTEN,
+  ...NOTICE,
+  ...ROUNDS.map((round) => round.intro),
+  ...REMINDERS,
+  ...REST_LINES,
+  ...RETURN,
+  BREATH_WORDS.in,
+  BREATH_WORDS.out,
+];
+
 const CUE_SECONDS = 8;
 const REMINDER_SECONDS = 9;
 const REST_LINE_SECONDS = 12;

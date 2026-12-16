@@ -20,6 +20,16 @@ const MIGRATIONS: Migration[] = [
       return `${result.modifiedCount} account(s) keep their 3 free days`;
     },
   },
+  {
+    // 16 Dec 2026: new accounts confirm their email with a code before the
+    // free Pause. Accounts that exist now aren't asked.
+    id: "2026-12-16-existing-accounts-email-confirmed",
+    run: async () => {
+      const users = await usersCollection();
+      const result = await users.updateMany({ emailVerifiedAt: { $exists: false } }, [{ $set: { emailVerifiedAt: "$createdAt" } }]);
+      return `${result.modifiedCount} existing account(s) count as confirmed`;
+    },
+  },
 ];
 
 export async function runMigrations() {

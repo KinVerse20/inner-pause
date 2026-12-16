@@ -12,6 +12,13 @@ export interface UserDocument {
   createdAt: Date;
   updatedAt: Date;
   resetTokenHash?: string;
+  /** When the email was confirmed with a code (email-verification.ts), or by Google / Apple. */
+  emailVerifiedAt?: Date;
+  /** The current email code, hashed, until used or replaced. */
+  emailCodeHash?: string;
+  emailCodeExpiresAt?: Date;
+  emailCodeAttempts?: number;
+  emailCodeSentAt?: Date;
   resetTokenExpiresAt?: Date;
   /** Sessions issued before this are no longer accepted (auth/session.ts). */
   passwordChangedAt?: Date;

@@ -1,5 +1,11 @@
+import { Suspense } from "react";
+
 import { MomentsScreen } from "@/components/moments-screen";
 
 export default function MomentsPage() {
-  return <MomentsScreen />;
+  return (
+    <Suspense>
+      <MomentsScreen />
+    </Suspense>
+  );
 }

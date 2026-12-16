@@ -21,6 +21,7 @@ import {
 } from "../auth/users";
 import { invalidBody, readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendPasswordResetEmail } from "../mailer";
+import { checkVerificationCode, isEmailVerified, markEmailVerified, sendVerificationCode, verificationRequired } from "../email-verification";
 import type { UserDocument } from "../mongo";
 import { detachBugReportsFromUser } from "../bug-store";
 import { detachOrdersFromUser, passStateOf, type PassFields } from "../pass-store";
@@ -43,13 +44,16 @@ const MAX_PASSWORD_LENGTH = 128;
 const passwordField = (value: unknown) => (typeof value === "string" ? value : "");
 
 // The Pass comes from the account record, so it follows the user anywhere.
-function withAccount<T extends { email: string }>(user: T, record: PassFields) {
-  return { ...user, pass: passStateOf(record) };
+function withAccount<T extends { email: string }>(user: T, record: PassFields & Parameters<typeof isEmailVerified>[0]) {
+  return { ...user, pass: passStateOf(record), emailVerified: isEmailVerified(record) };
 }
 
 // Wrong passwords per account before sign-in pauses, and for how long.
 const LOGIN_FAILURE_LIMIT = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+// Email codes per account per hour.
+const VERIFY_EMAIL_LIMIT = 6;
+const VERIFY_WINDOW_MS = 60 * 60 * 1000;
 // Reset emails per address per hour.
 const RESET_EMAIL_LIMIT = 3;
 const RESET_WINDOW_MS = 60 * 60 * 1000;
@@ -163,6 +167,9 @@ authRoutes.post("/signup", async (c) => {
   const publicUser = toPublicUser(created.id, created.user);
   writeSession(c, publicUser);
   await countSignUp(c, created.id, created.user, "email", arrival);
+  // The code to confirm the email, before the free Pause. A failed send
+  // isn't an error here: the next screen offers to send it again.
+  if (verificationRequired()) await sendVerificationCode({ ...created.user, _id: new ObjectId(created.id) });
   return c.json({ user: withAccount(publicUser, created.user) });
 });
 
@@ -200,8 +207,11 @@ authRoutes.post("/login", async (c) => {
 authRoutes.post("/test-sign-in", async (c) => {
   if (!localTestAuthEnabled(process.env, c.req.url)) return c.json({ error: "Not found." }, 404);
 
-  const account = await findOrCreateTestListener();
-  if (!account) return c.json({ error: "Couldn't open the test account." }, 500);
+  const found = await findOrCreateTestListener();
+  if (!found) return c.json({ error: "Couldn't open the test account." }, 500);
+  // The test listener stands in for someone who has confirmed their email.
+  if (!found.user.emailVerifiedAt) await markEmailVerified(new ObjectId(found.id));
+  const account = { id: found.id, user: (await findUserById(found.id)) ?? found.user };
 
   const publicUser = toPublicUser(account.id, account.user);
   writeSession(c, publicUser);
@@ -270,6 +280,11 @@ authRoutes.post("/oidc", async (c) => {
     record = await findUserByEmail(identity.email);
   }
   if (!record) return c.json({ error: "We couldn't confirm that sign in. Please try again." }, 401);
+  // Google and Apple have confirmed this email already.
+  if (!record.emailVerifiedAt) {
+    await markEmailVerified(record._id);
+    record = (await findUserByEmail(identity.email)) ?? record;
+  }
   const publicUser = toPublicUser(record._id.toString(), record);
   writeSession(c, publicUser);
   if (created) await countSignUp(c, record._id.toString(), record, provider, arrival);
@@ -304,6 +319,40 @@ authRoutes.post("/handoff/redeem", async (c) => {
 authRoutes.post("/logout", (c) => {
   clearSession(c);
   return c.json({ ok: true });
+});
+
+// The email code (email-verification.ts): send another, and check one.
+authRoutes.post("/verify-email/send", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  // A few an hour at most, whatever the wait between them.
+  const key = `verify-email:${verified.record._id.toString()}`;
+  if (countRecent(key, VERIFY_WINDOW_MS) >= VERIFY_EMAIL_LIMIT) {
+    return c.json({ error: "That's a lot of codes. Please wait a while and try again." }, 429);
+  }
+  const result = await sendVerificationCode(verified.record);
+  if (result.sent) recordEvent(key, VERIFY_WINDOW_MS);
+  if (result.sent || result.reason === "verified") return c.json({ ok: true, verified: result.sent ? false : true });
+  if (result.reason === "wait") return c.json({ error: `Please wait ${result.retryInSeconds} seconds before asking for another code.`, retryInSeconds: result.retryInSeconds }, 429);
+  return c.json({ error: `We couldn't send the email just now. Please try again, or write to ${SUPPORT_EMAIL}.` }, 502);
+});
+
+authRoutes.post("/verify-email", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const body = (await readJsonObject(c)) ?? {};
+  const result = await checkVerificationCode(verified.record, stringField(body.code, 20) ?? "");
+  if (result === "verified") {
+    const record = (await findUserById(verified.record._id.toString())) ?? verified.record;
+    return c.json({ user: withAccount(toPublicUser(record._id.toString(), record), record) });
+  }
+  const message: Record<Exclude<typeof result, "verified">, string> = {
+    wrong: "That code isn't right. Check the email and try again.",
+    expired: "That code has expired. Send a new one.",
+    attempts: "Too many tries. Send a new code.",
+    none: "Send a code first.",
+  };
+  return c.json({ error: message[result], reason: result }, 400);
 });
 
 authRoutes.get("/me", async (c) => {

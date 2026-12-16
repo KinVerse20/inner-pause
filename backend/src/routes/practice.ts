@@ -3,9 +3,34 @@ import { Hono } from "hono";
 import { getVerifiedSession } from "../auth/session";
 import { invalidBody, readJsonObject } from "../http";
 import { countRecent, recordEvent } from "../rate-limit";
-import { deactivateSubscription, findSubscription, moveSubscription, removeSubscription, saveSubscription, updateSubscription } from "../push-store";
+import { randomUUID } from "node:crypto";
+
+import {
+  addPlannedMoment,
+  clearPracticeReminder,
+  deactivateSubscription,
+  findSubscription,
+  moveSubscription,
+  removePlannedMoment,
+  saveDevice,
+  saveSubscription,
+  updateSubscription,
+  type PushSubscriptionDocument,
+} from "../push-store";
 import { ensureVapid, sendPush, vapidConfig } from "../push-scheduler";
-import { isPracticePathId, isValidTimeZone, MAX_TASK_LENGTH, parseReminderTime, PRACTICE_PATH_NAMES, testMessage } from "../reminders";
+import {
+  DEFAULT_EVENING_TIME,
+  DEFAULT_GENTLE_TIME,
+  isNotificationKind,
+  isPracticePathId,
+  isValidTimeZone,
+  kindsOf,
+  MAX_TASK_LENGTH,
+  parseReminderTime,
+  PRACTICE_PATH_NAMES,
+  testMessage,
+  type NotificationKind,
+} from "../reminders";
 
 // Practice reminders (ported from Kinverse's /practices/push-subscriptions,
 // on our cookie sessions). The app subscribes the device when you start a
@@ -70,13 +95,98 @@ practiceRoutes.post("/push-subscriptions", async (c) => {
   return c.json({ ok: true });
 });
 
+// The Practice reminder stops (path finished, or switched off). The device's
+// other notifications carry on.
 practiceRoutes.delete("/push-subscriptions", async (c) => {
   const verified = await getVerifiedSession(c);
   if (!verified) return c.json({ error: "Authentication required." }, 401);
   const body = await readJsonObject(c);
   const endpoint = pushEndpoint(body?.endpoint);
   if (!endpoint) return c.json({ error: "A push endpoint is required." }, 400);
-  await removeSubscription(verified.record._id.toString(), endpoint);
+  await clearPracticeReminder(verified.record._id.toString(), endpoint);
+  return c.json({ ok: true });
+});
+
+/** The kinds in a request: only known kinds, each true or false. Null when malformed. */
+function kindsField(value: unknown): Partial<Record<NotificationKind, boolean>> | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (!entries.every(([kind, on]) => isNotificationKind(kind) && typeof on === "boolean")) return null;
+  return Object.fromEntries(entries) as Partial<Record<NotificationKind, boolean>>;
+}
+
+/** The settings a request may change, checked; or what's wrong. */
+function settingsChanges(body: Record<string, unknown>) {
+  const changes: Partial<Pick<PushSubscriptionDocument, "enabled" | "gentleTime" | "eveningTime" | "details">> & { kinds?: Partial<Record<NotificationKind, boolean>> } = {};
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== "boolean") return { error: "Enabled must be true or false." } as const;
+    changes.enabled = body.enabled;
+  }
+  const kinds = kindsField(body.kinds);
+  if (kinds === null) return { error: "Unknown notification kind." } as const;
+  if (kinds) changes.kinds = kinds;
+  for (const field of ["gentleTime", "eveningTime"] as const) {
+    if (body[field] === undefined) continue;
+    if (parseReminderTime(body[field]) === null) return { error: "Times must look like 20:00." } as const;
+    changes[field] = body[field] as string;
+  }
+  if (body.details !== undefined) {
+    if (typeof body.details !== "boolean") return { error: "Details must be true or false." } as const;
+    changes.details = body.details;
+  }
+  return { value: changes } as const;
+}
+
+/**
+ * You → Notifications turned on (or changed) on this device: its push
+ * subscription and settings. Needs no Practice path.
+ */
+practiceRoutes.post("/notifications/device", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Sign in to get notifications." }, 401);
+  const body = await readJsonObject(c);
+  if (!body) return invalidBody(c);
+  const target = pushTarget(body.subscription);
+  if (!target) return c.json({ error: "A valid push subscription is required." }, 400);
+  if (!isValidTimeZone(body.timezone)) return c.json({ error: "Unknown time zone." }, 400);
+  const parsed = settingsChanges(body);
+  if ("error" in parsed) return c.json({ error: parsed.error }, 400);
+  await saveDevice({ userId: verified.record._id.toString(), ...target, timezone: body.timezone, enabled: true, ...parsed.value });
+  return c.json({ ok: true });
+});
+
+const MAX_MOMENT_LABEL = 80;
+const MAX_MOMENT_AHEAD_MS = 60 * 24 * 60 * 60 * 1000;
+
+/** A Moment planned in Coming up: a reminder 15 minutes before it. */
+practiceRoutes.post("/notifications/moments", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const body = await readJsonObject(c);
+  if (!body) return invalidBody(c);
+  const endpoint = pushEndpoint(body.endpoint);
+  if (!endpoint) return c.json({ error: "A push endpoint is required." }, 400);
+  const at = typeof body.at === "string" ? new Date(body.at) : null;
+  const now = Date.now();
+  if (!at || Number.isNaN(at.getTime()) || at.getTime() <= now || at.getTime() > now + MAX_MOMENT_AHEAD_MS) {
+    return c.json({ error: "Pick a time later today or in the next few weeks." }, 400);
+  }
+  const label = typeof body.label === "string" ? body.label.trim().slice(0, MAX_MOMENT_LABEL) : "";
+  const moment = { id: randomUUID(), at, ...(label ? { label } : {}) };
+  const saved = await addPlannedMoment(verified.record._id.toString(), endpoint, moment);
+  if (!saved) return c.json({ error: "Turn on notifications on this device first." }, 404);
+  return c.json({ moment: { id: moment.id, at: at.toISOString(), label: label || null } });
+});
+
+practiceRoutes.delete("/notifications/moments", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const body = await readJsonObject(c);
+  const endpoint = pushEndpoint(body?.endpoint);
+  const id = typeof body?.id === "string" ? body.id : "";
+  if (!endpoint || !id) return c.json({ error: "Which reminder?" }, 400);
+  await removePlannedMoment(verified.record._id.toString(), endpoint, id);
   return c.json({ ok: true });
 });
 
@@ -98,20 +208,35 @@ practiceRoutes.post("/push-status", async (c) => {
     await updateSubscription(userId, endpoint, { timezone: body.timezone });
     found = { ...found, timezone: body.timezone };
   }
+  const now = Date.now();
   return c.json({
     configured,
     signedIn: true,
-    reminder: found
+    device: found
       ? {
           active: found.active,
-          pathId: found.pathId,
-          pathName: PRACTICE_PATH_NAMES[found.pathId] ?? null,
-          reminderTime: found.reminderTime,
-          timezone: found.timezone,
+          enabled: found.enabled !== false,
+          kinds: kindsOf(found),
+          gentleTime: found.gentleTime ?? DEFAULT_GENTLE_TIME,
+          eveningTime: found.eveningTime ?? DEFAULT_EVENING_TIME,
           details: found.details === true,
-          lastSentLocalDate: found.lastSentLocalDate ?? null,
+          plannedMoments: (found.plannedMoments ?? [])
+            .filter((moment) => moment.at.getTime() > now)
+            .map((moment) => ({ id: moment.id, at: moment.at.toISOString(), label: moment.label ?? null })),
         }
       : null,
+    reminder:
+      found && found.pathId && found.reminderTime
+        ? {
+            active: found.active,
+            pathId: found.pathId,
+            pathName: PRACTICE_PATH_NAMES[found.pathId] ?? null,
+            reminderTime: found.reminderTime,
+            timezone: found.timezone,
+            details: found.details === true,
+            lastSentLocalDate: found.lastSentLocalDate ?? null,
+          }
+        : null,
   });
 });
 
@@ -123,14 +248,12 @@ practiceRoutes.patch("/push-subscriptions", async (c) => {
   if (!body) return invalidBody(c);
   const endpoint = pushEndpoint(body.endpoint);
   if (!endpoint) return c.json({ error: "A push endpoint is required." }, 400);
-  const changes: { reminderTime?: string; details?: boolean; timezone?: string } = {};
+  const parsed = settingsChanges(body);
+  if ("error" in parsed) return c.json({ error: parsed.error }, 400);
+  const changes: Parameters<typeof updateSubscription>[2] = { ...parsed.value };
   if (body.reminderTime !== undefined) {
     if (parseReminderTime(body.reminderTime) === null) return c.json({ error: "Reminder time must look like 20:00." }, 400);
     changes.reminderTime = body.reminderTime as string;
-  }
-  if (body.details !== undefined) {
-    if (typeof body.details !== "boolean") return c.json({ error: "Details must be true or false." }, 400);
-    changes.details = body.details;
   }
   if (body.timezone !== undefined) {
     if (!isValidTimeZone(body.timezone)) return c.json({ error: "Unknown time zone." }, 400);
@@ -138,7 +261,7 @@ practiceRoutes.patch("/push-subscriptions", async (c) => {
   }
   if (!Object.keys(changes).length) return c.json({ error: "Nothing to change." }, 400);
   const found = await updateSubscription(verified.record._id.toString(), endpoint, changes);
-  if (!found) return c.json({ error: "This device has no reminder yet." }, 404);
+  if (!found) return c.json({ error: "Notifications aren't on for this device yet." }, 404);
   return c.json({ ok: true });
 });
 

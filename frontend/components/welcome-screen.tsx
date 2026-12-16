@@ -12,8 +12,11 @@ import {
   IconCheck,
   IconChevronDown,
   IconDownload,
+  IconFeather,
   IconFocus,
+  IconMic,
   IconMoon,
+  IconPencil,
   IconPauseGlyph,
   IconReset,
   IconShield,
@@ -91,8 +94,8 @@ const FEATURES: Feature[] = [
     id: "moments",
     eyebrow: "Moments",
     title: "Ready for the moments that matter",
-    body: "Before, during and after the big moments in life, there's a Pause made for exactly that moment.",
-    points: ["Coming up: an interview, an exam, a first day, a big decision", "Happening now: an argument, a racing mind, anger rising", "Just happened: a fight, a mistake, hard news"],
+    body: "Before, during and after the big moments in life, let out what's going on, then take a Pause made for exactly that moment.",
+    points: ["A box to write or say what you're feeling, kept in your journal", "Coming up (5 minutes): an interview, an exam, a big decision, with a reminder before it", "Happening now (3 minutes): an argument, a racing mind, anger rising", "Just happened (7 minutes): a fight, a mistake, hard news. Need longer? Add 5 more minutes"],
     image: "/landing/app-moments.webp",
     alt: "The Moments screen: Coming up, Happening now and Just happened",
   },
@@ -119,14 +122,14 @@ const FEATURES: Feature[] = [
     eyebrow: "Journey",
     title: "See how far you've come",
     body: "After each Pause, say how you feel. Your feelings, notes and Pauses become your own story, kept private.",
-    points: ["A quick check in after every Pause", "A private journal you can write in any time", "Your month by month story of what helped"],
+    points: ["A quick check in after every Pause", "A private journal you can write or speak into any time", "Your month by month story of what helped"],
     image: "/landing/step-3.webp",
     alt: "The check in after a Pause: how do you feel now?",
   },
 ];
 
 const ALSO = [
-  { title: "Reminders", body: "A gentle nudge for your daily practice.", icon: <IconBell className={icon} /> },
+  { title: "Reminders", body: "Gentle nudges you choose: a daily Pause, Practice, before a planned Moment.", icon: <IconBell className={icon} /> },
   { title: "Offline", body: "Save your Pauses for when there's no signal.", icon: <IconDownload className={icon} /> },
   { title: "Built-in guide", body: "How to use every part, in plain words.", icon: <NavGuideIcon active={false} className={icon} /> },
   { title: "Private", body: "Your journal is yours. No ads inside.", icon: <IconShield className={icon} /> },
@@ -134,7 +137,8 @@ const ALSO = [
 
 const FAQ = [
   { q: "What exactly is Inner Pause?", a: "A calm companion on your phone. It gives you short guided Pauses of sound made for how you feel, Moments for the big events in life, 14 day Practice paths that build skills like confidence and focus, and a private journal of your progress." },
-  { q: "How long does it take?", a: "A Pause from Home takes 10 minutes and the All centres Pause 7. When time is short, a Moment takes 1 to 4 minutes. A Practice day is a 5 or 10 minute Pause plus one small task." },
+  { q: "How long does it take?", a: "A Pause from Home takes 10 minutes and the All centres Pause 7. When time is short, a Moment takes 3 to 7 minutes, with 5 more whenever you need them. A Practice day is a 5 or 10 minute Pause plus one small task." },
+  { q: "Can I use it as a journal?", a: "Yes. Write or speak whatever is on your mind, any time, in English or Hindi. You can just let it out and close the app, or let Inner Pause shape a Pause around what you said. Your journal is private to you: nobody else reads it." },
   { q: "Do I need experience with meditation?", a: "No. There's nothing to get right. Press play, listen and follow the gentle words on screen." },
   { q: "Do I need headphones?", a: "Not for most sounds. Binaural, Mindspace and bilateral calm need them, and everything sounds richer with them." },
   { q: "What do the frequencies do?", a: "Each Pause is tuned to a frequency traditionally linked with one of seven energy centres. While it plays, the app shows what that frequency works on, such as fear at Root 396 Hz or overthinking at Third Eye 852 Hz. The research is still young, so we offer it as something gentle to try, not a promise." },
@@ -198,6 +202,10 @@ export function WelcomeScreen() {
       <main className="mx-auto w-full max-w-[34rem] space-y-24 px-4 pb-24 pt-16 sm:px-6 md:max-w-[60rem]">
         <Reveal>
           <HelpsWith />
+        </Reveal>
+
+        <Reveal>
+          <LetItOutSection />
         </Reveal>
 
         <section id="inside" aria-labelledby="inside-title" className="scroll-mt-6 space-y-14">
@@ -310,10 +318,10 @@ function Hero() {
             Feel steadier in minutes, whatever the day brings.
           </h1>
           <p className="mx-auto mt-4 max-w-[28rem] text-[1.02rem] leading-7 md:mx-0" style={{ color: "var(--ds-on-navy-muted)" }}>
-            Pauses of sound made for how you feel, help for life&rsquo;s big moments, and 14 day paths that build confidence, focus and calm.
+            A private place to let out what&rsquo;s on your mind, by writing or speaking, then a Pause of sound made for how you feel. Plus help for life&rsquo;s big moments and 14 day paths that build confidence, focus and calm.
           </p>
           <ul className="mx-auto mt-6 flex max-w-[28rem] flex-wrap justify-center gap-2 md:mx-0 md:justify-start" aria-label="Made for">
-            {["Sleep", "Overthinking", "Interviews & exams", "Confidence", "Anger", "Focus"].map((need) => (
+            {["Journaling", "Letting it out", "Overthinking", "Sleep", "Interviews & exams", "Anger"].map((need) => (
               <li key={need} className="rounded-full px-3 py-1.5 text-[0.82rem] font-medium" style={{ background: "rgba(196,181,253,0.14)", color: "#E4DCFF", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.25)" }}>
                 {need}
               </li>
@@ -329,13 +337,15 @@ function Hero() {
             <IconChevronDown className="h-4 w-4" />
           </a>
         </div>
-        {/* The app itself, a Pause playing behind Home, rising from the bottom edge. */}
-        <div className="relative mx-auto -mb-1 h-[20rem] w-[min(86vw,21rem)] overflow-hidden sm:h-[25rem] md:h-[31rem] md:w-[24rem]">
-          <div className="absolute left-0 top-10 w-[58%] -rotate-6 overflow-hidden rounded-[1.8rem] border-[5px] opacity-90 shadow-2xl" style={{ borderColor: "#0f0e2a", background: "#0f0e2a" }}>
-            <Image src="/landing/step-2.webp" alt="A Pause playing in Inner Pause" width={600} height={1298} priority sizes="(min-width: 768px) 14rem, 50vw" className="h-auto w-full rounded-[1.5rem]" />
+        {/* The app itself: Home in front, a Pause playing beside it. Both
+            phones whole and level at the bottom (founder's feedback,
+            15 Dec 2026: they were cut off and out of line). */}
+        <div className="relative mx-auto flex w-[min(84vw,21rem)] items-end justify-center pb-12 md:w-[24rem] md:pb-16">
+          <div className="relative z-0 -mr-[10%] w-[47%] overflow-hidden rounded-[1.7rem] border-[5px] opacity-90 shadow-2xl" style={{ borderColor: "#0f0e2a", background: "#0f0e2a" }}>
+            <Image src="/landing/step-2.webp" alt="A Pause playing in Inner Pause" width={600} height={1298} priority sizes="(min-width: 768px) 11.5rem, 40vw" className="h-auto w-full rounded-[1.4rem]" />
           </div>
-          <div className="absolute right-0 top-2 w-[64%] rotate-3 overflow-hidden rounded-[1.9rem] border-[5px] shadow-2xl" style={{ borderColor: "#0f0e2a", background: "#0f0e2a" }}>
-            <Image src="/landing/app-home.webp" alt="The Inner Pause app: choose a Pause for Sleep, Reset, Focus, Confidence, Calm or Release" width={600} height={1298} priority sizes="(min-width: 768px) 15.5rem, 56vw" className="h-auto w-full rounded-[1.6rem]" />
+          <div className="relative z-10 w-[55%] overflow-hidden rounded-[1.9rem] border-[5px] shadow-2xl" style={{ borderColor: "#0f0e2a", background: "#0f0e2a" }}>
+            <Image src="/landing/app-home.webp" alt="The Inner Pause app: choose a Pause for Sleep, Reset, Focus, Confidence, Calm or Release" width={600} height={1298} priority sizes="(min-width: 768px) 13.5rem, 46vw" className="h-auto w-full rounded-[1.6rem]" />
           </div>
         </div>
       </div>
@@ -365,6 +375,51 @@ function HelpsWith() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+// Founder's feedback, 15 Dec 2026: sell Inner Pause as somewhere to journal
+// and let it all out, not only as sound.
+const LET_IT_OUT: Array<{ title: string; body: string; icon: ReactNode }> = [
+  { title: "Write or speak, any time", body: "Type it or say it out loud, in English or Hindi. Messy is fine. Every word is kept in your journal.", icon: <IconPencil className={icon} /> },
+  { title: "Let it out in the moment", body: "Before an interview, mid argument, after hard news: a box to say what's going on, then a Pause to settle you.", icon: <IconMic className={icon} /> },
+  { title: "Feel lighter", body: "Just let it out and close the app, or let Inner Pause shape a Pause around what you said.", icon: <IconFeather className={icon} /> },
+  { title: "Private to you", body: "Your journal is yours. Nobody else reads it, and there are no ads inside.", icon: <IconShield className={icon} /> },
+];
+
+function LetItOutSection() {
+  return (
+    <section id="journal" aria-labelledby="journal-title" className="scroll-mt-6 grid items-center gap-8 md:grid-cols-[0.9fr_1.1fr] md:gap-14">
+      <div className="mx-auto w-[min(64vw,15.5rem)] md:order-1 md:w-[17rem]">
+        <div className="overflow-hidden rounded-[2rem] border-[5px] shadow-xl" style={{ borderColor: "#1d1b4c", background: "#1d1b4c" }}>
+          <Image src="/landing/app-tell.webp" alt="Writing or speaking what's on your mind in Inner Pause" width={600} height={1298} sizes="(min-width: 768px) 17rem, 64vw" className="h-auto w-full rounded-[1.6rem]" />
+        </div>
+      </div>
+      <div className="md:order-2">
+        <p className="ds-label text-center uppercase md:text-left" style={{ color: "var(--ds-accent)" }}>
+          Journal and let it out
+        </p>
+        <h2 id="journal-title" className="ds-display mt-2 text-center text-[1.75rem] leading-tight sm:text-[2rem] md:text-left">
+          Get it out of your head
+        </h2>
+        <p className="mt-3 text-center text-[0.98rem] leading-7 md:text-left" style={{ color: "var(--ds-text-secondary)" }}>
+          Some days you don&rsquo;t need advice. You need somewhere to put it all. Inner Pause is a private journal you can write or speak into, whenever it builds up.
+        </p>
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+          {LET_IT_OUT.map((item) => (
+            <li key={item.title} className="ds-card px-4 py-4">
+              <span className="grid h-10 w-10 place-items-center rounded-full" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }} aria-hidden="true">
+                {item.icon}
+              </span>
+              <p className="ds-h3 mt-3">{item.title}</p>
+              <p className="mt-1 text-[0.86rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
+                {item.body}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

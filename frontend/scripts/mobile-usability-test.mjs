@@ -23,7 +23,7 @@ const THEMES = ["light", "dark"];
 // Every screen people can reach. `full` screens are checked closely.
 const ROUTES = [
   "/", "/moments", "/practice", "/practice/anxiety", "/practice/confidence", "/practice/focus", "/practice/reactivity", "/practice/sleep",
-  "/journey", "/profile", "/profile/account", "/profile/calendar", "/profile/help", "/profile/notifications", "/profile/pass",
+  "/journey", "/profile", "/profile/account", "/profile/help", "/profile/notifications", "/profile/pass",
   "/profile/preferences", "/profile/privacy", "/about", "/chakras", "/chakras/heart", "/chakras/root", "/tell", "/tell?mode=speak",
   "/entry", "/offline", "/privacy-policy", "/terms", "/refund-policy", "/auth", "/auth/reset-password", "/pause/calm",
   "/install", "/profile/report-bug", "/admin", "/guide", "/welcome",

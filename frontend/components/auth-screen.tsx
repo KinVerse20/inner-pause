@@ -10,6 +10,8 @@ import { Reveal } from "@/components/reveal";
 import { applyServerAccount } from "@/lib/account-store";
 import { login, requestPasswordReset, signup } from "@/lib/auth-client";
 import { syncJournalNow } from "@/lib/journal-sync";
+import { claimLocalDataFor } from "@/lib/privacy-controls";
+import { VerifyEmail } from "@/components/verify-email";
 import { connectPendingReminder } from "@/lib/programme-notifications";
 import { setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
 import { track } from "@/lib/analytics";
@@ -25,7 +27,8 @@ export function AuthScreen() {
   const redirectTo = requested.startsWith("/") && !requested.startsWith("//") && !requested.startsWith("/\\") ? requested : "/";
   const routeMessage = searchParams.get("message");
   // Entry's "I have an account" opens straight on sign-in.
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">(searchParams.get("mode") === "login" ? "login" : "signup");
+  const startMode = searchParams.get("mode");
+  const [mode, setMode] = useState<"login" | "signup" | "forgot" | "verify">(startMode === "login" ? "login" : startMode === "verify" ? "verify" : "signup");
   // The form shows straight away: one tap fewer between the ad and the Pause.
   const [providers, setProviders] = useState<Providers>({ google: null, apple: null });
   const googleRef = useRef<HTMLDivElement>(null);
@@ -40,7 +43,10 @@ export function AuthScreen() {
   const [status, setStatus] = useState(routeMessage ?? "");
   const [error, setError] = useState("");
 
-  const rememberUser = (user: { id: string; email: string; fullName: string }) => {
+  const rememberUser = (user: { id: string; email: string; fullName: string }, newAccount = false) => {
+    // Another account's journal, Moments and Pauses on this phone go first,
+    // before anything syncs (lib/privacy-controls.ts claimLocalDataFor).
+    claimLocalDataFor(user.id, { newAccount });
     setMvpAuthenticatedUser(user.id);
     // Signed in means past Entry too, so Home doesn't send them back to it.
     upsertProfile({ fullName: user.fullName, email: user.email, onboardingCompleted: true });
@@ -53,7 +59,7 @@ export function AuthScreen() {
   const finishSignIn = (user: Awaited<ReturnType<typeof signup>>, created: boolean, method: string) => {
     if (created) track("sign_up", { with_phone: false, method }, { eventId: `signup-${user.id}` });
     else track("login", { method });
-    rememberUser(user);
+    rememberUser(user, created);
     router.replace(redirectTo ?? "/");
     router.refresh();
   };
@@ -138,7 +144,12 @@ export function AuthScreen() {
       if (mode === "signup") {
         const user = await signup({ email, password, fullName: name, phone: phone.trim(), whatsappOptIn: Boolean(phone.trim()) && whatsappOptIn });
         track("sign_up", { with_phone: Boolean(phone.trim()), method: "email" }, { eventId: `signup-${user.id}` });
-        rememberUser(user);
+        rememberUser(user, true);
+        // The code from the email comes next, before the free Pause.
+        if (user.emailVerified === false) {
+          setMode("verify");
+          return;
+        }
         router.replace(redirectTo ?? "/");
         router.refresh();
         return;
@@ -156,6 +167,8 @@ export function AuthScreen() {
     }
   };
 
+
+  if (mode === "verify") return <VerifyEmail redirectTo={redirectTo} onStartAgain={() => setMode("signup")} />;
 
   const headline = mode === "forgot" ? "Reset password" : mode === "login" ? "Welcome back" : "Create your account";
   const subhead =

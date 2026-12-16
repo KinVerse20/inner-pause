@@ -104,14 +104,11 @@ export function YouPreferencesScreen() {
               checked={preferences.soundAmbientEnabled}
               onChange={(value) => set({ soundAmbientEnabled: value })}
             />
-            {/* Spoken guidance isn't built yet: shown, but not offered as a
-                switch that would do nothing. */}
             <PreferenceToggleRow
               label="Voice guidance"
-              description="Spoken cues during playback. Coming soon"
-              checked={false}
-              disabled
-              onChange={() => {}}
+              description="A gentle voice says the guide's words, so you can keep your eyes closed"
+              checked={preferences.soundVoiceGuidanceEnabled}
+              onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
             />
             <PreferenceToggleRow
               label="Frequency"

@@ -13,6 +13,7 @@ export const ANALYTICS_EVENTS = [
   // Sign up and in
   "sign_up_started", // the sign up form was opened (from)
   "sign_up", // created an account (method, with_phone)
+  "email_verified", // entered the code from the email (before the free Pause)
   "login", // signed in (method)
   // The free Pause
   "trial_started", // older accounts: confirmed their 3 free days
@@ -37,6 +38,7 @@ export const ANALYTICS_EVENTS = [
   "purchase",
   // Notifications
   "notification_permission", // granted / denied / default
+  "notifications_enabled", // the main switch turned on in Settings → Notifications
   "notification_opened", // a reminder was tapped
   "notification_sent", // server: the push service accepted a reminder (kind)
   "notification_failed", // server: a reminder couldn't be sent (reason: gone / failed)

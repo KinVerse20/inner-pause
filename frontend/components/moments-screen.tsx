@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useState, ViewTransition } from "react";
 
 import { MomentEmblem } from "@/components/moment-emblem";
+import { MomentLetItOut, type LetOutKept } from "@/components/moment-let-it-out";
+import { MomentReminderPlanner } from "@/components/moment-reminder-planner";
 import { OutcomeEmblem } from "@/components/outcome-emblem";
 import { IconChevronDown, IconChevronRight, IconMic, IconPencil, IconSignpost } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
@@ -12,6 +14,7 @@ import { ReturnToMeBanner } from "@/components/return-to-me-banner";
 import { TileMotif } from "@/components/tile-motif";
 import {
   composeBigMomentPause,
+  MODE_DURATION_SECONDS,
   getSituationOptions,
   SITUATIONS_SHOWN_FIRST,
   type BigMomentMode,
@@ -20,6 +23,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import { createMomentRecord } from "@/lib/moment-storage";
 import { createPauseRecord } from "@/lib/pause-storage";
+import { linkTellEntryToMoment, linkTellEntryToPause } from "@/lib/tell-storage";
 import { computeInitialReturnToMeState } from "@/lib/return-to-me";
 import { vtName } from "@/lib/view-transition";
 
@@ -46,13 +50,27 @@ const MODE_HEADLINE: Record<BigMomentMode, string> = {
   after: "What just happened?",
 };
 
+const LET_OUT_INTRO: Record<BigMomentMode, string> = {
+  before: "What's on your mind about it? Write it or say it. Putting the worry into words makes it smaller. Nobody else reads it.",
+  during: "Say what's happening, however it comes. Getting it out of your head gives you room to breathe. Nobody else reads it.",
+  after: "Get it off your chest, however it comes. Just letting it out does half the work. Nobody else reads it.",
+};
+
 type View = { kind: "modes" } | { kind: "mode"; mode: BigMomentMode } | { kind: "explore" };
 
 export function MomentsScreen() {
   const router = useRouter();
-  const [view, setView] = useState<View>({ kind: "modes" });
+  const params = useSearchParams();
+  // /moments?mode=before opens a mode directly (the planned-Moment notification does).
+  const [view, setView] = useState<View>(() => {
+    const wanted = params.get("mode");
+    return wanted === "before" || wanted === "during" || wanted === "after" ? { kind: "mode", mode: wanted } : { kind: "modes" };
+  });
   const [showAll, setShowAll] = useState(false);
   const [startingKey, setStartingKey] = useState<string | null>(null);
+  // What was let out here: stays on screen across Moments' views, and goes
+  // with the Pause started next (its Moment keeps the words).
+  const [letOut, setLetOut] = useState<LetOutKept | null>(null);
 
   // A transition, so a mode card grows into the mode's header panel and
   // shrinks back on the way out (lib/view-transition.ts).
@@ -74,14 +92,19 @@ export function MomentsScreen() {
     setStartingKey(`${modeId}:${situation?.id ?? "none"}`);
     const definition = composeBigMomentPause(modeId, { situationId: situation?.id ?? null });
     const record = createPauseRecord(definition);
-    if (situation) {
-      createMomentRecord({
+    if (situation || letOut) {
+      const created = createMomentRecord({
         mode: modeId,
-        situationId: situation.id,
-        situationLabel: situation.label,
+        situationId: situation?.id ?? null,
+        situationLabel: situation?.label ?? null,
         linkedPauseRecordId: record.id,
+        expression: letOut?.text,
         returnToMe: computeInitialReturnToMeState(modeId, true),
       });
+      for (const entryId of letOut?.entryIds ?? []) {
+        linkTellEntryToMoment(entryId, created.id);
+        linkTellEntryToPause(entryId, record.id);
+      }
     }
     router.push(`/pause/player?session=${record.id}`);
   };
@@ -98,6 +121,34 @@ export function MomentsScreen() {
           </div>
 
           <ReturnToMeBanner />
+
+          <MomentLetItOut kept={letOut} onKept={setLetOut} />
+          {letOut ? (
+            <section aria-labelledby="settle-title" className="ds-settle -mt-2 space-y-2.5">
+              <h2 id="settle-title" className="ds-h3">
+                Now settle with a Pause
+              </h2>
+              <div className="grid gap-2">
+                {modes.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={startingKey !== null}
+                    onClick={() => startPause(item.id, null)}
+                    className="ds-card ds-tap flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                  >
+                    <span>
+                      <span className="block text-[0.95rem] font-semibold">{item.label}</span>
+                      <span className="block text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                        {startingKey === `${item.id}:none` ? "Starting your Pause" : `${item.purpose} · ${MODE_DURATION_SECONDS[item.id] / 60} min`}
+                      </span>
+                    </span>
+                    <IconChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ds-text-muted)" }} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <section aria-label="Choose when" className="grid grid-cols-1 gap-3">
             {modes.map((item) => (
@@ -173,10 +224,18 @@ export function MomentsScreen() {
                     <MomentEmblem mode={mode.id} tone={mode.tone} className="h-16 w-16" />
                     <h1 className="ds-display mt-2 text-[1.75rem] sm:text-[2rem]">{MODE_HEADLINE[mode.id]}</h1>
                     <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                      Choose what&rsquo;s closest. Your Pause starts right away.
+                      Let it out if you like, then choose what&rsquo;s closest. Your {MODE_DURATION_SECONDS[mode.id] / 60} minute Pause starts right away.
                     </p>
                   </div>
                 </ViewTransition>
+
+                <MomentLetItOut
+                  mode={mode.id}
+                  kept={letOut}
+                  onKept={setLetOut}
+                  title="Let it out first"
+                  intro={LET_OUT_INTRO[mode.id]}
+                />
 
                 <section aria-label="Choose a moment">
                   <div className="ds-card divide-y divide-[color:var(--ds-border)] overflow-hidden">
@@ -206,10 +265,12 @@ export function MomentsScreen() {
                   ) : null}
                 </section>
 
+                {mode.id === "before" ? <MomentReminderPlanner /> : null}
+
                 <section aria-labelledby="moment-tell-title" className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: "var(--ds-accent-soft)" }}>
-                  <h2 id="moment-tell-title" className="ds-h3">Not quite it?</h2>
+                  <h2 id="moment-tell-title" className="ds-h3">Your moment isn&rsquo;t listed?</h2>
                   <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                    Say it or write it in your own words.
+                    Describe it in your own words and Inner Pause will find the right Pause for it.
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2.5">
                     <Link href={`/tell?momentMode=${mode.id}`} className="ds-outlined" style={{ borderColor: "transparent" }} onClick={() => haptic("tap")}>

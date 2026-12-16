@@ -3,6 +3,7 @@
 import { track } from "@/lib/analytics";
 import { apiFetch } from "@/lib/api";
 import { inAppBrowser, installPlatform, iosVersion, isStandalone } from "@/lib/install-prompt";
+import type { NotificationKind } from "@/lib/notification-preferences";
 import { activeProgramme, readProgrammeState, writeProgrammeState } from "@/lib/programme-storage";
 
 // Daily Practice reminders by web push (Kinverse's feature, on our backend:
@@ -235,7 +236,7 @@ export async function updateReminderTask(request: ReminderRequest) {
   }
 }
 
-/** Stops this device's reminder (a finished path, Practice notifications off). */
+/** Stops this device's Practice reminder (a finished path). Its other notifications carry on. */
 export async function disableProgrammeReminder() {
   window.localStorage.removeItem(PENDING_KEY);
   if (!notificationSupport()) return;
@@ -248,22 +249,23 @@ export async function disableProgrammeReminder() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ endpoint: subscription.endpoint }),
     }).catch(() => undefined);
-    await subscription.unsubscribe();
   } catch {
     // Nothing more to stop.
   }
 }
 
 /**
- * You → Notifications → Practice: off stops this device's reminder; on
- * brings it back for the path you're on, if it had one.
+ * You → Notifications → Practice reminder: the server stops or resumes that
+ * kind; on also reconnects the path you're on, if it had a reminder.
  */
 export async function followPracticeNotificationsSetting(enabled: boolean) {
-  if (!enabled) return disableProgrammeReminder();
+  const result = await changeNotificationSettings({ kinds: { practice: enabled } });
+  if (!enabled) return result;
   const current = activeProgramme(readProgrammeState());
-  if (!current || current.status !== 'active') return;
-  if (!notificationSupport() || Notification.permission !== 'granted') return;
-  await enableProgrammeReminder({ pathId: current.issueId, reminderTime: current.reminderTime }).catch(() => undefined);
+  if (current && current.status === 'active' && notificationSupport() && Notification.permission === 'granted') {
+    await enableProgrammeReminder({ pathId: current.issueId, reminderTime: current.reminderTime }).catch(() => undefined);
+  }
+  return result;
 }
 
 /** What You → Notifications shows about this device, all of it checked live. */
@@ -276,6 +278,8 @@ export interface PushStatus {
   signedIn: boolean;
   /** The browser holds a push subscription for Inner Pause. */
   subscribed: boolean;
+  /** This device's settings as the server has them (null: not connected yet). */
+  device: DeviceSettings | null;
   /** This device's Practice reminder as the server has it. */
   reminder: {
     active: boolean;
@@ -285,6 +289,23 @@ export interface PushStatus {
     timezone: string;
     details: boolean;
   } | null;
+}
+
+export interface PlannedMomentReminder {
+  id: string;
+  at: string;
+  label: string | null;
+}
+
+export interface DeviceSettings {
+  active: boolean;
+  /** The main switch. */
+  enabled: boolean;
+  kinds: Record<NotificationKind, boolean>;
+  gentleTime: string;
+  eveningTime: string;
+  details: boolean;
+  plannedMoments: PlannedMomentReminder[];
 }
 
 const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -300,10 +321,10 @@ export async function readPushStatus(): Promise<PushStatus> {
       body: JSON.stringify({ endpoint: subscription?.endpoint, timezone: deviceTimeZone() }),
     });
     if (!response.ok) throw new Error('status');
-    const payload = (await response.json()) as { configured: boolean; signedIn: boolean; reminder: PushStatus['reminder'] };
-    return { support, permission, configured: payload.configured, signedIn: payload.signedIn, subscribed: Boolean(subscription), reminder: payload.reminder };
+    const payload = (await response.json()) as { configured: boolean; signedIn: boolean; device?: DeviceSettings | null; reminder: PushStatus['reminder'] };
+    return { support, permission, configured: payload.configured, signedIn: payload.signedIn, subscribed: Boolean(subscription), device: payload.device ?? null, reminder: payload.reminder };
   } catch {
-    return { support, permission, configured: null, signedIn: false, subscribed: Boolean(subscription), reminder: null };
+    return { support, permission, configured: null, signedIn: false, subscribed: Boolean(subscription), device: null, reminder: null };
   }
 }
 
@@ -402,4 +423,100 @@ export async function changeReminder(changes: { reminderTime?: string; details?:
   } catch {
     return { ok: false, message: 'That didn’t save. Check your connection and try again.' };
   }
+}
+
+export type SettingsResult = { ok: boolean; message: string };
+
+/**
+ * You → Notifications → the main switch, on. Asks for permission (this is a
+ * tap), subscribes this browser and tells the server, with the default
+ * kinds. Each step that can fail says what to do in words.
+ */
+export async function enableNotifications(): Promise<SettingsResult> {
+  const support = pushSupport();
+  if (support === 'ios-needs-install') return { ok: false, message: 'On iPhone, add Inner Pause to your Home Screen first, then open it from there and turn this on.' };
+  if (support === 'ios-too-old') return { ok: false, message: 'Notifications need iOS 16.4 or later.' };
+  if (support === 'in-app') return { ok: false, message: 'Open Inner Pause in Safari or Chrome to turn on notifications.' };
+  if (support !== 'ok') return { ok: false, message: 'This browser can’t show notifications.' };
+  const permission = Notification.permission === 'granted' ? 'granted' : await askPermission();
+  if (permission === 'denied') return { ok: false, message: 'Notifications are blocked for Inner Pause. Allow them in your phone or browser settings, then try again.' };
+  if (permission !== 'granted') return { ok: false, message: 'Notifications weren’t allowed, so nothing changed.' };
+  const publicKey = await pushPublicKey();
+  if (!publicKey) return { ok: false, message: 'Inner Pause can’t send notifications just yet. We’re switching them on; please try again soon.' };
+  let subscription: PushSubscription;
+  try {
+    subscription = await deviceSubscriptionWithin(publicKey, TEST_SUBSCRIBE_TIMEOUT_MS);
+  } catch {
+    return { ok: false, message: 'This browser couldn’t connect to its notification service. Try again shortly.' };
+  }
+  try {
+    const response = await apiFetch('/api/practice/notifications/device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: subscription.toJSON(), timezone: deviceTimeZone(), details: reminderDetailsShown() }),
+    });
+    if (response.status === 401) return { ok: false, message: 'Sign in to get notifications.' };
+    if (!response.ok) throw new Error('device');
+    track('notifications_enabled');
+    // A Practice path already running gets its reminder on this device too.
+    const current = activeProgramme(readProgrammeState());
+    if (current && current.status === 'active' && current.reminderEnabled) {
+      await enableProgrammeReminder({ pathId: current.issueId, reminderTime: current.reminderTime }).catch(() => undefined);
+    }
+    return { ok: true, message: 'Notifications are on for this device.' };
+  } catch {
+    return { ok: false, message: 'That didn’t save. Check your connection and try again.' };
+  }
+}
+
+/** Changes this device's settings on the server: main switch, kinds, times, details. */
+export async function changeNotificationSettings(changes: {
+  enabled?: boolean;
+  kinds?: Partial<Record<NotificationKind, boolean>>;
+  gentleTime?: string;
+  eveningTime?: string;
+}): Promise<SettingsResult> {
+  const subscription = await currentSubscription();
+  if (!subscription) return { ok: false, message: 'Turn on notifications on this device first.' };
+  try {
+    const response = await apiFetch('/api/practice/push-subscriptions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint, timezone: deviceTimeZone(), ...changes }),
+    });
+    if (response.status === 404) return { ok: false, message: 'Turn on notifications on this device first.' };
+    if (!response.ok) throw new Error('save');
+    return { ok: true, message: 'Saved.' };
+  } catch {
+    return { ok: false, message: 'That didn’t save. Check your connection and try again.' };
+  }
+}
+
+/** Moments → Coming up: a reminder 15 minutes before a planned Moment. */
+export async function planMomentReminder(at: Date, label: string): Promise<{ ok: true; moment: PlannedMomentReminder } | { ok: false; message: string }> {
+  const subscription = await currentSubscription();
+  if (!subscription) return { ok: false, message: 'Turn on notifications in Settings → Notifications to get a reminder.' };
+  try {
+    const response = await apiFetch('/api/practice/notifications/moments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint, at: at.toISOString(), label }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as { moment?: PlannedMomentReminder; error?: string };
+    if (response.status === 404) return { ok: false, message: 'Turn on notifications in Settings → Notifications to get a reminder.' };
+    if (!response.ok || !payload.moment) return { ok: false, message: payload.error ?? 'That didn’t save. Try again.' };
+    return { ok: true, moment: payload.moment };
+  } catch {
+    return { ok: false, message: 'You seem to be offline. Try again when you’re connected.' };
+  }
+}
+
+export async function removeMomentReminder(id: string) {
+  const subscription = await currentSubscription();
+  if (!subscription) return;
+  await apiFetch('/api/practice/notifications/moments', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: subscription.endpoint, id }),
+  }).catch(() => undefined);
 }

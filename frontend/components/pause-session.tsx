@@ -727,6 +727,21 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     navigator.mediaSession.playbackState = playing ? "playing" : "paused";
   }, [playing, record, finished]);
 
+  // The lock screen's time bar: the whole Pause (10 minutes, a Moment's 3, 5
+  // or 7), not the sound clip looping under it (about 30 seconds), which is
+  // what a phone shows when it isn't told. Set on play and pause, and again
+  // every few seconds so it never drifts from the Pause's own clock.
+  const positionStep = Math.floor(elapsed / 5);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !record || finished) return;
+    const media = navigator.mediaSession;
+    if (typeof media.setPositionState !== "function") return;
+    const duration = Math.max(1, record.durationSeconds);
+    try {
+      media.setPositionState({ duration, position: Math.min(duration, Math.max(0, live.current.elapsed)), playbackRate: 1 });
+    } catch {}
+  }, [record, finished, playing, positionStep]);
+
   const value: PauseSession = {
     record,
     phase,

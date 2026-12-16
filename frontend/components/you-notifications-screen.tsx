@@ -8,17 +8,12 @@ import { PauseShell } from "@/components/pause-shell";
 import { YouScreenHeader } from "@/components/settings-row";
 import { ToggleSwitch } from "@/components/toggle-switch";
 import { installPlatform, isStandalone } from "@/lib/install-prompt";
-import {
-  DEFAULT_NOTIFICATION_PREFERENCES,
-  NOTIFICATION_CATEGORIES,
-  getNotificationPreferences,
-  setCategoryEnabled,
-  subscribeNotificationPreferences,
-  type NotificationPreferencesState,
-} from "@/lib/notification-preferences";
+import { DEFAULT_KINDS, NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notification-preferences";
 import { findProgramme } from "@/lib/programme-data";
 import {
+  changeNotificationSettings,
   changeReminder,
+  enableNotifications,
   followPracticeNotificationsSetting,
   readPushStatus,
   reminderDetailsShown,
@@ -27,11 +22,12 @@ import {
 } from "@/lib/programme-notifications";
 import { activeProgramme, readProgrammeState, type ProgrammeEnrollment } from "@/lib/programme-storage";
 
-// You -> Notifications. Everything here is checked live: what this browser
-// allows, whether Inner Pause's server can send, and what the server has
-// for this device's Practice reminder (lib/programme-notifications.ts).
-// Permission is only ever asked on a tap (the test button, or starting a
-// Practice path), and a "no" is respected.
+// You -> Notifications (founder's feedback, 15 Dec 2026): one main switch,
+// then a switch for each of the five kinds (lib/notification-preferences.ts).
+// Everything is checked live: what this browser allows, whether Inner
+// Pause's server can send, and what the server has for this device
+// (lib/programme-notifications.ts). Permission is only ever asked on a tap,
+// and a "no" is respected.
 
 type Tone = "good" | "warn" | "off";
 
@@ -109,34 +105,27 @@ function deviceRow(status: PushStatus) {
     default:
       if (status.permission === "granted") return { value: "Allowed", tone: "good" as Tone };
       if (status.permission === "denied") return { value: "Blocked", tone: "warn" as Tone, help: unblockHelp() };
-      return { value: "Not asked yet", tone: "off" as Tone, help: "Your browser asks when you send a test or start a Practice path." };
+      return { value: "Not asked yet", tone: "off" as Tone, help: "Your phone asks when you turn notifications on." };
   }
 }
 
-function serverRow(status: PushStatus, enrollment: ProgrammeEnrollment | null) {
-  if (status.configured === null) return { value: "Couldn't check", tone: "off" as Tone, help: "You seem to be offline." };
-  if (!status.configured) return { value: "Not switched on yet", tone: "off" as Tone, help: "Inner Pause isn't sending reminders yet." };
-  if (!status.signedIn) return { value: "Sign in first", tone: "off" as Tone };
-  if (status.support !== "ok" || status.permission !== "granted") return { value: "Off", tone: "off" as Tone };
-  if (status.reminder?.active && status.subscribed) {
-    return { value: `Daily at ${status.reminder.reminderTime}`, tone: "good" as Tone, help: `In your time zone (${status.reminder.timezone}).` };
-  }
-  if (status.reminder && !status.reminder.active) {
-    return { value: "Disconnected", tone: "warn" as Tone, help: "This device stopped taking notifications. Send a test to connect it again." };
-  }
-  if (enrollment) return { value: "Not connected", tone: "warn" as Tone, help: "Turn on Practice below to get your daily reminder here." };
-  return { value: "None yet", tone: "off" as Tone, help: "Reminders come with a Practice path." };
+/** Why the main switch can't be turned on here, in words; null when it can. */
+function blockedReason(status: PushStatus): string | null {
+  if (status.configured === null) return "You seem to be offline. Connect, then come back here.";
+  if (status.support !== "ok") return null; // The device row explains it.
+  if (status.configured === false) return "Inner Pause can't send notifications just yet. We're switching them on; this will work soon.";
+  if (!status.signedIn) return "Sign in to get notifications.";
+  return null;
 }
+
+const label = "px-1 text-[0.75rem] font-semibold uppercase tracking-[0.06em]";
 
 export function YouNotificationsScreen() {
-  // SSR-safe defaults first, real values read after mount (see
-  // components/you-preferences-screen.tsx for why).
-  const [preferences, setPreferences] = useState<NotificationPreferencesState>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [enrollment, setEnrollment] = useState<ProgrammeEnrollment | null>(null);
   const [details, setDetails] = useState(false);
   const [time, setTime] = useState("20:00");
-  const [busy, setBusy] = useState<"" | "test" | "time" | "details" | "practice">("");
+  const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -144,10 +133,9 @@ export function YouNotificationsScreen() {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPreferences(getNotificationPreferences());
     const current = activeProgramme(readProgrammeState());
     const active = current && current.status === "active" ? current : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setEnrollment(active);
     if (active) setTime(active.reminderTime);
     setDetails(reminderDetailsShown());
@@ -157,12 +145,33 @@ export function YouNotificationsScreen() {
       if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
-    const unsubscribe = subscribeNotificationPreferences(() => setPreferences(getNotificationPreferences()));
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      unsubscribe();
-    };
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
+
+  const run = async (key: string, work: () => Promise<{ ok: boolean; message: string } | void>, quietOnSuccess = false) => {
+    setBusy(key);
+    setNotice(null);
+    const result = await work();
+    if (result && (!result.ok || !quietOnSuccess)) setNotice({ ok: result.ok, text: result.message });
+    setBusy("");
+    void refresh();
+  };
+
+  const device = status ? deviceRow(status) : null;
+  const blocked = status ? blockedReason(status) : null;
+  const on = Boolean(status && status.permission === "granted" && status.subscribed && status.device?.active && status.device.enabled);
+  const kinds = status?.device?.kinds ?? DEFAULT_KINDS;
+  const canSwitch = Boolean(status && status.support === "ok" && !blocked && status.permission !== "denied");
+  const pathName = enrollment ? (findProgramme(enrollment.issueId)?.title ?? "Practice") : null;
+
+  const toggleMain = (next: boolean) =>
+    run("main", () => (next ? enableNotifications() : changeNotificationSettings({ enabled: false })), !next);
+  const toggleKind = (kind: NotificationKind, next: boolean) =>
+    run(kind, () => (kind === "practice" ? followPracticeNotificationsSetting(next) : changeNotificationSettings({ kinds: { [kind]: next } })), true);
+  const saveKindTime = (field: "gentleTime" | "eveningTime", value: string) => {
+    if (!/^\d{2}:\d{2}$/.test(value)) return;
+    void run(field, () => changeNotificationSettings({ [field]: value }), true);
+  };
 
   const runTest = async () => {
     setBusy("test");
@@ -173,36 +182,10 @@ export function YouNotificationsScreen() {
     void refresh();
   };
 
-  const saveTime = async () => {
-    setBusy("time");
-    setNotice(null);
-    const result = await changeReminder({ reminderTime: time });
-    setNotice({ ok: result.ok, text: result.message });
-    setBusy("");
-    void refresh();
-  };
-
   const toggleDetails = async (next: boolean) => {
     setDetails(next);
-    setBusy("details");
-    const result = await changeReminder({ details: next });
-    if (!result.ok) setNotice({ ok: false, text: result.message });
-    setBusy("");
+    await run("details", () => changeReminder({ details: next }), true);
   };
-
-  const togglePractice = async (next: boolean) => {
-    setCategoryEnabled("practice", next);
-    setBusy("practice");
-    await followPracticeNotificationsSetting(next);
-    setBusy("");
-    void refresh();
-  };
-
-  const device = status ? deviceRow(status) : null;
-  const server = status ? serverRow(status, enrollment) : null;
-  const canTest = status?.support === "ok" && status.permission !== "denied" && status.configured !== false;
-  const pathName = enrollment ? (findProgramme(enrollment.issueId)?.title ?? "Practice") : null;
-  const laterCategories = NOTIFICATION_CATEGORIES.filter((category) => category.id !== "practice");
 
   return (
     <PauseShell>
@@ -210,120 +193,158 @@ export function YouNotificationsScreen() {
         <YouScreenHeader title="Notifications" Icon={IconBell} tone="var(--ds-outcome-confidence)" />
 
         <section className="space-y-2">
-          <h2 className="px-1 text-[0.75rem] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--ds-text-muted)" }}>
+          <h2 className={label} style={{ color: "var(--ds-text-muted)" }}>
             This device
           </h2>
           <div className="rounded-[var(--ds-radius-md)] px-4 py-1.5" style={{ background: "var(--ds-surface)" }}>
-            {status && device && server ? (
-              <div className="divide-y" style={{ borderColor: "var(--ds-border)" }}>
-                <StatusRow label="Notifications" value={device.value} tone={device.tone} help={device.help} />
-                <StatusRow label="Practice reminder" value={server.value} tone={server.tone} help={server.help} />
-              </div>
+            {status && device ? (
+              <>
+                <div className="flex items-center gap-3 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.95rem] font-semibold">Notifications</span>
+                    <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                      {on ? "On for this device. Choose which ones below." : "Off. Turn on to choose which ones you get."}
+                    </span>
+                  </span>
+                  <ToggleSwitch checked={on} onChange={toggleMain} label="Notifications" disabled={busy === "main" || (!on && !canSwitch)} />
+                </div>
+                <div className="border-t" style={{ borderColor: "var(--ds-border)" }}>
+                  <StatusRow label="This phone or browser" value={device.value} tone={device.tone} help={device.help} />
+                </div>
+                {blocked ? (
+                  <p className="border-t py-2.5 text-[0.8rem]" style={{ borderColor: "var(--ds-border)", color: "var(--ds-text-secondary)" }}>
+                    {blocked}
+                  </p>
+                ) : null}
+                {busy === "main" ? (
+                  <p className="pb-2.5 text-[0.78rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                    Connecting this device. The first time can take up to half a minute.
+                  </p>
+                ) : null}
+              </>
             ) : (
               <p className="py-3 text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
                 Checking this device…
               </p>
             )}
-            <div className="pb-3 pt-1.5">
-              <button
-                type="button"
-                onClick={runTest}
-                disabled={!canTest || busy === "test"}
-                className="ds-tap min-h-11 w-full rounded-full border px-4 text-sm font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-                style={{ borderColor: "var(--ds-border)" }}
-              >
-                {busy === "test" ? "Sending…" : status?.support === "ok" && status.permission === "default" ? "Allow and send a test notification" : "Send a test notification"}
-              </button>
-            </div>
           </div>
           <p role="status" aria-live="polite" className="min-h-[1.2em] px-1 text-[0.8rem]" style={{ color: notice && !notice.ok ? "var(--ds-error)" : "var(--ds-text-secondary)" }}>
             {notice?.text ?? ""}
           </p>
         </section>
 
-        <section className="space-y-2">
-          <h2 className="px-1 text-[0.75rem] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--ds-text-muted)" }}>
-            Practice reminder
-          </h2>
-          <div className="rounded-[var(--ds-radius-md)] px-4 py-1" style={{ background: "var(--ds-surface)" }}>
-            <div className="flex items-center gap-3 py-3">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[0.9rem] font-medium">Daily reminder</span>
-                <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                  {pathName ? `For your ${pathName} path.` : "Help continue a chosen practice."}
-                </span>
-              </span>
-              <ToggleSwitch checked={preferences.categories.practice} onChange={togglePractice} label="Practice reminders" disabled={busy === "practice"} />
-            </div>
+        {on && status?.device ? (
+          <>
+            <section className="space-y-2">
+              <h2 className={label} style={{ color: "var(--ds-text-muted)" }}>
+                What to send
+              </h2>
+              <div className="divide-y rounded-[var(--ds-radius-md)] px-4 py-1" style={{ background: "var(--ds-surface)", borderColor: "var(--ds-border)" }}>
+                {NOTIFICATION_KINDS.map((kind) => (
+                  <div key={kind.id} className="py-3">
+                    <div className="flex items-center gap-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[0.9rem] font-medium">{kind.label}</span>
+                        <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                          {kind.id === "practice" && pathName ? `For your ${pathName} path.` : kind.description}
+                        </span>
+                      </span>
+                      <ToggleSwitch checked={kinds[kind.id]} onChange={(next) => toggleKind(kind.id, next)} label={kind.label} disabled={busy === kind.id} />
+                    </div>
+                    {kind.time && kinds[kind.id] ? (
+                      <div className="mt-2 flex items-center gap-3">
+                        <label htmlFor={`time-${kind.id}`} className="min-w-0 flex-1 text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                          At
+                        </label>
+                        <input
+                          id={`time-${kind.id}`}
+                          type="time"
+                          defaultValue={status.device![kind.time]}
+                          onChange={(event) => saveKindTime(kind.time!, event.target.value)}
+                          className="min-h-11 rounded-[var(--ds-radius-sm)] border px-3 text-sm"
+                          style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}
+                        />
+                      </div>
+                    ) : null}
+                    {kind.id === "practice" && kinds.practice ? (
+                      enrollment ? (
+                        <div className="mt-2 flex items-center gap-3">
+                          <label htmlFor="reminder-time" className="min-w-0 flex-1 text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                            At
+                          </label>
+                          <input
+                            id="reminder-time"
+                            type="time"
+                            value={time}
+                            onChange={(event) => setTime(event.target.value)}
+                            className="min-h-11 rounded-[var(--ds-radius-sm)] border px-3 text-sm"
+                            style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => run("time", () => changeReminder({ reminderTime: time }))}
+                            disabled={busy === "time" || !time || time === enrollment.reminderTime}
+                            className="ds-tap min-h-11 rounded-full px-4 text-sm font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                            style={{ background: "var(--ds-accent)", color: "var(--ds-accent-on)" }}
+                          >
+                            {busy === "time" ? "Saving…" : "Save"}
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="mt-1.5 text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
+                          Starts when you begin a{" "}
+                          <Link href="/practice" className="underline">
+                            Practice path
+                          </Link>
+                          .
+                        </p>
+                      )
+                    ) : null}
+                    {kind.id === "moments" && kinds.moments ? (
+                      <p className="mt-1.5 text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
+                        Plan one in{" "}
+                        <Link href="/moments?mode=before" className="underline">
+                          Moments → Coming up
+                        </Link>
+                        {status.device!.plannedMoments.length ? ` · ${status.device!.plannedMoments.length} planned` : ""}.
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </section>
 
-            {enrollment ? (
-              <>
-                <div className="flex items-center gap-3 border-t py-3" style={{ borderColor: "var(--ds-border)" }}>
-                  <label htmlFor="reminder-time" className="min-w-0 flex-1 text-[0.9rem] font-medium">
-                    Time
-                  </label>
-                  <input
-                    id="reminder-time"
-                    type="time"
-                    value={time}
-                    onChange={(event) => setTime(event.target.value)}
-                    className="min-h-11 rounded-[var(--ds-radius-sm)] border px-3 text-sm"
-                    style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}
-                  />
-                  <button
-                    type="button"
-                    onClick={saveTime}
-                    disabled={busy === "time" || !time || time === enrollment.reminderTime}
-                    className="ds-tap min-h-11 rounded-full px-4 text-sm font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-                    style={{ background: "var(--ds-accent)", color: "var(--ds-accent-on)" }}
-                  >
-                    {busy === "time" ? "Saving…" : "Save"}
-                  </button>
-                </div>
-                <div className="flex items-center gap-3 border-t py-3" style={{ borderColor: "var(--ds-border)" }}>
+            <section className="space-y-2">
+              <h2 className={label} style={{ color: "var(--ds-text-muted)" }}>
+                Privacy and testing
+              </h2>
+              <div className="rounded-[var(--ds-radius-md)] px-4 py-1" style={{ background: "var(--ds-surface)" }}>
+                <div className="flex items-center gap-3 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.9rem] font-medium">Show details on the lock screen</span>
                     <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
                       {details
-                        ? "Reminders name your path and ask about the day's task."
-                        : "Reminders just say “A few quiet minutes are ready for you”, so nobody else learns what you're working on."}
+                        ? "Notifications name your path or the Moment you planned."
+                        : "Notifications stay general (“A few quiet minutes are ready for you”), so nobody else learns what they're about."}
                     </span>
                   </span>
                   <ToggleSwitch checked={details} onChange={toggleDetails} label="Show details on the lock screen" disabled={busy === "details"} />
                 </div>
-              </>
-            ) : (
-              <p className="border-t py-3 text-[0.8rem]" style={{ borderColor: "var(--ds-border)", color: "var(--ds-text-secondary)" }}>
-                You pick a reminder time when you start a{" "}
-                <Link href="/practice" className="underline">
-                  Practice path
-                </Link>
-                .
-              </p>
-            )}
-          </div>
-        </section>
-
-        <section className="space-y-2">
-          <h2 className="px-1 text-[0.75rem] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--ds-text-muted)" }}>
-            Coming later
-          </h2>
-          <div className="rounded-[var(--ds-radius-md)] px-4 py-2" style={{ background: "var(--ds-surface)" }}>
-            {laterCategories.map((category) => (
-              <div key={category.id} className="py-2">
-                <span className="block text-[0.85rem] font-medium" style={{ color: "var(--ds-text-secondary)" }}>
-                  {category.label}
-                </span>
-                <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
-                  {category.description}
-                </span>
+                <div className="border-t pb-3 pt-3" style={{ borderColor: "var(--ds-border)" }}>
+                  <button
+                    type="button"
+                    onClick={runTest}
+                    disabled={busy === "test"}
+                    className="ds-tap min-h-11 w-full rounded-full border px-4 text-sm font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                    style={{ borderColor: "var(--ds-border)" }}
+                  >
+                    {busy === "test" ? "Sending…" : "Send a test notification"}
+                  </button>
+                </div>
               </div>
-            ))}
-            <p className="pb-1 pt-1 text-[0.74rem]" style={{ color: "var(--ds-text-muted)" }}>
-              These aren&apos;t sent yet. When they are, you&apos;ll switch each one on here.
-            </p>
-          </div>
-        </section>
+            </section>
+          </>
+        ) : null}
       </div>
     </PauseShell>
   );

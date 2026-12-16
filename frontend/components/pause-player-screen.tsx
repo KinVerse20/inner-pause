@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, ViewTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useState, ViewTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, stopAt, TRIAL_DAYS } from "@inner-pause/shared";
@@ -9,7 +9,7 @@ import { BreathCountdown, BreathingGuide, breathVisual, countVisual, ThoughtCard
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { BeforePauseHelps, NowHealing } from "@/components/pause-helps";
-import { LetItOutOffer, LetItOutPanel, type LetOutMode } from "@/components/let-it-out";
+import { LetItOutKept, LetItOutOffer, LetItOutPanel, type LetOutMode } from "@/components/let-it-out";
 import { useVoiceTranscription } from "@/lib/use-voice-transcription";
 import { IconCheck, IconChevronDown, IconClose, IconPauseGlyph, IconPencil, IconPlayGlyph, IconRestart, IconSliders, IconVolumeOff, IconVolumeOn } from "@/components/pause-icons";
 import { CENTRE_NAME, formatTime, plainTitle, usePauseSession } from "@/components/pause-session";
@@ -21,9 +21,11 @@ import { createTellEntry, linkTellEntryToMoment, linkTellEntryToPause, NOT_ROUTE
 import { createMomentRecord, listMomentRecords, updateMomentRecord, type MomentRecord } from "@/lib/moment-storage";
 import { computeInitialReturnToMeState } from "@/lib/return-to-me";
 import { resumeAt } from "@/lib/listening";
-import { completePauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, type PauseFeedback } from "@/lib/pause-storage";
+import { completePauseRecord, createPauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, type PauseFeedback } from "@/lib/pause-storage";
+import { MOMENT_EXTRA_SECONDS } from "@/lib/big-moment-engine";
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
+import { useVoiceGuidance } from "@/lib/voice-guidance";
 import { rupees } from "@/lib/pass-summary";
 import { getTrial } from "@/lib/entitlements";
 import { freePauseFinished, isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
@@ -91,6 +93,12 @@ export function PausePlayerScreen() {
   // on to the "first Pause done" screen (install, then the Pass).
   const [freePauseId, setFreePauseId] = useState<string | null>(null);
 
+  // A new account confirms its email before the free Pause: to the code, then back here.
+  const confirmEmailFirst = (id: string) => {
+    markPageTransition("hold");
+    router.replace(`/auth?mode=verify&redirectTo=${encodeURIComponent(`/pause/player?session=${id}`)}`);
+  };
+
   const checkFreePause = (id: string) => {
     setCheckingFree({ id, offline: false });
     void startTrial(id).then(({ result, reason }) => {
@@ -101,6 +109,10 @@ export function PausePlayerScreen() {
       setCheckingFree(null);
       if (result === "sign-in") {
         setLocked("sign-in");
+        return;
+      }
+      if (result === "used-up" && reason === "verify-email") {
+        confirmEmailFirst(id);
         return;
       }
       if (result === "used-up") {
@@ -157,12 +169,33 @@ export function PausePlayerScreen() {
   const { phase, elapsed, playing, muted, audioError, frequencyOn, undertone, builtIn } = session;
   const builtInSound = builtIn ? findBuiltInSound(session.builtInSoundId ?? record?.builtInSoundId) : undefined;
 
-  // A Moment (coming up, just happened) offers letting it out, inside the
-  // Pause that's already running. Happening now doesn't: it's for the moment itself.
+  // The guided journey (lib/breath-journey.ts): the Pause's own words are
+  // what it says while resting, so there's one voice, not two. Spoken as
+  // well as shown (lib/voice-guidance.ts), unless the voice is off.
+  const journey = useMemo(
+    () => (record ? buildJourney(record.durationSeconds, record.playbackCues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean)) : []),
+    [record],
+  );
+  const [voiceOn, setVoiceOn] = useState(true);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVoiceOn(getPreferences().soundVoiceGuidanceEnabled !== false);
+  }, []);
+  const toggleVoice = () => {
+    haptic("tap");
+    const next = !voiceOn;
+    setVoiceOn(next);
+    updatePreferences({ soundVoiceGuidanceEnabled: next });
+  };
+  useVoiceGuidance({ journey, elapsed, playing: phase === "playing" && playing && !muted && !breathCount, enabled: voiceOn });
+
+  // Every Moment (coming up, happening now, just happened) offers letting it
+  // out, inside the Pause that's already running. What was let out stays on
+  // screen afterwards (letting it out is half of settling), with Add more.
   const [letOut, setLetOut] = useState<LetOutMode | null>(null);
-  const [letOutDone, setLetOutDone] = useState(false);
   const momentMode = moment?.mode ?? record?.momentMode;
-  const offerLetOut = phase === "playing" && (momentMode === "before" || momentMode === "after") && !letOutDone;
+  const letOutKept = moment?.expression?.trim() ?? "";
+  const offerLetOut = phase === "playing" && Boolean(momentMode);
 
   // What was let out stays with the Moment: in the journal, and as the
   // words on its polaroid in Journey. Nothing is analysed.
@@ -181,10 +214,11 @@ export function PausePlayerScreen() {
     linkTellEntryToPause(entry.id, record.id);
     if (moment) {
       const current = listMomentRecords().find((item) => item.id === moment.id) ?? moment;
-      updateMomentRecord(moment.id, { expression: current.expression ? `${current.expression}
+      const updated = updateMomentRecord(moment.id, { expression: current.expression ? `${current.expression}
 
 ${text}` : text });
       linkTellEntryToMoment(entry.id, moment.id);
+      if (updated) setMoment(updated);
     } else {
       // Begun without naming the moment: what you let out makes it one.
       const created = createMomentRecord({
@@ -198,7 +232,6 @@ ${text}` : text });
       linkTellEntryToMoment(entry.id, created.id);
       setMoment(created);
     }
-    setLetOutDone(true);
   };
 
   // Leaving shrinks the player back into what opened it, with the page
@@ -219,6 +252,21 @@ ${text}` : text });
     setCheckinStage("acknowledged");
     session.finish();
     window.setTimeout(() => leaveTo(destination), 1400);
+  };
+
+  // A Moment that needs longer: the same Pause again, 5 more minutes, at once.
+  // This one counts as done; the new one starts fresh with its own clock.
+  const keepGoing = () => {
+    if (!record) return;
+    haptic("moment");
+    saveNote();
+    completePauseRecord(record.id);
+    session.finish();
+    const { id, startedAt, completedAt, feedback, listenedSeconds, listenedByDay, positionSeconds, ...definition } = record;
+    void [id, startedAt, completedAt, feedback, listenedSeconds, listenedByDay, positionSeconds];
+    const next = createPauseRecord({ ...definition, durationSeconds: MOMENT_EXTRA_SECONDS });
+    markPageTransition("hold");
+    router.replace(`/pause/player?session=${next.id}`);
   };
 
   const handleTopChoice = (feedback: PauseFeedback) => {
@@ -310,10 +358,11 @@ ${text}` : text });
       <PlayerFrame from={from}>
         <TrialConfirm
           onStart={async () => {
-            const { result } = await startTrial(confirmTrial.id);
+            const { result, reason } = await startTrial(confirmTrial.id);
             if (result === "ok") track("trial_started");
             if (result === "offline") return false;
-            if (result === "used-up") setLocked("pass");
+            if (result === "used-up" && reason === "verify-email") confirmEmailFirst(confirmTrial.id);
+            else if (result === "used-up") setLocked("pass");
             else if (result === "sign-in") setLocked("sign-in");
             else {
               const found = getPauseRecord(confirmTrial.id);
@@ -349,12 +398,6 @@ ${text}` : text });
 
   const progress = phase === "checkin" || phase === "closing" ? 1 : Math.min(1, elapsed / record.durationSeconds);
   const closingCue = record.playbackCues[record.playbackCues.length - 1];
-  // The guided journey (lib/breath-journey.ts): the Pause's own words are
-  // what it says while resting, so there's one voice, not two.
-  const journey = buildJourney(
-    record.durationSeconds,
-    record.playbackCues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean),
-  );
   const breath = breathCount ? countVisual(breathCount) : breathVisual(journey, elapsed, phase === "playing" && playing);
   // A Pause for feelings names the centre playing now and who it's for.
   const stops = session.stops;
@@ -552,10 +595,15 @@ ${text}` : text });
             </PillButton>
             <PillButton onClick={session.endEarly}>End session</PillButton>
           </div>
-          <div className="-mt-2 flex justify-center">
+          <div className="-mt-2 flex flex-wrap items-center justify-center gap-2">
             <PillButton onClick={toggleBreathingExercise} pressed={breathingExercise}>
               {breathingExercise ? "Back to the guide" : "Breathing exercise · 4 in, 6 out"}
             </PillButton>
+            {!breathingExercise ? (
+              <PillButton onClick={toggleVoice} pressed={voiceOn} label={voiceOn ? "Voice guidance on. Tap to turn it off" : "Voice guidance off. Tap to turn it on"}>
+                {voiceOn ? "Voice on" : "Voice off"}
+              </PillButton>
+            ) : null}
           </div>
 
           {builtInSound ? (
@@ -565,7 +613,7 @@ ${text}` : text });
             </p>
           ) : null}
 
-          {offerLetOut ? <LetItOutOffer onOpen={openLetOut} /> : null}
+          {offerLetOut ? (letOutKept ? <LetItOutKept text={letOutKept} onOpen={openLetOut} /> : <LetItOutOffer onOpen={openLetOut} />) : null}
 
           {/* No gap of its own: the thought card folds away between thoughts. */}
           <div className="-mt-5 flex w-full justify-center">
@@ -630,6 +678,16 @@ ${text}` : text });
                   <CheckinButton label="Not better" onClick={() => handleTopChoice("not-better")} />
                 </div>
               </div>
+              {momentMode ? (
+                <button
+                  type="button"
+                  onClick={keepGoing}
+                  className="ds-tap inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold"
+                  style={{ background: "rgba(196,181,253,0.14)", color: "#DDD6FE", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.28)" }}
+                >
+                  5 more minutes
+                </button>
+              ) : null}
               {noteOpen ? (
                 <label className="ds-settle block w-full text-left">
                   <span className="ds-caption" style={{ color: "var(--ds-on-navy-muted)" }}>
@@ -699,7 +757,9 @@ ${text}` : text });
           prompt={
             momentMode === "before"
               ? "Speak or write whatever's on your mind about it. Nobody else will read this."
-              : "Get it off your chest, however it comes. Nobody else will read this."
+              : momentMode === "during"
+                ? "Say what's happening, however it comes. Nobody else will read this."
+                : "Get it off your chest, however it comes. Nobody else will read this."
           }
           onClose={keepWhatWasLetOut}
         />

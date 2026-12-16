@@ -74,7 +74,7 @@ export function isFreePause(pauseId: string | null | undefined) {
 
 export type TrialStart = "ok" | "used-up" | "sign-in" | "offline";
 /** Why the free Pause was refused: used, another account had it (device/email), or no swaps left. */
-export type TrialRefusal = "used" | "device" | "email" | "attempts";
+export type TrialRefusal = "used" | "device" | "email" | "attempts" | "verify-email";
 
 const DEVICE_KEY = "inner-pause:device-id";
 

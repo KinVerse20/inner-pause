@@ -116,3 +116,88 @@ export function testMessage() {
     url: "/profile/notifications",
   };
 }
+
+// ---------------------------------------------------------------------------
+// The five kinds of notification (You → Notifications, founder's feedback 15
+// Dec 2026): one main switch, then each kind on or off.
+
+export const NOTIFICATION_KINDS = ["gentle", "practice", "moments", "evening", "pass"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** What each kind is when the device hasn't chosen: the gentle reminder, Practice, Moments and the Pass on; the evening check in off. */
+export const KIND_DEFAULTS: Record<NotificationKind, boolean> = {
+  gentle: true,
+  practice: true,
+  moments: true,
+  evening: false,
+  pass: true,
+};
+
+export const DEFAULT_GENTLE_TIME = "13:00";
+export const DEFAULT_EVENING_TIME = "21:30";
+/** How long before a planned Moment its reminder comes. */
+export const MOMENT_LEAD_MINUTES = 15;
+
+export const isNotificationKind = (value: unknown): value is NotificationKind => typeof value === "string" && (NOTIFICATION_KINDS as readonly string[]).includes(value);
+
+export interface DeviceSettings {
+  enabled?: boolean;
+  kinds?: Partial<Record<NotificationKind, boolean>>;
+}
+
+/** Whether this device gets a kind: the main switch on, and the kind on (or on by default). */
+/**
+ * A device set up before the main switch existed (no `enabled` yet) only had
+ * the Practice reminder: it keeps just that and the Pass notice until the
+ * person opens the new Notifications screen, so nobody gets new kinds unasked.
+ */
+function defaultFor(device: DeviceSettings, kind: NotificationKind) {
+  if (device.enabled === undefined && (kind === "gentle" || kind === "moments" || kind === "evening")) return false;
+  return KIND_DEFAULTS[kind];
+}
+
+export function kindOn(device: DeviceSettings, kind: NotificationKind) {
+  if (device.enabled === false) return false;
+  return device.kinds?.[kind] ?? defaultFor(device, kind);
+}
+
+/** Every kind as this device has it, defaults filled in. */
+export function kindsOf(device: DeviceSettings): Record<NotificationKind, boolean> {
+  return Object.fromEntries(NOTIFICATION_KINDS.map((kind) => [kind, device.kinds?.[kind] ?? defaultFor(device, kind)])) as Record<NotificationKind, boolean>;
+}
+
+const pick = <T>(items: readonly T[], seed: string) => items[[...seed].reduce((sum, char) => sum + char.charCodeAt(0), 0) % items.length];
+
+const GENTLE_LINES = [
+  "A few quiet minutes for yourself? Your Pause is ready.",
+  "Time for a small Pause. Ten minutes, just for you.",
+  "However the day is going, a Pause can help you reset.",
+  "Breathe out. A Pause is here when you want it.",
+  "A little space in your day: your Pause is ready.",
+] as const;
+
+/** The gentle daily Pause reminder. Names nothing personal, so it's the same with or without details. */
+export function gentleMessage(localDate: string) {
+  return { title: "Inner Pause", body: pick(GENTLE_LINES, localDate), tag: `gentle-${localDate}`, url: "/" };
+}
+
+/** The evening check in: a minute with your journal before bed. */
+export function eveningMessage(localDate: string) {
+  return { title: "Inner Pause", body: "How was today? A minute to check in with yourself before bed.", tag: `evening-${localDate}`, url: "/journey" };
+}
+
+/** Before a Moment planned in Coming up. With details off, it doesn't say what the moment is. */
+export function plannedMomentMessage(moment: { id: string; label?: string }, details: boolean) {
+  const what = details && moment.label ? `${moment.label} is in ${MOMENT_LEAD_MINUTES} minutes.` : `Your moment is in ${MOMENT_LEAD_MINUTES} minutes.`;
+  return { title: "Inner Pause", body: `${what} A 5 minute Pause to get ready?`, tag: `moment-${moment.id}`, url: "/moments?mode=before" };
+}
+
+/** The Pass ending: 7 days and 1 day before (pass-reminders.ts). */
+export function passEndingMessage(daysLeft: number, endsOn: string) {
+  return {
+    title: "Your Inner Pause Pass",
+    body: daysLeft <= 1 ? `It ends tomorrow (${endsOn}). Renew to keep every Pause.` : `It ends in ${daysLeft} days, on ${endsOn}. Renew to keep every Pause.`,
+    tag: `pass-${endsOn}-${daysLeft}`,
+    url: "/profile/pass",
+  };
+}

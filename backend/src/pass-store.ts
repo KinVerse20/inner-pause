@@ -15,6 +15,7 @@ import { ObjectId, type Collection } from "mongodb";
 
 import { getDb, usersCollection, type UserDocument } from "./mongo";
 import { claimFreePauseFor } from "./free-pause-guard";
+import { isEmailVerified } from "./email-verification";
 import { recordServerEvent } from "./events-store";
 import { sendMetaEvent } from "./meta";
 
@@ -245,6 +246,8 @@ export async function startTrial(
   if (!user) return null;
   const before = passStateOf(user);
   if (before.status === "active") return { pass: before, allowed: true };
+  // The free Pause waits for the email to be confirmed (email-verification.ts).
+  if (user.trialPlan !== "days" && !isEmailVerified(user)) return { pass: before, allowed: false, reason: "verify-email" };
   if (user.trialPlan !== "days") return startFreePause(user, pauseId, deviceId, now);
   if (!user.trialStartedAt) {
     await users.updateOne({ _id: userId, trialStartedAt: { $exists: false } }, { $set: { trialStartedAt: now, updatedAt: now } });
@@ -255,7 +258,7 @@ export async function startTrial(
 }
 
 /** Why a free Pause couldn't start. */
-export type FreePauseRefusal = "used" | "device" | "email" | "attempts";
+export type FreePauseRefusal = "used" | "device" | "email" | "attempts" | "verify-email";
 
 /**
  * Starts (or restarts) the one free Pause. Every step is a single
