@@ -102,7 +102,7 @@ async function visitor(browser, { theme = "light", viewport = PHONE, reducedMoti
 }
 
 // A new account's trial as the server reports it: one free Pause, not started.
-const FREE_PAUSE = { kind: "pause", days: 0, startedAt: null, endsAt: null, pauseId: null, completedAt: null, attemptsLeft: 3, blocked: false };
+const FREE_PAUSE = { kind: "pause", days: 0, startedAt: null, endsAt: null, pauseId: null, completedAt: null, attemptsLeft: 3, blocked: false, free: { sleep: null, calm: null } };
 
 // The app asks the server who is signed in on every load (auth-session-sync).
 // Answer for it: a signed-in listener whose account holds `pass`.
@@ -475,7 +475,7 @@ async function flows(browser, theme) {
     await shot(page, `${theme}-flow-journey-stamp`);
   });
 
-  await step("free Pause: a new account's first Pause plays, counted once", async (page) => {
+  await step("free Pauses: a new account's Calm Pause plays, the all-centres Pause is in the Pass", async (page) => {
     await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: FREE_PAUSE });
     let counted = 0;
     await page.route("**/api/pass/trial", (route) => {
@@ -484,17 +484,28 @@ async function flows(browser, theme) {
       return route.fulfill({
         json: {
           allowed: true,
-          pass: { status: "none", lifetime: false, expiresAt: null, trial: { ...FREE_PAUSE, startedAt: new Date().toISOString(), pauseId: body.pauseId, attemptsLeft: 2 } },
+          pass: { status: "none", lifetime: false, expiresAt: null, trial: { ...FREE_PAUSE, startedAt: new Date().toISOString(), pauseId: body.pauseId, free: { sleep: null, calm: { pauseId: body.pauseId, startedAt: new Date().toISOString(), countedAt: null } } } },
         },
       });
     });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    // Home: Sleep and Calm say Free, the rest show a lock.
+    await page.locator('[data-mark="free"]').first().waitFor({ timeout: 8000 }).catch(() => {});
+    check((await page.locator('[data-mark="free"]').count()) === 2, `${theme} Home: Sleep and Calm not marked free`);
+    check((await page.locator('[data-mark="locked"]').count()) >= 1, `${theme} Home: no Pause shows the lock`);
+    await shot(page, `${theme}-flow-trial-home`);
+    // The all-centres Pause is in the Pass: no server call, the Pass gate.
     await page.getByRole("button", { name: "Start a Pause" }).click();
     await page.waitForURL(/pause\/player/);
-    await page.getByText("Your free Pause").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "Your free Pause", "the free Pause says so");
+    await page.getByText("This Pause is in the Pass").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "This Pause is in the Pass", "a Pass-only Pause on the trial");
+    check(counted === 0, `${theme} a Pass-only Pause asked the server`);
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Calm/ }).click();
+    await page.waitForURL(/pause\/player/);
+    await page.getByText("Your free Calm Pause").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "Your free Calm Pause", "the free Pause says so");
     await checkScreen(page, `${theme} free Pause`);
-    // The Pause for all seven centres asks you to get comfortable first.
     await page.getByRole("button", { name: /ready/i }).click({ timeout: 10000 });
     await page.getByRole("button", { name: /^(Pause|Play)$/ }).first().waitFor({ timeout: 10000 }).catch(() => {});
     check(counted === 1, `${theme} free Pause: claimed ${counted} times, not once`);
@@ -507,19 +518,19 @@ async function flows(browser, theme) {
     await page.getByRole("button", { name: "Start a Pause" }).click();
     await page.waitForURL(/pause\/player/);
     await settle(page);
-    await page.getByText("Your first Pause is free").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "Your first Pause is free", "signed out trial gate");
+    await page.getByText("Sign in to play this Pause").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "Sign in to play this Pause", "signed out trial gate");
     await checkScreen(page, `${theme} trial gate signed out`);
     // Signed in with the free Pause used, as the server would report it.
     const used = new Date(Date.now() - 86400000).toISOString();
-    await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { ...FREE_PAUSE, startedAt: used, pauseId: "p-used", completedAt: used, attemptsLeft: 2 } });
+    await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { ...FREE_PAUSE, startedAt: used, pauseId: "p-used", completedAt: used, free: { sleep: { pauseId: "s-used", startedAt: used, countedAt: used }, calm: { pauseId: "p-used", startedAt: used, countedAt: used } } } });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Start a Pause" }).click();
     await page.waitForURL(/pause\/player/);
     await settle(page);
     await page.getByText("Ready to keep going?").first().waitFor({ timeout: 8000 }).catch(() => {});
     await expect(page, "Ready to keep going?", "trial used gate");
-    await expect(page, "had your free Pause", "trial used gate says why");
+    await expect(page, "had your free Sleep and Calm Pauses", "trial used gate says why");
     await checkScreen(page, `${theme} trial used gate`);
     // Everything else waits for the Pass too: Tell, and writing in the journal.
     await page.goto(`${BASE}/tell`, { waitUntil: "networkidle" });
@@ -553,7 +564,7 @@ async function flows(browser, theme) {
     check(await dialog.isVisible(), `${theme} intro: not shown on the first visit`);
     await expect(page, "A few minutes to feel steady again", "intro step 1");
     await checkScreen(page, `${theme} intro step 1`);
-    for (const title of ["Whenever the day gets loud", "Four simple steps", "Your first Pause is free"]) {
+    for (const title of ["Whenever the day gets loud", "Four simple steps", "Sleep and Calm, free"]) {
       await page.getByRole("button", { name: "Next", exact: true }).click();
       await page.waitForTimeout(300);
       await expect(page, title, `intro "${title}"`);

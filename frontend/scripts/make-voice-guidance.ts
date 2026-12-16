@@ -1,34 +1,32 @@
-// Makes the spoken guidance (founder's feedback, 15 Dec 2026: "closed eyes,
-// let's get spoken guidance"): one short clip per line the player can show,
-// in public/audio/voice/, and lib/voice-manifest.ts listing them.
+// Makes the spoken guidance (founder's feedback, 15-16 Dec 2026): one short
+// clip per line the voice can say (lib/voice-schedule.ts), for a female and
+// a male voice, in public/audio/voice/<voice>/, and lib/voice-manifest.ts.
 //
-//   # The real voice (OpenAI text to speech). Only the app's own written
-//   # lines are sent, never anything a person wrote.
-//   OPENAI_API_KEY=... npx tsx scripts/make-voice-guidance.ts --engine openai
-//   # A standard Amazon Polly voice (AWS profile "innerpause", needs polly:SynthesizeSpeech):
-//   npx tsx scripts/make-voice-guidance.ts --engine polly [--voice Kajal]
-//   # A quick local draft with the Mac's own voice:
-//   npx tsx scripts/make-voice-guidance.ts --engine say
+//   # Amazon Polly's standard voices (AWS profile "innerpause", needs polly:SynthesizeSpeech):
+//   npx tsx scripts/make-voice-guidance.ts --engine polly [--female Amy] [--male Matthew]
 //   # Also voice the live cards' admin-written lines:
 //   ... --content-url https://theinnerpause.com/api/content
-//   # Listen to a few voices before choosing:
-//   OPENAI_API_KEY=... npx tsx scripts/make-voice-guidance.ts --samples ~/Desktop/voice-samples
+//   # Samples to compare voices:
+//   npx tsx scripts/make-voice-guidance.ts --engine polly --samples ~/Desktop/voice-samples
+//   # OpenAI (OPENAI_API_KEY) or a local Mac draft (never switches the voice on):
+//   ... --engine openai --female sage --male ash    |    --engine say
 //
-// Clips already made with the same engine and voice are kept; a changed
-// engine or voice makes them all again. Lines no longer used are removed.
+// Only the app's own written lines are sent, never anything a person wrote.
+// Clips already made with the same engine and voice are kept. Lines no
+// longer used are removed.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { JOURNEY_LINES } from "../lib/breath-journey";
 import { programmes } from "../lib/programme-data";
 import { PAUSE_LINES } from "../lib/session-content";
 import { normaliseLine, voiceKey } from "../lib/voice-key";
+import { SHARED_SPOKEN_LINES } from "../lib/voice-schedule";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const OUT = path.join(ROOT, "public/audio/voice");
+const OUT_ROOT = path.join(ROOT, "public/audio/voice");
 const MANIFEST = path.join(ROOT, "lib/voice-manifest.ts");
 
 const args = process.argv.slice(2);
@@ -38,9 +36,6 @@ const arg = (name: string) => {
 };
 
 const OPENAI_MODEL = "gpt-4o-mini-tts";
-const OPENAI_VOICE = arg("voice") ?? "sage";
-const SAY_VOICE = arg("say-voice") ?? "Samantha";
-const POLLY_VOICE = arg("voice") ?? "Kajal";
 /** Polly neural voices and their language (Kajal: Indian English). */
 const POLLY_LANGUAGE: Record<string, string> = { Kajal: "en-IN", Amy: "en-GB", Joanna: "en-US", Ruth: "en-US", Matthew: "en-US", Stephen: "en-US" };
 const INSTRUCTIONS =
@@ -82,11 +77,11 @@ function pollySpeech(text: string, voice: string): Buffer {
   return data;
 }
 
-function saySpeech(text: string): Buffer {
+function saySpeech(text: string, voice: string): Buffer {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voice-"));
   const aiff = path.join(dir, "line.aiff");
   const mp3 = path.join(dir, "line.mp3");
-  execFileSync("say", ["-v", SAY_VOICE, "-r", "150", "-o", aiff, text]);
+  execFileSync("say", ["-v", voice, "-r", "150", "-o", aiff, text]);
   execFileSync("ffmpeg", ["-loglevel", "error", "-i", aiff, "-ac", "1", "-b:a", "64k", mp3]);
   const data = fs.readFileSync(mp3);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -117,7 +112,7 @@ async function samples(dir: string, engine: string | undefined) {
   fs.mkdirSync(dir, { recursive: true });
   const line = "Welcome. Let yourself arrive. Let your shoulders drop away from your ears. Breathe in. Breathe out.";
   if (engine === "polly") {
-    for (const voice of ["Kajal", "Amy", "Joanna", "Matthew"]) {
+    for (const voice of ["Amy", "Matthew", "Joanna", "Kajal"]) {
       fs.writeFileSync(path.join(dir, `polly-${voice}.mp3`), tidy(pollySpeech(line, voice)));
       console.log(`sample: polly-${voice}.mp3`);
     }
@@ -129,47 +124,67 @@ async function samples(dir: string, engine: string | undefined) {
   }
 }
 
-async function main() {
-  const sampleDir = arg("samples");
-  if (sampleDir) return samples(sampleDir.replace(/^~/, os.homedir()), arg("engine"));
+type Voices = { engine: string; female: { voice: string; keys: string[] }; male: { voice: string; keys: string[] } };
 
-  const engine = arg("engine");
-  if (engine !== "openai" && engine !== "polly" && engine !== "say") throw new Error("Choose --engine polly, openai or say.");
-  const voice = engine === "openai" ? OPENAI_VOICE : engine === "polly" ? POLLY_VOICE : SAY_VOICE;
-
-  const practiceLines = programmes.flatMap((programme) => programme.days.map((day) => day.exercise));
-  const lines = [...new Set([...JOURNEY_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
-
-  // Same engine and voice as last time: keep what's there.
-  let previous: { engine?: string; voice?: string } = {};
-  try {
-    previous = (await import(MANIFEST)).VOICE_GUIDANCE ?? {};
-  } catch {}
-  const keep = previous.engine === engine && previous.voice === voice;
-
-  fs.mkdirSync(OUT, { recursive: true });
+async function makeVoice(engine: string, voice: string, lines: string[], keep: boolean) {
+  const out = path.join(OUT_ROOT, voice.toLowerCase());
+  if (!keep) fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
   const keys: string[] = [];
   let made = 0;
   for (const line of lines) {
     const key = voiceKey(line);
     keys.push(key);
-    const file = path.join(OUT, `${key}.mp3`);
-    if (keep && fs.existsSync(file)) continue;
-    const raw = engine === "openai" ? await openaiSpeech(line, voice) : engine === "polly" ? pollySpeech(line, voice) : saySpeech(line);
+    const file = path.join(out, `${key}.mp3`);
+    if (fs.existsSync(file)) continue;
+    const raw = engine === "openai" ? await openaiSpeech(line, voice) : engine === "polly" ? pollySpeech(line, voice) : saySpeech(line, voice);
     fs.writeFileSync(file, tidy(raw));
     made += 1;
-    process.stdout.write(`\r${made} made`);
+    process.stdout.write(`\r${voice}: ${made} made`);
   }
-  for (const file of fs.readdirSync(OUT)) {
-    if (file.endsWith(".mp3") && !keys.includes(file.slice(0, -4))) fs.rmSync(path.join(OUT, file));
+  for (const file of fs.readdirSync(out)) {
+    if (file.endsWith(".mp3") && !keys.includes(file.slice(0, -4))) fs.rmSync(path.join(out, file));
   }
-  const sorted = [...new Set(keys)].sort();
+  console.log(`\n${voice}: ${lines.length} lines, ${made} new clips.`);
+  return [...new Set(keys)].sort();
+}
+
+async function main() {
+  const engine = arg("engine");
+  if (engine !== "openai" && engine !== "polly" && engine !== "say") throw new Error("Choose --engine polly, openai or say.");
+  const sampleDir = arg("samples");
+  if (sampleDir) return samples(sampleDir.replace(/^~/, os.homedir()), engine);
+
+  const defaults = { polly: ["Amy", "Matthew"], openai: ["sage", "ash"], say: ["Samantha", "Daniel"] }[engine];
+  const female = arg("female") ?? defaults[0];
+  const male = arg("male") ?? defaults[1];
+
+  const practiceLines = programmes.flatMap((programme) => programme.days.map((day) => day.exercise));
+  const lines = [...new Set([...SHARED_SPOKEN_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
+
+  // Same engine as last time: keep the clips already made for each voice.
+  let previous: Partial<Voices> = {};
+  try {
+    previous = (await import(MANIFEST)).VOICE_GUIDANCE ?? {};
+  } catch {}
+  for (const dir of fs.existsSync(OUT_ROOT) ? fs.readdirSync(OUT_ROOT) : []) {
+    // Older single-voice clips sat straight in public/audio/voice/.
+    if (dir.endsWith(".mp3")) fs.rmSync(path.join(OUT_ROOT, dir));
+  }
+  const manifest: Voices = {
+    engine,
+    female: { voice: female, keys: await makeVoice(engine, female, lines, previous.engine === engine) },
+    male: { voice: male, keys: await makeVoice(engine, male, lines, previous.engine === engine) },
+  };
+  for (const dir of fs.readdirSync(OUT_ROOT)) {
+    if (![female, male].map((voice) => voice.toLowerCase()).includes(dir)) fs.rmSync(path.join(OUT_ROOT, dir), { recursive: true, force: true });
+  }
   fs.writeFileSync(
     MANIFEST,
     `// Made by scripts/make-voice-guidance.ts: don't edit by hand.\n` +
-      `export const VOICE_GUIDANCE: { engine: string; voice: string; keys: readonly string[] } = ${JSON.stringify({ engine, voice, keys: sorted }, null, 2)};\n`,
+      `export type VoiceSet = { voice: string; keys: readonly string[] };\n` +
+      `export const VOICE_GUIDANCE: { engine: string; female: VoiceSet; male: VoiceSet } = ${JSON.stringify(manifest, null, 2)};\n`,
   );
-  console.log(`\n${lines.length} lines, ${made} new clips (${engine}, ${voice}).`);
 }
 
 main().catch((error) => {

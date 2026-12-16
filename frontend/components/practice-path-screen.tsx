@@ -1,5 +1,6 @@
 "use client";
 
+import { TrialPassNote } from "@/components/trial-pass-note";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -321,6 +322,8 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
             <span className="ds-label">{path.title}</span>
           </span>
         </header>
+
+        <TrialPassNote what="this path" />
 
         {!loaded ? null : stage === "overview" ? (
           <>

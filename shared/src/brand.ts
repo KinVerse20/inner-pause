@@ -27,7 +27,11 @@ export const PASS_DURATION_DAYS = 365;
  * promised: TRIAL_DAYS days of everything from their first Pause.
  */
 export const TRIAL_DAYS = 3;
-export const FREE_PAUSES = 1;
+/** The trial (16 Dec 2026): one Sleep and one Calm Pause, each counted once it has played this long. */
+export const FREE_PAUSE_KINDS = ["sleep", "calm"] as const;
+export type FreePauseKind = (typeof FREE_PAUSE_KINDS)[number];
+export const FREE_PAUSES = FREE_PAUSE_KINDS.length;
+export const FREE_PAUSE_COUNT_SECONDS = 10;
 /**
  * The free Pause may be started again (a download failed, the phone died)
  * within this many hours of first starting it, and swapped for a different
@@ -60,6 +64,27 @@ export interface TrialState {
   attemptsLeft: number;
   /** "pause": the free Pause can't be used on this account (already used on this device or email). */
   blocked: boolean;
+  /** "pause": the free Sleep and Calm Pauses; null until that one starts. */
+  free?: Partial<Record<FreePauseKind, FreeKindState | null>>;
+}
+
+export interface FreeKindState {
+  /** The Pause (its record id in the app) that is this kind's free one. */
+  pauseId: string;
+  startedAt: string;
+  /** When it passed FREE_PAUSE_COUNT_SECONDS: from then on it's used (it may still be finished). */
+  countedAt: string | null;
+}
+
+/**
+ * Whether a free Pause of this kind may play: not counted yet, or this very
+ * Pause, counted, within FREE_PAUSE_RETRY_HOURS of starting (to finish it).
+ */
+export function freeKindPlayable(trial: TrialState, kind: FreePauseKind, pauseId: string | null = null, now = Date.now()) {
+  if (trial.kind !== "pause" || trial.blocked || (trial.completedAt && !trial.free)) return false;
+  const state = trial.free?.[kind];
+  if (!state?.countedAt) return true;
+  return state.pauseId === pauseId && Date.parse(state.startedAt) + FREE_PAUSE_RETRY_HOURS * 60 * 60 * 1000 > now;
 }
 
 /** A signed-in user's Pass, as the server reports it. */
@@ -80,9 +105,10 @@ export interface PassState {
  */
 export function trialIsOpen(trial: TrialState, now = Date.now()) {
   if (trial.kind === "days") return !trial.endsAt || Date.parse(trial.endsAt) > now;
-  if (trial.blocked || trial.completedAt) return false;
-  if (!trial.startedAt) return true;
-  return trial.attemptsLeft > 0 || Date.parse(trial.startedAt) + FREE_PAUSE_RETRY_HOURS * 60 * 60 * 1000 > now;
+  if (trial.blocked) return false;
+  // Before 16 Dec: one free Pause, listened to the end.
+  if (!trial.free) return !trial.completedAt;
+  return FREE_PAUSE_KINDS.some((kind) => !trial.free?.[kind]?.countedAt);
 }
 
 /** A trial that hasn't started, for a signed-out visitor or before the server answers. */
@@ -95,4 +121,5 @@ export const FRESH_TRIAL: TrialState = {
   completedAt: null,
   attemptsLeft: FREE_PAUSE_ATTEMPTS,
   blocked: false,
+  free: { sleep: null, calm: null },
 };

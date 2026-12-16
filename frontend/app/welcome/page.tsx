@@ -4,7 +4,7 @@ import { WelcomeScreen } from "@/components/welcome-screen";
 
 export const metadata: Metadata = {
   title: "Inner Pause · Pause the noise. Return to you.",
-  description: "Short guided Pauses of sound and breath that steady you in minutes. Your first Pause is free: no card, nothing to install.",
+  description: "Short guided Pauses of sound and breath that steady you in minutes. One Sleep and one Calm Pause free: no card, nothing to install.",
   openGraph: {
     title: "Inner Pause · Pause the noise. Return to you.",
     description: "Short guided Pauses of sound and breath. Your first Pause is free.",

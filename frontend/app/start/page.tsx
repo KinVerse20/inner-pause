@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { StartScreen } from "@/components/start-screen";
 
 export const metadata: Metadata = {
-  title: "Your first Pause · Inner Pause",
+  title: "Inner Pause",
   robots: { index: false },
 };
 

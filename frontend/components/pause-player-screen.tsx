@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, ViewTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { PASS_LIST_PRICE_INR, PASS_PRICE_INR, stopAt, TRIAL_DAYS } from "@inner-pause/shared";
+import { FREE_PAUSE_KINDS, freeKindPlayable, stopAt, TRIAL_DAYS, type FreePauseKind } from "@inner-pause/shared";
 
 import { BreathCountdown, BreathingGuide, breathVisual, countVisual, ThoughtCard, useBreathCount } from "@/components/breathing-guide";
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
@@ -25,10 +25,12 @@ import { completePauseRecord, createPauseRecord, getPauseRecord, getPreviousComp
 import { MOMENT_EXTRA_SECONDS } from "@/lib/big-moment-engine";
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
-import { useVoiceGuidance, VOICE_READY } from "@/lib/voice-guidance";
+import { useVoiceGuidance, VOICE_READY, type VoiceGender } from "@/lib/voice-guidance";
+import { buildVoiceSchedule, ownLines } from "@/lib/voice-schedule";
 import { rupees } from "@/lib/pass-summary";
+import { usePassOffer } from "@/lib/pass-client";
 import { getTrial } from "@/lib/entitlements";
-import { freePauseFinished, isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
+import { freeKindOf, freeTrialUsedUp, isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
 import { expandName, markPageTransition } from "@/lib/view-transition";
 import { track } from "@/lib/analytics";
 
@@ -101,7 +103,7 @@ export function PausePlayerScreen() {
 
   const checkFreePause = (id: string) => {
     setCheckingFree({ id, offline: false });
-    void startTrial(id).then(({ result, reason }) => {
+    void startTrial(id, freeKindOf(getPauseRecord(id))).then(({ result, reason }) => {
       if (result === "offline") {
         setCheckingFree({ id, offline: true });
         return;
@@ -122,7 +124,7 @@ export function PausePlayerScreen() {
       }
       const found = getPauseRecord(id);
       if (!found) return;
-      if (isFreePause(id)) {
+      if (isFreePause(found)) {
         setFreePauseId(id);
         track("free_pause_started");
       }
@@ -136,7 +138,7 @@ export function PausePlayerScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMissing(!found);
     if (!found) return;
-    const access = runningId === found.id ? "ok" : pauseAccess();
+    const access = runningId === found.id ? "ok" : pauseAccess(found);
     setLocked(access === "ok" ? null : access);
     if (access !== "ok") return;
     if (runningId !== found.id && trialNotStarted()) {
@@ -147,7 +149,7 @@ export function PausePlayerScreen() {
     if (runningId !== found.id && needsFreePauseCheck()) {
       checkFreePause(found.id);
     } else {
-      if (runningId === found.id && isFreePause(found.id)) setFreePauseId(found.id);
+      if (runningId === found.id && isFreePause(found)) setFreePauseId(found.id);
       load(found.id, resume ? { resumeAt: resumeAt(found) } : undefined);
     }
     // The Moment this Pause belongs to, if any (for letting it out first).
@@ -171,23 +173,34 @@ export function PausePlayerScreen() {
 
   // The guided journey (lib/breath-journey.ts): the Pause's own words are
   // what it says while resting, so there's one voice, not two. Spoken as
-  // well as shown (lib/voice-guidance.ts), unless the voice is off.
+  // well as shown, with the voice saying only a few of them: a welcome, a
+  // line every 2 minutes, a goodbye (lib/voice-schedule.ts).
   const journey = useMemo(
     () => (record ? buildJourney(record.durationSeconds, record.playbackCues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean)) : []),
     [record],
   );
+  const voiceSchedule = useMemo(() => (record ? buildVoiceSchedule(record.durationSeconds, ownLines(record.playbackCues)) : []), [record]);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [voiceGender, setVoiceGender] = useState<VoiceGender>("female");
   useEffect(() => {
+    const preferences = getPreferences();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setVoiceOn(getPreferences().soundVoiceGuidanceEnabled !== false);
+    setVoiceOn(preferences.soundVoiceGuidanceEnabled !== false);
+    setVoiceGender(preferences.voiceGender ?? "female");
   }, []);
+  const toggleVoiceGender = () => {
+    haptic("tap");
+    const next: VoiceGender = voiceGender === "female" ? "male" : "female";
+    setVoiceGender(next);
+    updatePreferences({ voiceGender: next });
+  };
   const toggleVoice = () => {
     haptic("tap");
     const next = !voiceOn;
     setVoiceOn(next);
     updatePreferences({ soundVoiceGuidanceEnabled: next });
   };
-  useVoiceGuidance({ journey, elapsed, playing: phase === "playing" && playing && !muted && !breathCount, enabled: voiceOn });
+  useVoiceGuidance({ schedule: voiceSchedule, elapsed, playing: phase === "playing" && playing && !muted && !breathCount, enabled: voiceOn, gender: voiceGender });
 
   // Every Moment (coming up, happening now, just happened) offers letting it
   // out, inside the Pause that's already running. What was let out stays on
@@ -274,9 +287,9 @@ ${text}` : text });
     haptic("success");
     saveNote();
     completePauseRecord(record.id, feedback);
-    // The free Pause, listened to the end: on to what comes next (install,
-    // then the Pass). Ended early, it's still theirs to start again.
-    if (freePauseId === record.id && freePauseFinished(record.id)) {
+    // The last free Pause of the trial: on to what comes next (install,
+    // then the Pass).
+    if (freePauseId === record.id && freeTrialUsedUp()) {
       finalizeAndLeave(feedback === "better" ? "Glad that helped." : "Thank you for noticing.", "/first-pause-done");
       return;
     }
@@ -310,7 +323,7 @@ ${text}` : text });
     saveNote();
     completePauseRecord(record.id, undefined);
     session.finish();
-    leaveTo(freePauseId === record.id && freePauseFinished(record.id) ? "/first-pause-done" : (record.returnTo ?? "/"));
+    leaveTo(freePauseId === record.id && freeTrialUsedUp() ? "/first-pause-done" : (record.returnTo ?? "/"));
   };
 
   if (missing) {
@@ -380,7 +393,7 @@ ${text}` : text });
   if (locked) {
     return (
       <PlayerFrame from={from}>
-        <TrialGate need={locked} reason={refusal} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
+        <TrialGate need={locked} reason={refusal} kind={freeKindOf(getPauseRecord(sessionId ?? ""))} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
       </PlayerFrame>
     );
   }
@@ -437,7 +450,7 @@ ${text}` : text });
           {stops && phase !== "checkin" ? <StopDots stops={stops} current={session.stopIndex} /> : null}
           {freePauseId === record.id && phase !== "checkin" ? (
             <p className="ds-caption mt-1 font-semibold" style={{ color: "#C4B5FD" }}>
-              Your free Pause
+              Your free {freeKindOf(record) === "sleep" ? "Sleep" : "Calm"} Pause
             </p>
           ) : null}
         </div>
@@ -602,6 +615,11 @@ ${text}` : text });
             {VOICE_READY && !breathingExercise ? (
               <PillButton onClick={toggleVoice} pressed={voiceOn} label={voiceOn ? "Voice guidance on. Tap to turn it off" : "Voice guidance off. Tap to turn it on"}>
                 {voiceOn ? "Voice on" : "Voice off"}
+              </PillButton>
+            ) : null}
+            {VOICE_READY && !breathingExercise && voiceOn ? (
+              <PillButton onClick={toggleVoiceGender} label={voiceGender === "female" ? "Female voice. Tap for the male voice" : "Male voice. Tap for the female voice"}>
+                {voiceGender === "female" ? "Female voice" : "Male voice"}
               </PillButton>
             ) : null}
           </div>
@@ -876,17 +894,24 @@ function TrialConfirm({ onStart, onBack }: { onStart: () => Promise<boolean>; on
 function TrialGate({
   need,
   reason,
+  kind,
   sessionId,
   onBack,
   onPass,
 }: {
   need: Exclude<PauseAccess, "ok">;
   reason?: TrialRefusal;
+  /** The Pause's free kind (Sleep, Calm), or null for one that needs the Pass. */
+  kind: FreePauseKind | null;
   sessionId: string;
   onBack: () => void;
   onPass: () => void;
 }) {
-  const days = getTrial().kind === "days";
+  const offer = usePassOffer();
+  const trial = getTrial();
+  const days = trial.kind === "days";
+  const stillFree = FREE_PAUSE_KINDS.filter((item) => freeKindPlayable(trial, item));
+  const kindName = (item: FreePauseKind) => (item === "sleep" ? "Sleep" : "Calm");
   const router = useRouter();
   useEffect(() => {
     if (need === "pass") track("trial_ended_gate");
@@ -894,7 +919,10 @@ function TrialGate({
   const signIn = () => {
     haptic("tap");
     markPageTransition("hold");
-    router.push(`/auth?mode=signup&redirectTo=${encodeURIComponent(`/pause/player?session=${sessionId}`)}`);
+    // A new account clears what was on the device before it (someone else's
+    // data), this Pause included: /start makes the Home card's Pause again.
+    const cardId = getPauseRecord(sessionId)?.cardId;
+    router.push(`/auth?mode=signup&redirectTo=${encodeURIComponent(cardId ? `/start?pause=${cardId}` : "/")}`);
   };
   return (
     <div className="grid flex-1 place-items-center text-center">
@@ -902,9 +930,9 @@ function TrialGate({
         <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
         {need === "sign-in" ? (
           <>
-            <h1 className="mt-8 text-xl font-semibold">Your first Pause is free</h1>
+            <h1 className="mt-8 text-xl font-semibold">{kind ? `Your ${kindName(kind)} Pause is free` : "Sign in to play this Pause"}</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              Create an account to begin. Your free Pause and everything you save stay with it.
+              Create an account to begin. A new account gets one Sleep and one Calm Pause free, and everything you save stays with it.
             </p>
             <NavyButton onClick={signIn} className="mt-8 px-8">
               Create account to begin
@@ -912,22 +940,26 @@ function TrialGate({
           </>
         ) : (
           <>
-            <h1 className="mt-8 text-xl font-semibold">Ready to keep going?</h1>
+            <h1 className="mt-8 text-xl font-semibold">{!days && stillFree.length && !kind ? "This Pause is in the Pass" : "Ready to keep going?"}</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
               {days
                 ? `Your ${TRIAL_DAYS} free days are over.`
                 : reason === "device" || reason === "email"
-                  ? "A free Pause was already used on this device or email."
-                  : "You’ve had your free Pause."}{" "}
+                  ? "A free trial was already used on this device or email."
+                  : kind && !stillFree.includes(kind)
+                    ? `You’ve had your free ${kindName(kind)} Pause.${stillFree.length ? ` Your free ${stillFree.map(kindName).join(" and ")} Pause is still waiting on Home.` : ""}`
+                    : stillFree.length
+                      ? `The trial includes one ${stillFree.map(kindName).join(" and one ")} Pause.`
+                      : "You’ve had your free Sleep and Calm Pauses."}{" "}
               The Inner Pause Pass opens every Pause for a year.
             </p>
             <p className="mt-4 text-base">
-              {PASS_PRICE_INR < PASS_LIST_PRICE_INR ? (
+              {offer.priceInr < offer.listPriceInr ? (
                 <s className="mr-2" style={{ color: "var(--ds-on-navy-muted)" }}>
-                  {rupees(PASS_LIST_PRICE_INR)}
+                  {rupees(offer.listPriceInr)}
                 </s>
               ) : null}
-              <span className="font-semibold">{rupees(PASS_PRICE_INR)}</span> a year
+              <span className="font-semibold">{rupees(offer.priceInr)}</span> a year
             </p>
             <NavyButton
               onClick={() => {

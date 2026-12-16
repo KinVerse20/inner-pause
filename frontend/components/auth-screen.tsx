@@ -176,7 +176,7 @@ export function AuthScreen() {
       ? "We’ll send a reset link if that email is on file."
       : mode === "login"
         ? "Sign in to pick up where you left off."
-        : "Your first Pause is free. No card needed.";
+        : "One Sleep and one Calm Pause are free. No card needed.";
 
   return (
     <div

@@ -96,7 +96,7 @@ test("email code: required locally, five tries, then the free Pause opens", { sk
   try {
     assert.equal(ev.verificationRequired(), true);
     assert.equal(ev.isEmailVerified(await fresh()), false);
-    const refused = await startTrial(insertedId, "pause-1", DEVICE);
+    const refused = await startTrial(insertedId, "pause-1", DEVICE, new Date(), "calm");
     assert.equal(refused.allowed, false);
     assert.equal(refused.reason, "verify-email");
 
@@ -113,7 +113,7 @@ test("email code: required locally, five tries, then the free Pause opens", { sk
     assert.equal(await ev.checkVerificationCode(await fresh(), code, new Date(now.getTime() + 16 * 60 * 1000)), "expired");
     assert.equal(await ev.checkVerificationCode(await fresh(), ` ${code.slice(0, 3)} ${code.slice(3)} `, now), "verified", "spaces are ignored");
     assert.equal(ev.isEmailVerified(await fresh()), true);
-    const allowed = await startTrial(insertedId, "pause-1", DEVICE);
+    const allowed = await startTrial(insertedId, "pause-1", DEVICE, new Date(), "calm");
     assert.equal(allowed.allowed, true, JSON.stringify(allowed));
 
     // Five wrong tries and even the right code stops working.

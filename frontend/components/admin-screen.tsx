@@ -7,6 +7,7 @@ import type { PassState } from "@inner-pause/shared";
 
 import { apiFetch, apiUrl } from "@/lib/api";
 import { formatPassDate } from "@/lib/pass-summary";
+import { AdminPricing } from "@/components/admin-pricing";
 import { AdminAdvertising } from "@/components/admin-advertising";
 import { AdminAnalytics } from "@/components/admin-analytics";
 import { AdminUserAccount } from "@/components/admin-user-account";
@@ -76,10 +77,11 @@ function trialLine(trial: PassState["trial"]) {
   return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
-type Tab = "analytics" | "advertising" | "bugs" | "users";
+type Tab = "analytics" | "advertising" | "pricing" | "bugs" | "users";
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "analytics", label: "Analytics" },
   { id: "advertising", label: "Advertising" },
+  { id: "pricing", label: "Pricing" },
   { id: "bugs", label: "Bug reports" },
   { id: "users", label: "Users" },
 ];
@@ -131,7 +133,7 @@ export function AdminScreen() {
                 </button>
               ))}
             </div>
-            {tab === "analytics" ? <AdminAnalytics /> : tab === "advertising" ? <AdminAdvertising /> : tab === "bugs" ? <BugReports /> : <Users />}
+            {tab === "analytics" ? <AdminAnalytics /> : tab === "advertising" ? <AdminAdvertising /> : tab === "pricing" ? <AdminPricing /> : tab === "bugs" ? <BugReports /> : <Users />}
           </>
         )}
       </main>

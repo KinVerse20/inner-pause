@@ -1,5 +1,7 @@
 "use client";
 
+import { PauseMarkBadge } from "@/components/pause-mark-badge";
+import { usePauseMarks } from "@/lib/trial";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition, type ComponentType, type ReactNode } from "react";
@@ -61,6 +63,9 @@ function PauseBottomNav() {
     router.prefetch("/pause/player");
   }, [router]);
 
+  // On the trial the all-centres Pause is in the Pass: a small lock says so.
+  const pauseMark = usePauseMarks()({ pauseType: "center-pause" });
+
   const handlePause = () => {
     if (starting) return;
     setStarting(true);
@@ -99,11 +104,12 @@ function PauseBottomNav() {
           >
             <ViewTransition name={expandName("pause-action")} share="expand" default="none">
             <span
-              className="grid h-[3.75rem] w-[3.75rem] place-items-center rounded-full transition-[filter] duration-[var(--ds-duration-base)]"
+              className="relative grid h-[3.75rem] w-[3.75rem] place-items-center rounded-full transition-[filter] duration-[var(--ds-duration-base)]"
               style={{ boxShadow: "0 8px 20px rgba(29, 27, 76, 0.24)", filter: starting ? "brightness(0.92)" : undefined }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG, no benefit from next/image's raster pipeline */}
               <img src="/branding/innerpause-pause-action.svg" alt="" width={60} height={60} className="h-full w-full" />
+              {pauseMark === "locked" ? <PauseMarkBadge mark="locked" inset="-0.3rem" /> : null}
             </span>
             </ViewTransition>
             <span aria-hidden="true">Pause</span>

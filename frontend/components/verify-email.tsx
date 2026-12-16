@@ -124,7 +124,7 @@ export function VerifyEmail({ redirectTo, onStartAgain }: { redirectTo: string; 
           <HarmonyFormVisual playing dark className="ds-only-dark w-24" />
           <h1 className="ds-display mt-5 text-[2rem]">Check your email</h1>
           <p className="mt-2 max-w-[22rem] text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            We sent a {CODE_LENGTH}-digit code to {email ? <strong style={{ color: "var(--ds-text)" }}>{email}</strong> : "your email"}. Enter it to start your free Pause.
+            We sent a {CODE_LENGTH}-digit code to {email ? <strong style={{ color: "var(--ds-text)" }}>{email}</strong> : "your email"}. Enter it to start your free Pauses.
           </p>
         </div>
 

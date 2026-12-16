@@ -3,41 +3,37 @@
 import { useEffect, useRef } from "react";
 
 import { sharedAudioContext } from "@/lib/audio-unlock";
-import { BREATH_WORDS, journeyAt, type JourneySegment } from "@/lib/breath-journey";
 import { VOICE_GUIDANCE } from "@/lib/voice-manifest";
 import { voiceKey } from "@/lib/voice-key";
+import type { SpokenLine } from "@/lib/voice-schedule";
 
-// Spoken guidance (founder's feedback, 15 Dec 2026): while your eyes are
-// closed, the journey's words are said as well as shown. Clips are made
-// ahead (scripts/make-voice-guidance.ts) and played through the app's one
-// Web Audio context, which the first tap already started
-// (lib/audio-unlock.ts). Lines with no clip (an admin's new words) stay
-// text only. Breathing rounds say "Breathe in / out" for the first two
-// breaths, then leave the counting to you.
+// Spoken guidance (founder, 16 Dec 2026): the voice says a short welcome,
+// then one line every 2 minutes and a closing line (lib/voice-schedule.ts),
+// so the music stays in front. A female (Amy) or male (Matthew) voice, on or
+// off, from the player or Preferences. Clips are made ahead
+// (scripts/make-voice-guidance.ts) and played through the app's one Web
+// Audio context, which the first tap already started (lib/audio-unlock.ts).
+// Lines with no clip (an admin's new words) aren't spoken.
 
-const KNOWN = new Set<string>(VOICE_GUIDANCE.keys);
+export type VoiceGender = "female" | "male";
+
+const KNOWN: Record<VoiceGender, Set<string>> = {
+  female: new Set(VOICE_GUIDANCE.female.keys),
+  male: new Set(VOICE_GUIDANCE.male.keys),
+};
 /**
  * On only with a real voice (Amazon Polly or OpenAI). A local draft (the
- * Mac's voice) or no clips at all: the guide stays text only and the
- * switch is hidden.
+ * Mac's voice) or no clips at all: the switch is hidden.
  */
-export const VOICE_READY = (VOICE_GUIDANCE.engine === "polly" || VOICE_GUIDANCE.engine === "openai") && KNOWN.size > 0;
-/** How loud the voice sits over the sound. */
-const VOICE_GAIN = 0.95;
-/** Breaths of each round that are spoken. */
-const SPOKEN_BREATHS = 2;
+export const VOICE_READY = (VOICE_GUIDANCE.engine === "polly" || VOICE_GUIDANCE.engine === "openai") && KNOWN.female.size > 0 && KNOWN.male.size > 0;
+/** How loud the voice sits over the sound: a little under it. */
+const VOICE_GAIN = 0.8;
+/** A line is still said if the Pause reached it this recently (timer ticks, a slow phone). */
+const LATE_SECONDS = 3;
 
-export function voiceClipUrl(text: string) {
+export function voiceClipUrl(text: string, gender: VoiceGender = "female") {
   const key = voiceKey(text);
-  return KNOWN.has(key) ? `/audio/voice/${key}.mp3` : null;
-}
-
-/** What the voice says for this part of the journey, if anything. */
-export function spokenText(segment: JourneySegment): string | null {
-  const { step } = segment;
-  if (step.kind === "cue" || step.kind === "reminder") return step.text;
-  if ((step.kind === "in" || step.kind === "out") && step.breath <= SPOKEN_BREATHS) return BREATH_WORDS[step.kind];
-  return null;
+  return KNOWN[gender].has(key) ? `/audio/voice/${VOICE_GUIDANCE[gender].voice.toLowerCase()}/${key}.mp3` : null;
 }
 
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
@@ -57,47 +53,58 @@ function loadClip(ctx: AudioContext, url: string) {
   return pending;
 }
 
-/**
- * Speaks each new line of the journey as it comes, while playing. Pausing
- * stops the voice; seeking or resuming mid line doesn't repeat it.
- */
-export function useVoiceGuidance({ journey, elapsed, playing, enabled }: { journey: JourneySegment[]; elapsed: number; playing: boolean; enabled: boolean }) {
-  const spokenStart = useRef<number | null>(null);
-  const current = useRef<AudioBufferSourceNode | null>(null);
-  const segment = journey.length ? journeyAt(journey, elapsed) : null;
-  const start = segment?.start ?? null;
+/** The line whose time was just reached, between two readings of the clock. */
+export function lineDue(schedule: SpokenLine[], from: number, to: number): SpokenLine | null {
+  let due: SpokenLine | null = null;
+  for (const line of schedule) {
+    if (line.at > from && line.at <= to && to - line.at <= LATE_SECONDS) due = line;
+  }
+  return due;
+}
 
-  // Stop speaking when paused or switched off.
-  useEffect(() => {
-    if (playing && enabled) return;
+/**
+ * Speaks each line of the schedule when the Pause reaches its time, while
+ * playing. Pausing stops the voice; coming back to a Pause past a line, or
+ * seeking, doesn't say it late.
+ */
+export function useVoiceGuidance({ schedule, elapsed, playing, enabled, gender }: { schedule: SpokenLine[]; elapsed: number; playing: boolean; enabled: boolean; gender: VoiceGender }) {
+  const lastElapsed = useRef<number | null>(null);
+  const current = useRef<AudioBufferSourceNode | null>(null);
+
+  const stop = () => {
     try {
       current.current?.stop();
     } catch {}
     current.current = null;
-  }, [playing, enabled]);
+  };
 
-  useEffect(() => () => {
-    try {
-      current.current?.stop();
-    } catch {}
-  }, []);
+  // Stop speaking when paused, switched off or switched voice.
+  useEffect(() => {
+    if (!playing || !enabled) {
+      stop();
+      lastElapsed.current = null;
+    }
+  }, [playing, enabled]);
+  useEffect(() => stop, []);
 
   useEffect(() => {
-    if (!VOICE_READY || !segment || start === null || !enabled || !playing) return;
-    if (spokenStart.current === start) return;
-    spokenStart.current = start;
-    // Only from the line's beginning: coming back to a Pause mid line stays quiet until the next.
-    if (elapsed - start > 2) return;
-    const text = spokenText(segment);
-    const url = text ? voiceClipUrl(text) : null;
+    if (!VOICE_READY || !enabled || !playing) return;
+    const last = lastElapsed.current;
+    lastElapsed.current = elapsed;
+    // First reading: only the very start of a Pause speaks (the welcome).
+    const from = last === null || elapsed < last ? (elapsed <= 1 ? -1 : elapsed) : last;
+    const line = lineDue(schedule, from, elapsed);
     const ctx = sharedAudioContext();
-    if (!url || !ctx) return;
-    let cancelled = false;
+    if (!ctx) return;
+    // The next line, ready before it's needed.
+    const next = schedule.find((item) => item.at > elapsed);
+    const nextUrl = next ? voiceClipUrl(next.text, gender) : null;
+    if (nextUrl) void loadClip(ctx, nextUrl);
+    const url = line ? voiceClipUrl(line.text, gender) : null;
+    if (!url) return;
     void loadClip(ctx, url).then((buffer) => {
-      if (cancelled || !buffer || ctx.state !== "running") return;
-      try {
-        current.current?.stop();
-      } catch {}
+      if (!buffer || ctx.state !== "running") return;
+      stop();
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       gain.gain.value = VOICE_GAIN;
@@ -106,16 +113,6 @@ export function useVoiceGuidance({ journey, elapsed, playing, enabled }: { journ
       source.start();
       current.current = source;
     });
-    // The next few lines, ready before they're needed.
-    const index = journey.indexOf(journey.find((item) => item.start === start)!);
-    for (const next of journey.slice(index + 1, index + 4)) {
-      const nextText = spokenText(next);
-      const nextUrl = nextText ? voiceClipUrl(nextText) : null;
-      if (nextUrl) void loadClip(ctx, nextUrl);
-    }
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start, enabled, playing]);
+  }, [Math.floor(elapsed), enabled, playing, gender]);
 }

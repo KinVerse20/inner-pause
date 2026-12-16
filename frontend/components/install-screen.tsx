@@ -66,7 +66,7 @@ export function InstallScreen() {
         </ul>
 
         <section className="ds-settle ds-card mt-6 px-5 py-4 text-center" style={{ animationDelay: "0.1s" }} aria-label="Price">
-          <p className="text-[0.95rem] font-semibold">Your first Pause is free</p>
+          <p className="text-[0.95rem] font-semibold">One Sleep and one Calm Pause free</p>
           <p className="mt-1 text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
             Then{" "}
             {offer.priceInr < offer.listPriceInr ? (
@@ -83,7 +83,7 @@ export function InstallScreen() {
 
         <div className="ds-settle mt-auto space-y-3 pt-8" style={{ animationDelay: "0.14s" }}>
           <Link href={`/start${search}`} onClick={() => track("landing_cta", { from: "install" })} className="ds-filled ds-tap w-full text-center">
-            Experience Your First Pause – Free
+            Explore the app
           </Link>
           <p className="pt-2 text-center text-[0.8rem] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--ds-text-muted)" }}>
             Or put it on your home screen

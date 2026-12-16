@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PASS_PRICE_INR } from "@inner-pause/shared";
+import { PassPriceText } from "@/components/pass-price-text";
 
 import { LegalPage, SupportEmail, type LegalSection } from "@/components/legal-page";
 
@@ -69,7 +69,7 @@ export default function RefundPolicyPage() {
       current="/refund-policy"
       intro={
         <p>
-          This policy covers the Inner Pause Pass: a payment of ₹{PASS_PRICE_INR} for one year of every Pause and Pass feature.
+          This policy covers the Inner Pause Pass: a payment of <PassPriceText /> for one year of every Pause and Pass feature.
         </p>
       }
       sections={sections}

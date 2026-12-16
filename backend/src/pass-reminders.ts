@@ -1,4 +1,6 @@
-import { APP_NAME, PASS_PRICE_INR, SUPPORT_EMAIL, TRIAL_DAYS } from "@inner-pause/shared";
+import { APP_NAME, SUPPORT_EMAIL, TRIAL_DAYS } from "@inner-pause/shared";
+
+import { passPrice } from "./pass-price";
 
 import { mailerConfigured, sendMail } from "./mailer";
 import { pushPassEnding, vapidConfig } from "./push-scheduler";
@@ -104,6 +106,7 @@ export async function sendTrialReminders(now = new Date(), appUrl = process.env.
     })
     .toArray();
   let sent = 0;
+  const { priceInr } = await passPrice();
   for (const user of ending) {
     const claimed = await users.updateOne({ _id: user._id, trialReminderSentAt: { $exists: false } }, { $set: { trialReminderSentAt: now } });
     if (claimed.modifiedCount === 0) continue;
@@ -117,7 +120,7 @@ export async function sendTrialReminders(now = new Date(), appUrl = process.env.
           "",
           `Your ${TRIAL_DAYS} free days of ${APP_NAME} end in less than a day.`,
           "",
-          `If the Pauses have helped, the Pass keeps everything open for a year for ₹${PASS_PRICE_INR.toLocaleString("en-IN")}, one payment that never renews by itself: ${link}`,
+          `If the Pauses have helped, the Pass keeps everything open for a year for ₹${priceInr.toLocaleString("en-IN")}, one payment that never renews by itself: ${link}`,
           "",
           "Your journal and everything you've saved stay with your account either way.",
           "",

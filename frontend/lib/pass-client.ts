@@ -6,6 +6,7 @@ import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, type PassState
 import { apiFetch } from "@/lib/api";
 import { setServerPass } from "@/lib/entitlements";
 import { arrivalPayload, track } from "@/lib/analytics";
+import { knownPassPrice, rememberPassPrice } from "@/lib/pass-price";
 
 // Buying the Inner Pause Pass: the server creates a Razorpay order, Razorpay
 // Checkout takes the payment (UPI, cards, netbanking, wallets), and the
@@ -52,7 +53,9 @@ async function readError(response: Response, fallback: string) {
 export async function getPassOffer(): Promise<PassOffer> {
   const response = await apiFetch("/api/pass", { cache: "no-store" });
   if (!response.ok) throw new Error(await readError(response, "Couldn't load the Pass. Check your connection."));
-  return (await response.json()) as PassOffer;
+  const offer = (await response.json()) as PassOffer;
+  rememberPassPrice(offer);
+  return offer;
 }
 
 function loadCheckout(): Promise<RazorpayConstructor> {
@@ -140,14 +143,19 @@ export async function buyPass(): Promise<PassState> {
 }
 
 /**
- * The Pass offer as React state: the server's price (so a price change is
- * one place, shared/src/brand.ts, served by /api/pass), with the app's own
- * copy of it until the server answers or when it can't be reached.
+ * The Pass offer as React state: the server's price (the admin sets it:
+ * Admin → Pricing, served by /api/pass), with the last price this device
+ * saw until the server answers or when it can't be reached.
  */
 export function usePassOffer(): Pick<PassOffer, "priceInr" | "listPriceInr" | "durationDays"> & { loaded: boolean; available: boolean } {
   const [offer, setOffer] = useState<PassOffer | null>(null);
+  // The first render matches the server's (no device storage); then the
+  // last price the device saw, until the server answers.
+  const [loadedOnce, setLoadedOnce] = useState(false);
   useEffect(() => {
     let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoadedOnce(true);
     getPassOffer()
       .then((value) => active && setOffer(value))
       .catch(() => undefined);
@@ -155,9 +163,10 @@ export function usePassOffer(): Pick<PassOffer, "priceInr" | "listPriceInr" | "d
       active = false;
     };
   }, []);
+  const known = offer ?? (loadedOnce ? knownPassPrice() : { priceInr: PASS_PRICE_INR, listPriceInr: PASS_LIST_PRICE_INR });
   return {
-    priceInr: offer?.priceInr ?? PASS_PRICE_INR,
-    listPriceInr: offer?.listPriceInr ?? PASS_LIST_PRICE_INR,
+    priceInr: known.priceInr,
+    listPriceInr: known.listPriceInr,
     durationDays: offer?.durationDays ?? PASS_DURATION_DAYS,
     available: offer?.available ?? false,
     loaded: offer !== null,

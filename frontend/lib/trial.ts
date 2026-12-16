@@ -1,37 +1,55 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { PassState } from "@inner-pause/shared";
+import { FREE_PAUSE_KINDS, freeKindPlayable, type FreePauseKind, type PassState } from "@inner-pause/shared";
 
 import { getAccount, subscribeAccount } from "@/lib/account-store";
 import { apiFetch } from "@/lib/api";
 import { getTrial, hasActivePass, setServerPass, subscribeEntitlements, trialOpen, trialStarted } from "@/lib/entitlements";
 
-// The trial (docs/COMMERCIAL_PLAN.md C2): no free version, so a Pause needs
-// an account, and then the Pass or the trial. Accounts made since 14 Dec get
-// ONE free Pause; older accounts keep 3 free days from their first Pause.
-// The server is the one that decides (backend/src/pass-store.ts); this keeps
-// the app showing the right screen.
+// The trial (founder, 16 Dec 2026): anyone can look around the whole app,
+// but playing a Pause or writing needs an account. A new account gets one
+// Sleep and one Calm Pause free, each used once it has played 10 seconds;
+// every other Pause needs the Pass (shown, greyed, with a lock). Older
+// accounts keep their 3 free days from their first Pause. The server is the
+// one that decides (backend/src/pass-store.ts); this keeps the app showing
+// the right screen.
 
 export type PauseAccess = "ok" | "sign-in" | "pass";
 
+/** What a Pause needs to know to say whether it's a free one. */
+export interface PauseKindSource {
+  id?: string;
+  pauseType: string;
+  outcomeId?: string;
+}
+
+/** The trial's kind for a Pause: the Home Sleep or Calm Pause, else null. */
+export function freeKindOf(pause: PauseKindSource | null | undefined): FreePauseKind | null {
+  if (!pause || pause.pauseType !== "right-now") return null;
+  return (FREE_PAUSE_KINDS as readonly string[]).includes(pause.outcomeId ?? "") ? (pause.outcomeId as FreePauseKind) : null;
+}
+
 /**
- * Whether a Pause may start: with the Pass, or while the trial is open (the
- * free Pause not yet listened to; the free days not over). One already
- * playing is never cut off (the player doesn't ask again for the Pause the
- * session holds).
+ * Whether a Pause may start: with the Pass; for a new account, a Sleep or
+ * Calm Pause not used yet (or the one in progress); for an older account,
+ * within the free days. One already playing is never cut off (the player
+ * doesn't ask again for the Pause the session holds).
  */
-export function pauseAccess(): PauseAccess {
+export function pauseAccess(pause?: PauseKindSource | null): PauseAccess {
   if (hasActivePass()) return "ok";
   if (!getAccount()) return "sign-in";
-  return trialOpen() ? "ok" : "pass";
+  const trial = getTrial();
+  if (trial.kind === "days" || pause === undefined) return trialOpen() ? "ok" : "pass";
+  const kind = freeKindOf(pause);
+  return kind && freeKindPlayable(trial, kind, pause?.id ?? null) ? "ok" : "pass";
 }
 
 /**
  * Everything else the app does (writing in the journal, telling it what's
- * on your mind, the Return to Me check in) sits behind the Pass too: open
- * while the trial is, closed once it's used. Reading what you already saved
- * is never closed (§36).
+ * on your mind, the Return to Me check in): an account, then open while the
+ * trial is, closed once it's used. Reading what you already saved is never
+ * closed (§36).
  */
 export function appAccess(): PauseAccess {
   return pauseAccess();
@@ -60,21 +78,74 @@ export function trialNotStarted() {
   return !hasActivePass() && Boolean(getAccount()) && getTrial().kind === "days" && !trialStarted();
 }
 
-/** A newer account without the Pass: every Pause asks the server first (the free Pause). */
+/** A newer account without the Pass: every Pause asks the server first (the free Sleep and Calm). */
 export function needsFreePauseCheck() {
   return !hasActivePass() && Boolean(getAccount()) && getTrial().kind === "pause";
 }
 
-/** This Pause is the account's free one (to say so in the player, and to record it listened). */
-export function isFreePause(pauseId: string | null | undefined) {
-  if (!pauseId || hasActivePass()) return false;
+/** This Pause is the account's free Sleep or Calm one (to say so in the player, and to count it at 10 seconds). */
+export function isFreePause(pause: PauseKindSource | null | undefined) {
+  if (!pause?.id || hasActivePass()) return false;
   const trial = getTrial();
-  return trial.kind === "pause" && trial.pauseId === pauseId && !trial.completedAt;
+  const kind = freeKindOf(pause);
+  return trial.kind === "pause" && Boolean(kind) && trial.free?.[kind!]?.pauseId === pause.id;
+}
+
+/** This free Pause has already been counted (played 10 seconds). */
+export function freePauseCounted(pause: PauseKindSource | null | undefined) {
+  const kind = freeKindOf(pause);
+  return Boolean(kind && getTrial().free?.[kind]?.countedAt) || pendingCount() === pause?.id;
+}
+
+/** Both free Pauses are used: the player goes on to "first Pause done" (install, then the Pass). */
+export function freeTrialUsedUp() {
+  const trial = getTrial();
+  return trial.kind === "pause" && !hasActivePass() && !trialOpen();
+}
+
+/**
+ * How a Pause shows before it's opened, for someone without the Pass:
+ * "free" (Sleep and Calm while unused), "locked" (needs the Pass), or null
+ * (nothing to mark). Signed out, Sleep and Calm show as free too.
+ */
+export type PauseMark = "free" | "locked" | null;
+
+function marksSnapshot() {
+  if (hasActivePass()) return "pass";
+  const trial = getTrial();
+  if (getAccount() && trial.kind === "days") return trialOpen() ? "pass" : "closed";
+  const signedOut = !getAccount();
+  return FREE_PAUSE_KINDS.map((kind) => `${kind}:${signedOut || freeKindPlayable(trial, kind) ? 1 : 0}`).join(",");
+}
+
+const markers = new Map<string, (pause: PauseKindSource) => PauseMark>();
+
+function markerFor(snapshot: string): (pause: PauseKindSource) => PauseMark {
+  let marker = markers.get(snapshot);
+  if (!marker) {
+    const open = new Set(snapshot.split(",").filter((item) => item.endsWith(":1")).map((item) => item.split(":")[0]));
+    marker =
+      snapshot === "pass"
+        ? () => null
+        : snapshot === "closed"
+          ? () => "locked"
+          : (pause) => {
+              const kind = freeKindOf(pause);
+              return kind && open.has(kind) ? "free" : "locked";
+            };
+    markers.set(snapshot, marker);
+  }
+  return marker;
+}
+
+/** How each Pause shows (PauseMark), as React state (no marks on the server's first paint). */
+export function usePauseMarks(): (pause: PauseKindSource) => PauseMark {
+  return markerFor(useSyncExternalStore(subscribeAccess, marksSnapshot, () => "pass"));
 }
 
 export type TrialStart = "ok" | "used-up" | "sign-in" | "offline";
 /** Why the free Pause was refused: used, another account had it (device/email), or no swaps left. */
-export type TrialRefusal = "used" | "device" | "email" | "attempts" | "verify-email";
+export type TrialRefusal = "used" | "device" | "email" | "attempts" | "verify-email" | "not-free";
 
 const DEVICE_KEY = "inner-pause:device-id";
 
@@ -104,12 +175,12 @@ export function deviceId(): string {
  * "used-up" when the trial is used (`reason` says how); "offline" when the
  * server couldn't be reached, so nothing plays.
  */
-export async function startTrial(pauseId = ""): Promise<{ result: TrialStart; reason?: TrialRefusal }> {
+export async function startTrial(pauseId = "", kind: FreePauseKind | null = null): Promise<{ result: TrialStart; reason?: TrialRefusal }> {
   try {
     const response = await apiFetch("/api/pass/trial", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pauseId, deviceId: deviceId() }),
+      body: JSON.stringify({ pauseId, kind, deviceId: deviceId() }),
     });
     if (response.status === 401) return { result: "sign-in" };
     if (!response.ok && response.status !== 402) return { result: "offline" };
@@ -122,48 +193,45 @@ export async function startTrial(pauseId = ""): Promise<{ result: TrialStart; re
 }
 
 /**
- * The free Pause reached its check in: the server records it used. Tried
- * again on the next app load if it couldn't be sent (pendingFreePauseDone).
+ * A free Pause has played 10 seconds: the server counts it (that kind is
+ * used). Tried again on the next app load if it couldn't be sent.
  */
-const DONE_KEY = "inner-pause:free-pause-done";
+const COUNT_KEY = "inner-pause:free-pause-count";
 
-export async function completeFreePause(pauseId: string) {
+function pendingCount(): string | null {
   try {
-    window.localStorage.setItem(DONE_KEY, pauseId);
+    return (JSON.parse(window.localStorage.getItem(COUNT_KEY) ?? "null") as { pauseId?: string } | null)?.pauseId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function countFreePause(kind: FreePauseKind, pauseId: string) {
+  try {
+    window.localStorage.setItem(COUNT_KEY, JSON.stringify({ kind, pauseId }));
   } catch {
     // The server is told now anyway.
   }
   try {
-    const response = await apiFetch("/api/pass/trial/complete", {
+    const response = await apiFetch("/api/pass/trial/count", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pauseId }),
+      body: JSON.stringify({ kind, pauseId }),
     });
     if (!response.ok) return;
     const { pass } = (await response.json()) as { pass: PassState };
     setServerPass(pass);
-    window.localStorage.removeItem(DONE_KEY);
+    window.localStorage.removeItem(COUNT_KEY);
   } catch {
     // Offline: sent again with the next app load.
   }
 }
 
-/** The free Pause `pauseId` was listened to the end (just now, or recorded by the server). */
-export function freePauseFinished(pauseId: string) {
-  try {
-    if (window.localStorage.getItem(DONE_KEY) === pauseId) return true;
-  } catch {
-    // Fall back to what the server said.
-  }
-  const trial = getTrial();
-  return trial.kind === "pause" && trial.pauseId === pauseId && Boolean(trial.completedAt);
-}
-
-/** Sends a free Pause listened while offline (called once the account is known). */
+/** Sends a free Pause counted while offline (called once the account is known). */
 export function sendPendingFreePauseDone() {
   try {
-    const pending = window.localStorage.getItem(DONE_KEY);
-    if (pending && getAccount()) void completeFreePause(pending);
+    const pending = JSON.parse(window.localStorage.getItem(COUNT_KEY) ?? "null") as { kind?: FreePauseKind; pauseId?: string } | null;
+    if (pending?.kind && pending.pauseId && getAccount()) void countFreePause(pending.kind, pending.pauseId);
   } catch {
     // Nothing pending.
   }

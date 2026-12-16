@@ -22,6 +22,7 @@ import { readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendMail } from "../mailer";
 import { getDb, usersCollection, type UserDocument } from "../mongo";
 import { extendPass, passStateOf } from "../pass-store";
+import { DEFAULT_PASS_PRICE, checkPassPrice, passPrice, savePassPrice } from "../pass-price";
 import { adminInsightsRoutes } from "./admin-insights";
 import { streamFile } from "./sounds";
 
@@ -84,6 +85,15 @@ adminRoutes.use("*", async (c, next) => {
 });
 
 adminRoutes.get("/me", (c) => c.json({ admin: true }));
+
+// Admin → Pricing: the Pass's MRP (struck out) and the price charged.
+adminRoutes.get("/pricing", async (c) => c.json({ ...(await passPrice()), defaults: DEFAULT_PASS_PRICE }));
+adminRoutes.put("/pricing", async (c) => {
+  const checked = checkPassPrice(await readJsonObject(c));
+  if (!checked.ok) return c.json({ error: checked.error }, 400);
+  await savePassPrice(checked.value, c.get("adminEmail"));
+  return c.json({ ...checked.value, defaults: DEFAULT_PASS_PRICE });
+});
 
 adminRoutes.get("/bugs", async (c) => {
   const status = c.req.query("status");
@@ -180,7 +190,7 @@ adminRoutes.get("/users.csv", async (c) => {
       user.phone ?? "",
       user.whatsappOptIn ? "yes" : "no",
       day(user.createdAt),
-      pass.trial.kind === "days" ? "3 free days" : pass.trial.blocked ? "1 free Pause (refused: had one)" : "1 free Pause",
+      pass.trial.kind === "days" ? "3 free days" : pass.trial.blocked ? "free Sleep + Calm (refused: had one)" : "free Sleep + Calm",
       pass.trial.startedAt?.slice(0, 10) ?? "",
       (pass.trial.endsAt ?? pass.trial.completedAt)?.slice(0, 10) ?? "",
       pass.status === "active" ? (pass.lifetime ? "lifetime" : "active") : pass.status,
@@ -329,7 +339,9 @@ adminRoutes.patch("/users/:id", async (c) => {
     unset.trialReminderSentAt = "";
     // The free Pause too: given back, even on a device or email that had one.
     if (before.freePause) note("freePause", before.freePause.completedAt ? "used" : before.freePause.blocked ? `blocked (${before.freePause.blocked})` : "started", null);
+    if (before.freeKinds) note("freeKinds", Object.keys(before.freeKinds).join(" + ") || "none", null);
     unset.freePause = "";
+    unset.freeKinds = "";
     set.freePauseGranted = true;
   }
   if (typeof body.newPassword === "string") {

@@ -39,7 +39,8 @@ import { CENTRE_HEALING } from "@/lib/centre-healing";
 // inside the app (real screens), lets people try the Pause it would make for
 // them, then the price and honest answers. The way in is one floating button
 // that stays in reach while they read, plus the buttons in the price and
-// closing sections. Every button goes to /start, keeping the ad's utm_ tags
+// closing sections. Every button goes to /start (into the app, to look
+// around: founder, 16 Dec 2026), keeping the ad's utm_ tags
 // and click id: sign up, then straight into the first Pause, free.
 
 const FEELINGS = ["Anxiety", "Overthinking", "Overwhelm", "Sadness", "Anger", "Loneliness", "Self-doubt", "Lack of purpose"];
@@ -142,9 +143,9 @@ const FAQ = [
   { q: "Do I need experience with meditation?", a: "No. There's nothing to get right. Press play, listen and follow the gentle words on screen." },
   { q: "Do I need headphones?", a: "Not for most sounds. Binaural, Mindspace and bilateral calm need them, and everything sounds richer with them." },
   { q: "What do the frequencies do?", a: "Each Pause is tuned to a frequency traditionally linked with one of seven energy centres. While it plays, the app shows what that frequency works on, such as fear at Root 396 Hz or overthinking at Third Eye 852 Hz. The research is still young, so we offer it as something gentle to try, not a promise." },
-  { q: "What do I get free?", a: "One complete Pause when you create an account: the whole experience, start to finish. No card or payment details needed." },
+  { q: "What do I get free?", a: "Look around the whole app without an account. Create one and you get one Sleep Pause and one Calm Pause free. No card or payment details needed." },
   { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page, with nothing to download from an app store. If you like it, add it to your home screen and it opens like any other app: the steps for iPhone and Android are just above." },
-  { q: "How does paying work?", a: "After your free Pause, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It never renews by itself, so there's nothing to cancel." },
+  { q: "How does paying work?", a: "After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It never renews by itself, so there's nothing to cancel." },
   { q: "Is it a replacement for therapy?", a: "No. Inner Pause supports everyday wellbeing. It isn't medical or mental health care." },
 ];
 
@@ -297,7 +298,7 @@ function ctaClick(from: string) {
   track("landing_cta", { from });
 }
 
-const PRIMARY_CTA = "Experience Your First Pause – Free";
+const PRIMARY_CTA = "Explore the app";
 
 // What Inner Pause is and who it's for, next to the app itself. No button
 // here: the floating one is already in reach.
@@ -506,7 +507,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
       </div>
       <ol className="grid gap-3 sm:grid-cols-3">
         {[
-          ["Create an account", "Your first Pause is free, start to finish. No card needed."],
+          ["Create an account", "One Sleep and one Calm Pause are free. No card needed."],
           ["Decide if it helps", "Nothing to install. Add it to your home screen if you like it."],
           ["Pay once for the year", "By UPI, card or netbanking. It never renews by itself."],
         ].map(([title, body], index) => (
@@ -532,7 +533,7 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
       <div className="relative mx-auto max-w-[26rem]">
         <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Your next few minutes could feel different.</h2>
         <p className="mt-3 text-[0.98rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
-          No app to download. Create an account and your first Pause is on us. Then {rupees(offer.priceInr)} for a whole year, if it helps.
+          No app to download. Look around freely; with an account, one Sleep and one Calm Pause are on us. Then {rupees(offer.priceInr)} for a whole year, if it helps.
         </p>
         <Link
           href={startHref}
@@ -598,7 +599,7 @@ function InstallSteps() {
   return (
     <section id="install" aria-labelledby="install-title" className="scroll-mt-6 space-y-4">
       <SectionHead id="install-title" eyebrow="Like an app" title="Put it on your home screen">
-        No app store and no download. Add Inner Pause to your home screen and it opens full screen, like any other app. After your free Pause, the app shows
+        No app store and no download. Add Inner Pause to your home screen and it opens full screen, like any other app. After your free Pauses, the app shows
         you these steps for your phone too.
       </SectionHead>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -744,8 +745,8 @@ function FeelingPicker({ startHref }: { startHref: string }) {
                 );
               })}
             </ol>
-            <Link href={withFeelings(startHref, picked)} onClick={() => ctaClick("feelings")} className="ds-tap flex min-h-12 items-center justify-center gap-1.5 border-t text-[0.95rem] font-semibold" style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}>
-              Play this Pause free
+            <Link href={startHref} onClick={() => ctaClick("feelings")} className="ds-tap flex min-h-12 items-center justify-center gap-1.5 border-t text-[0.95rem] font-semibold" style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}>
+              Explore the app
             </Link>
           </>
         )}
@@ -846,12 +847,5 @@ function minutes(seconds: number) {
   if (Number.isInteger(value)) return `${value} min`;
   const whole = Math.floor(value);
   return Math.abs(value - whole - 0.5) < 0.01 ? `${whole || ""}½ min` : `${Math.round(value)} min`;
-}
-
-/** The landing page's start link with the feelings picked: /start makes that Pause after sign up. */
-function withFeelings(href: string, feelings: string[]) {
-  const url = new URL(href, "https://theinnerpause.com");
-  if (feelings.length) url.searchParams.set("feelings", feelings.join(","));
-  return `${url.pathname}${url.search}`;
 }
 

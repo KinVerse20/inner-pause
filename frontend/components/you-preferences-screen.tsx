@@ -107,12 +107,41 @@ export function YouPreferencesScreen() {
             />
             {/* Spoken guidance switches on once the real voice is made (lib/voice-guidance.ts). */}
             {VOICE_READY ? (
-              <PreferenceToggleRow
-                label="Voice guidance"
-                description="A gentle voice says the guide's words, so you can keep your eyes closed"
-                checked={preferences.soundVoiceGuidanceEnabled}
-                onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
-              />
+              <>
+                <PreferenceToggleRow
+                  label="Voice guidance"
+                  description="A gentle voice welcomes you, then speaks once every 2 minutes, so the music leads"
+                  checked={preferences.soundVoiceGuidanceEnabled}
+                  onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
+                />
+                {preferences.soundVoiceGuidanceEnabled ? (
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.9rem] font-medium">Voice</span>
+                      <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                        Who speaks the guide
+                      </span>
+                    </span>
+                    <div className="flex gap-1 rounded-[var(--ds-radius-sm)] p-1" style={{ background: "var(--ds-surface-raised)" }}>
+                      {(["female", "male"] as const).map((gender) => {
+                        const active = (preferences.voiceGender ?? "female") === gender;
+                        return (
+                          <button
+                            key={gender}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => set({ voiceGender: gender })}
+                            className="ds-tap min-h-10 rounded-[var(--ds-radius-sm)] px-4 text-[0.85rem] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                            style={{ background: active ? "var(--ds-accent)" : "transparent", color: active ? "var(--ds-accent-on)" : "var(--ds-text-secondary)" }}
+                          >
+                            {gender === "female" ? "Female" : "Male"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </>
             ) : (
               <PreferenceToggleRow label="Voice guidance" description="Spoken cues during playback. Coming soon" checked={false} disabled onChange={() => {}} />
             )}

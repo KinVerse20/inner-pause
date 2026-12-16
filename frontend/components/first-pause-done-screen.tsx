@@ -45,7 +45,7 @@ export function FirstPauseDoneScreen() {
         <div className="ds-settle grid justify-items-center text-center">
           <HarmonyFormVisual playing={false} className="ds-only-light w-[min(32vw,7.5rem)]" />
           <HarmonyFormVisual playing={false} dark className="ds-only-dark w-[min(32vw,7.5rem)]" />
-          <h1 className="mt-5 text-[1.4rem] font-semibold leading-snug tracking-[-0.01em]">Your first Pause is complete</h1>
+          <h1 className="mt-5 text-[1.4rem] font-semibold leading-snug tracking-[-0.01em]">Your free Pauses are done</h1>
           <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
             Notice how you feel now. Whenever you need that again, Inner Pause is here.
           </p>

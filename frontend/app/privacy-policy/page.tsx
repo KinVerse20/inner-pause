@@ -61,7 +61,7 @@ const sections: LegalSection[] = [
           of this runs; you can change your answer any time in You → Data &amp; Privacy.
         </li>
         <li>
-          <strong>Your free Pause</strong>: every new account gets one free Pause. So that it&apos;s one per person, we keep a scrambled
+          <strong>Your free Pauses</strong>: every new account gets one free Sleep and one free Calm Pause. So that it&apos;s one per person, we keep a scrambled
           (hashed) form of your email address and a random id for your device. Neither can be turned back into your email or device.
         </li>
         <li>
@@ -139,8 +139,8 @@ const sections: LegalSection[] = [
         <li>Counts of visits and steps (first-party analytics): about 13 months, then deleted automatically.</li>
         <li>The record of events sent to Meta: 14 days.</li>
         <li>
-          The hashed email and device id that keep the free Pause to one per person: kept after you delete your account, so a new
-          account doesn&apos;t get another free Pause; the device id stops counting after 90 days. Neither says who you are.
+          The hashed email and device id that keep the free Pauses to one set per person: kept after you delete your account, so a new
+          account doesn&apos;t get them again; the device id stops counting after 90 days. Neither says who you are.
         </li>
         <li>Notification settings: until you turn reminders off, finish your path, or the browser stops accepting them.</li>
         <li>Password reset links: they stop working after 1 hour.</li>

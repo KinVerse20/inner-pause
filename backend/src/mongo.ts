@@ -46,6 +46,8 @@ export interface UserDocument {
   trialStartedAt?: Date;
   /** The one free Pause (pass-store.ts startFreePause), once started. */
   freePause?: FreePauseRecord;
+  /** The trial since 16 Dec: one free Sleep and one free Calm Pause (pass-store.ts startFreePause). */
+  freeKinds?: Partial<Record<"sleep" | "calm", FreeKindRecord>>;
   /** An admin gave the free Pause back: it isn't refused for a device or email that had one. */
   freePauseGranted?: boolean;
   /** Before 9 Dec the trial was 2 Pauses; the ones it counted. Read only by admin now. */
@@ -58,6 +60,13 @@ export interface UserDocument {
   /** The end date the "Pass ends soon" emails were sent for, and the last one sent (days before: 7, then 1). */
   passReminderSentFor?: Date;
   passReminderDays?: number;
+}
+
+export interface FreeKindRecord {
+  pauseId: string;
+  startedAt: Date;
+  /** When it had played FREE_PAUSE_COUNT_SECONDS: from then on it's used. */
+  countedAt?: Date;
 }
 
 export interface FreePauseRecord {

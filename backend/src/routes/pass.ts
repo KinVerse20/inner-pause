@@ -1,4 +1,4 @@
-import { FREE_PAUSES, PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, TRIAL_DAYS } from "@inner-pause/shared";
+import { FREE_PAUSE_KINDS, FREE_PAUSES, PASS_DURATION_DAYS, TRIAL_DAYS, type FreePauseKind } from "@inner-pause/shared";
 import { Hono } from "hono";
 
 import { getVerifiedSession } from "../auth/session";
@@ -7,9 +7,11 @@ import { deviceIdField } from "../free-pause-guard";
 import { clientIp } from "../client-ip";
 import { cleanContext, recordServerEvent } from "../events-store";
 import { sendMetaEvent } from "../meta";
+import { passPrice } from "../pass-price";
 import {
   completeFreePause,
   completePassOrder,
+  countFreePause,
   startTrial,
   createPassOrder,
   isValidPaymentSignature,
@@ -24,9 +26,10 @@ export const passRoutes = new Hono();
 // The offer, whether it can be bought right now, and (signed in) your Pass.
 passRoutes.get("/", async (c) => {
   const verified = await getVerifiedSession(c);
+  const { priceInr, listPriceInr } = await passPrice();
   return c.json({
-    priceInr: PASS_PRICE_INR,
-    listPriceInr: PASS_LIST_PRICE_INR,
+    priceInr,
+    listPriceInr,
     durationDays: PASS_DURATION_DAYS,
     trialDays: TRIAL_DAYS,
     freePauses: FREE_PAUSES,
@@ -67,9 +70,11 @@ passRoutes.post("/order", async (c) => {
   }
 });
 
+const kindField = (value: unknown): FreePauseKind | null => (FREE_PAUSE_KINDS as readonly unknown[]).includes(value) ? (value as FreePauseKind) : null;
+
 // Before a Pause plays without the Pass, the app asks here. Newer accounts:
-// the one free Pause (the Pause's id, and the device's random id, to keep it
-// to one per person). Older accounts: the first Pause starts their 3 free
+// one free Sleep and one free Calm Pause (`kind`, the Pause's id, and the
+// device's random id, to keep it to one trial per person). Older accounts: the first Pause starts their 3 free
 // days, and later ones within the days are simply allowed. 402 when the
 // trial is used; `reason` says why.
 passRoutes.post("/trial", async (c) => {
@@ -77,12 +82,24 @@ passRoutes.post("/trial", async (c) => {
   if (!verified) return c.json({ error: "Sign in to start your trial." }, 401);
   const body = (await readJsonObject(c)) ?? {};
   const pauseId = stringField(body.pauseId, 100) ?? "";
-  const result = await startTrial(verified.record._id, pauseId, deviceIdField(body.deviceId));
+  const result = await startTrial(verified.record._id, pauseId, deviceIdField(body.deviceId), new Date(), kindField(body.kind));
   if (!result) return c.json({ error: "Authentication required." }, 401);
   return c.json(result, result.allowed ? 200 : 402);
 });
 
-// The free Pause reached its check in: it's used from now on.
+// A free Pause has played 10 seconds: its kind is used from now on.
+passRoutes.post("/trial/count", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const body = (await readJsonObject(c)) ?? {};
+  const kind = kindField(body.kind);
+  if (!kind) return invalidBody(c);
+  const pass = await countFreePause(verified.record._id, kind, stringField(body.pauseId, 100) ?? "");
+  if (!pass) return c.json({ error: "Authentication required." }, 401);
+  return c.json({ pass });
+});
+
+// Older app versions: the free Pause reached its check in.
 passRoutes.post("/trial/complete", async (c) => {
   const verified = await getVerifiedSession(c);
   if (!verified) return c.json({ error: "Authentication required." }, 401);

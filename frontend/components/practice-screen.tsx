@@ -1,5 +1,6 @@
 "use client";
 
+import { TrialPassNote } from "@/components/trial-pass-note";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -47,6 +48,10 @@ export function PracticeScreen() {
               Build a capability, one small day at a time.
             </p>
           </header>
+        </StaggerItem>
+
+        <StaggerItem>
+          <TrialPassNote what="Practice" />
         </StaggerItem>
 
         {active && activePath ? (

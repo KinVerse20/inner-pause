@@ -31,6 +31,8 @@ export interface PreferencesState {
   theme: ThemePreference;
   soundAmbientEnabled: boolean;
   soundVoiceGuidanceEnabled: boolean;
+  /** The guide's voice: female (Amy) unless chosen. */
+  voiceGender?: "female" | "male";
   /**
    * "Frequency": tunes a Pause's sound to its frequency (lib/use-tuned-sound.ts),
    * or plays a soft tone at it when the Pause has no sound (lib/use-tone-layer.ts).

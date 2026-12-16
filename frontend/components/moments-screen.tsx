@@ -1,5 +1,6 @@
 "use client";
 
+import { TrialPassNote } from "@/components/trial-pass-note";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useState, ViewTransition } from "react";
@@ -121,6 +122,8 @@ export function MomentsScreen() {
           </div>
 
           <ReturnToMeBanner />
+
+          <TrialPassNote what="Moments" />
 
           <MomentLetItOut kept={letOut} onKept={setLetOut} />
           {letOut ? (

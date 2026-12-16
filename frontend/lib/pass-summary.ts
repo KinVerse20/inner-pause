@@ -1,6 +1,6 @@
 "use client";
 
-import { PASS_PRICE_INR } from "@inner-pause/shared";
+import { knownPassPrice } from "@/lib/pass-price";
 
 import { getPassExpiresAt, getPassState, getTrial, hasLifetimePass, trialDaysLeft, trialOpen } from "@/lib/entitlements";
 
@@ -41,7 +41,7 @@ export function getPassSummary(now = Date.now()): PassSummary {
   const trial = getTrial();
   const daysLeft = trialDaysLeft(now);
   const base = { endsAt, trialDaysLeft: daysLeft, trialDays: trial.days, trialEndsAt: trial.endsAt ? new Date(trial.endsAt) : null, trialKind: trial.kind };
-  const price = `${rupees(PASS_PRICE_INR)} a year`;
+  const price = `${rupees(knownPassPrice().priceInr)} a year`;
 
   if (state === "active" && hasLifetimePass()) return { ...base, standing: "lifetime", label: "For life", line: "Yours for life. Thank you." };
   if (state === "active" && endsAt) {

@@ -16,7 +16,8 @@ import { generatedGain, playableSound, soundUrlFor, undertoneGain, type BuiltInS
 import type { ToneSetting } from "@/components/sound-sheet";
 import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
 import { useTunedSound } from "@/lib/use-tuned-sound";
-import { completeFreePause, isFreePause } from "@/lib/trial";
+import { countFreePause, freeKindOf, freePauseCounted, isFreePause } from "@/lib/trial";
+import { FREE_PAUSE_COUNT_SECONDS } from "@inner-pause/shared";
 import { brandIcons } from "@/lib/brand-assets";
 
 // The running Pause, for the whole app. It lives in the root layout, so the
@@ -334,11 +335,20 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       trackedRef.current.completed = record.id;
       track("pause_completed", props);
     }
-    // The free Pause, listened to its natural end (the closing beat; ending
-    // early or skipping past the last centre doesn't count, so it can be
-    // started again): used from now on. The server records it (lib/trial.ts).
-    if (phase === "closing" && isFreePause(record.id)) void completeFreePause(record.id);
   }, [phase, record]);
+
+  // A free Sleep or Calm Pause is used once it has played 10 seconds
+  // (founder, 16 Dec 2026); it can still be finished. The server records it
+  // (lib/trial.ts).
+  const countedRef = useRef<string | null>(null);
+  const pastCount = elapsed >= FREE_PAUSE_COUNT_SECONDS;
+  useEffect(() => {
+    if (!record || !pastCount || phase !== "playing" || countedRef.current === record.id) return;
+    const kind = freeKindOf(record);
+    if (!kind || !isFreePause(record) || freePauseCounted(record)) return;
+    countedRef.current = record.id;
+    void countFreePause(kind, record.id);
+  }, [pastCount, phase, record]);
 
   // Only a Pause without "I'm ready" moves on by itself: the Ground Pause
   // after its brief "Get comfortable", Happening now at once.
