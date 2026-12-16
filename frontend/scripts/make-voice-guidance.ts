@@ -5,6 +5,8 @@
 //   # The real voice (OpenAI text to speech). Only the app's own written
 //   # lines are sent, never anything a person wrote.
 //   OPENAI_API_KEY=... npx tsx scripts/make-voice-guidance.ts --engine openai
+//   # A standard Amazon Polly voice (AWS profile "innerpause", needs polly:SynthesizeSpeech):
+//   npx tsx scripts/make-voice-guidance.ts --engine polly [--voice Kajal]
 //   # A quick local draft with the Mac's own voice:
 //   npx tsx scripts/make-voice-guidance.ts --engine say
 //   # Also voice the live cards' admin-written lines:
@@ -38,6 +40,9 @@ const arg = (name: string) => {
 const OPENAI_MODEL = "gpt-4o-mini-tts";
 const OPENAI_VOICE = arg("voice") ?? "sage";
 const SAY_VOICE = arg("say-voice") ?? "Samantha";
+const POLLY_VOICE = arg("voice") ?? "Kajal";
+/** Polly neural voices and their language (Kajal: Indian English). */
+const POLLY_LANGUAGE: Record<string, string> = { Kajal: "en-IN", Amy: "en-GB", Joanna: "en-US", Ruth: "en-US", Matthew: "en-US", Stephen: "en-US" };
 const INSTRUCTIONS =
   "You are a warm, gentle meditation guide. Speak slowly and softly, with calm pauses between phrases, " +
   "as if to someone resting with their eyes closed. Friendly and reassuring, never dramatic or salesy.";
@@ -57,6 +62,24 @@ async function openaiSpeech(text: string, voice: string): Promise<Buffer> {
     }
     await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
   }
+}
+
+const xmlEscape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/** Amazon Polly's neural voice, a little slower than usual, for a calm pace. */
+function pollySpeech(text: string, voice: string): Buffer {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voice-"));
+  const mp3 = path.join(dir, "line.mp3");
+  const ssml = `<speak><prosody rate="88%">${xmlEscape(text)}</prosody></speak>`;
+  execFileSync(
+    "aws",
+    ["polly", "synthesize-speech", "--engine", "neural", "--voice-id", voice, "--language-code", POLLY_LANGUAGE[voice] ?? "en-IN",
+      "--output-format", "mp3", "--sample-rate", "24000", "--text-type", "ssml", "--text", ssml, mp3],
+    { env: { ...process.env, AWS_PROFILE: process.env.AWS_PROFILE ?? "innerpause", AWS_REGION: process.env.AWS_REGION ?? "ap-south-1" }, stdio: ["ignore", "ignore", "inherit"] },
+  );
+  const data = fs.readFileSync(mp3);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return data;
 }
 
 function saySpeech(text: string): Buffer {
@@ -90,9 +113,16 @@ async function cardLines(url: string | undefined) {
   return (payload.cards ?? []).flatMap((card) => card.guidanceLines ?? []);
 }
 
-async function samples(dir: string) {
+async function samples(dir: string, engine: string | undefined) {
   fs.mkdirSync(dir, { recursive: true });
   const line = "Welcome. Let yourself arrive. Let your shoulders drop away from your ears. Breathe in. Breathe out.";
+  if (engine === "polly") {
+    for (const voice of ["Kajal", "Amy", "Joanna", "Matthew"]) {
+      fs.writeFileSync(path.join(dir, `polly-${voice}.mp3`), tidy(pollySpeech(line, voice)));
+      console.log(`sample: polly-${voice}.mp3`);
+    }
+    return;
+  }
   for (const voice of ["sage", "shimmer", "coral", "ash", "ballad"]) {
     fs.writeFileSync(path.join(dir, `${voice}.mp3`), tidy(await openaiSpeech(line, voice)));
     console.log(`sample: ${voice}.mp3`);
@@ -101,11 +131,11 @@ async function samples(dir: string) {
 
 async function main() {
   const sampleDir = arg("samples");
-  if (sampleDir) return samples(sampleDir.replace(/^~/, os.homedir()));
+  if (sampleDir) return samples(sampleDir.replace(/^~/, os.homedir()), arg("engine"));
 
   const engine = arg("engine");
-  if (engine !== "openai" && engine !== "say") throw new Error("Choose --engine openai or --engine say.");
-  const voice = engine === "openai" ? OPENAI_VOICE : SAY_VOICE;
+  if (engine !== "openai" && engine !== "polly" && engine !== "say") throw new Error("Choose --engine polly, openai or say.");
+  const voice = engine === "openai" ? OPENAI_VOICE : engine === "polly" ? POLLY_VOICE : SAY_VOICE;
 
   const practiceLines = programmes.flatMap((programme) => programme.days.map((day) => day.exercise));
   const lines = [...new Set([...JOURNEY_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
@@ -125,7 +155,7 @@ async function main() {
     keys.push(key);
     const file = path.join(OUT, `${key}.mp3`);
     if (keep && fs.existsSync(file)) continue;
-    const raw = engine === "openai" ? await openaiSpeech(line, voice) : saySpeech(line);
+    const raw = engine === "openai" ? await openaiSpeech(line, voice) : engine === "polly" ? pollySpeech(line, voice) : saySpeech(line);
     fs.writeFileSync(file, tidy(raw));
     made += 1;
     process.stdout.write(`\r${made} made`);

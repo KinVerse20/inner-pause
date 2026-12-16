@@ -17,10 +17,11 @@ import { voiceKey } from "@/lib/voice-key";
 
 const KNOWN = new Set<string>(VOICE_GUIDANCE.keys);
 /**
- * On only with the real voice (OpenAI). A local draft (the Mac's voice) or
- * no clips at all: the guide stays text only and the switch is hidden.
+ * On only with a real voice (Amazon Polly or OpenAI). A local draft (the
+ * Mac's voice) or no clips at all: the guide stays text only and the
+ * switch is hidden.
  */
-export const VOICE_READY = VOICE_GUIDANCE.engine === "openai" && KNOWN.size > 0;
+export const VOICE_READY = (VOICE_GUIDANCE.engine === "polly" || VOICE_GUIDANCE.engine === "openai") && KNOWN.size > 0;
 /** How loud the voice sits over the sound. */
 const VOICE_GAIN = 0.95;
 /** Breaths of each round that are spoken. */
