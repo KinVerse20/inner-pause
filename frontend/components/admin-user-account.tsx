@@ -139,6 +139,28 @@ export function AdminUserAccount({ userId, onBack }: { userId: string; onBack: (
     }
   };
 
+  // A month of Pass, with an email to them (the same as a valid bug report).
+  const giveMonth = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await apiFetch(`/api/admin/users/${userId}/extend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days: 30, reason: "Given by hand from /admin", notify: true }),
+      });
+      if (!response.ok) throw new Error();
+      const fresh = await apiFetch(`/api/admin/users/${userId}`, { cache: "no-store" });
+      if (fresh.ok) take(((await fresh.json()) as { user: Account }).user);
+      setNotice({ text: "A month added, and they've been emailed.", ok: true });
+    } catch {
+      setNotice({ text: "That didn't save. Try again.", ok: false });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const back = (
     <button type="button" onClick={onBack} className="ds-tap min-h-11 rounded-full px-1 text-[0.9rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
       ‹ All users
@@ -211,7 +233,12 @@ export function AdminUserAccount({ userId, onBack }: { userId: string; onBack: (
           <input id="admin-pass-end" type="date" value={passEnd} onChange={(event) => setPassEnd(event.target.value)} className="ds-field w-full" />
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Action disabled={busy || !passEnd} onClick={() => void change({ passExpiresAt: `${passEnd}T23:59:59+05:30` }, `The Pass now ends on ${day(`${passEnd}T12:00:00+05:30`)}.`)}>
+          {account.passLifetime ? null : (
+            <Action disabled={busy} onClick={() => void giveMonth()}>
+              Give 1 month
+            </Action>
+          )}
+          <Action quiet disabled={busy || !passEnd} onClick={() => void change({ passExpiresAt: `${passEnd}T23:59:59+05:30` }, `The Pass now ends on ${day(`${passEnd}T12:00:00+05:30`)}.`)}>
             Set end date
           </Action>
           <Action quiet disabled={busy || !account.passExpiresAt} onClick={() => void change({ passExpiresAt: null }, "The Pass end date is removed.")}>

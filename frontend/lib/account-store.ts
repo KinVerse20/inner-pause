@@ -9,6 +9,8 @@ export interface LocalAccount {
   displayName: string;
   email?: string;
   signedInAt: string;
+  /** An admin account (ADMIN_EMAILS): Settings shows a link to /admin. */
+  admin?: boolean;
 }
 
 const ACCOUNT_KEY = "inner-pause:local-account";
@@ -26,7 +28,7 @@ export function getAccount(): LocalAccount | null {
   }
 }
 
-export function applyServerAccount(user: { id: string; email: string; fullName: string; pass?: PassState }): LocalAccount {
+export function applyServerAccount(user: { id: string; email: string; fullName: string; pass?: PassState; admin?: boolean }): LocalAccount {
   // The account's Pass travels with it (lib/entitlements.ts).
   setServerPass(user.pass ?? null);
   const account: LocalAccount = {
@@ -34,6 +36,7 @@ export function applyServerAccount(user: { id: string; email: string; fullName: 
     displayName: user.fullName.trim() || user.email || "You",
     email: user.email,
     signedInAt: getAccount()?.id === user.id ? getAccount()?.signedInAt ?? new Date().toISOString() : new Date().toISOString(),
+    ...(user.admin ? { admin: true } : {}),
   };
   if (isBrowser()) {
     window.localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));

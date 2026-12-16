@@ -85,21 +85,27 @@ interface Filters {
 const query = (filters: Filters) =>
   new URLSearchParams(Object.entries(filters).filter(([, value]) => value) as Array<[string, string]>).toString();
 
-function Section({ letter, title, children, note }: { letter: string; title: string; children: React.ReactNode; note?: string }) {
+/** One part of the report. The summary is open; the rest fold away until needed. */
+function Section({ letter, title, children, note, open = false }: { letter: string; title: string; children: React.ReactNode; note?: string; open?: boolean }) {
   return (
-    <section className="space-y-3 rounded-[var(--ds-radius-lg,20px)] p-4 sm:p-5" style={{ background: "var(--ds-surface)" }} aria-labelledby={`section-${letter}`}>
-      <div>
-        <h2 id={`section-${letter}`} className="text-[1.05rem] font-semibold">
-          <span style={{ color: "var(--ds-text-muted)" }}>{letter}.</span> {title}
+    <details open={open} className="group rounded-[var(--ds-radius-lg,20px)]" style={{ background: "var(--ds-surface)" }} aria-labelledby={`section-${letter}`}>
+      <summary className="ds-tap flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <h2 id={`section-${letter}`} className="text-[1.02rem] font-semibold">
+          {title}
         </h2>
+        <span aria-hidden="true" className="text-[1.1rem] transition-transform group-open:rotate-90" style={{ color: "var(--ds-text-muted)" }}>
+          ›
+        </span>
+      </summary>
+      <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
         {note ? (
-          <p className="mt-1 text-[0.8rem]" style={{ color: "var(--ds-text-secondary)" }}>
+          <p className="text-[0.8rem]" style={{ color: "var(--ds-text-secondary)" }}>
             {note}
           </p>
         ) : null}
+        {children}
       </div>
-      {children}
-    </section>
+    </details>
   );
 }
 
@@ -447,11 +453,11 @@ export function AdminAnalytics() {
           <p className="text-[0.75rem]" style={{ color: "var(--ds-text-muted)" }}>
             {report.filters.from} to {report.filters.to} (India time) · made {new Date(report.generatedAt).toLocaleString("en-IN")} · admin accounts left out
           </p>
-          <Section letter="A" title="Executive overview">
+          <Section letter="A" title="Summary" open>
             <Tiles metrics={report.overview} />
           </Section>
 
-          <Section letter="B" title="Customer acquisition" note={report.acquisition.spendStatus.note}>
+          <Section letter="B" title="Where people come from" note={report.acquisition.spendStatus.note}>
             <Tiles metrics={report.acquisition.metrics} />
             <h3 className="pt-2 text-[0.9rem] font-semibold">Traffic sources (landing page visitors)</h3>
             <Bars label="Traffic sources" rows={report.acquisition.sources.map((row) => ({ key: row.source, value: row.visitors, detail: row.paidVisitors ? `(${row.paidVisitors} from ads)` : undefined }))} />
@@ -459,14 +465,14 @@ export function AdminAnalytics() {
             <CampaignTable title="By ad (utm_content)" rows={report.acquisition.ads} />
           </Section>
 
-          <Section letter="C" title="Conversion funnel" note={report.funnel.note}>
+          <Section letter="C" title="From visit to payment" note={report.funnel.note}>
             <Funnel stages={report.funnel.stages} />
             <Tiles metrics={report.funnel.conversions} />
             <h3 className="pt-1 text-[0.9rem] font-semibold">Installing (optional, tracked separately)</h3>
             <Tiles metrics={report.funnel.install} />
           </Section>
 
-          <Section letter="D" title="PWA" note="Visitors are browsers seen in the range. iPhone never confirms an install, so opens as the installed app count as inferred installs.">
+          <Section letter="D" title="App installs" note="Visitors are browsers seen in the range. iPhone never confirms an install, so opens as the installed app count as inferred installs.">
             <Tiles metrics={report.pwa.metrics} />
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
@@ -480,11 +486,11 @@ export function AdminAnalytics() {
             </div>
           </Section>
 
-          <Section letter="E" title="Engagement and retention">
+          <Section letter="E" title="How people use it">
             <Tiles metrics={report.engagement} />
           </Section>
 
-          <Section letter="F" title="Revenue">
+          <Section letter="F" title="Money">
             <Tiles metrics={report.revenue.metrics} />
             <RevenueChart points={report.revenue.daily} />
             <div className="grid gap-4 md:grid-cols-2">

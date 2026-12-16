@@ -1,3 +1,4 @@
+import { adminEmails } from "../admin/admins";
 import { SUPPORT_EMAIL } from "@inner-pause/shared";
 import { Hono } from "hono";
 
@@ -45,7 +46,8 @@ const passwordField = (value: unknown) => (typeof value === "string" ? value : "
 
 // The Pass comes from the account record, so it follows the user anywhere.
 function withAccount<T extends { email: string }>(user: T, record: PassFields & Parameters<typeof isEmailVerified>[0]) {
-  return { ...user, pass: passStateOf(record), emailVerified: isEmailVerified(record) };
+  // admin: the app shows these accounts a link to /admin (the API still checks every call).
+  return { ...user, pass: passStateOf(record), emailVerified: isEmailVerified(record), admin: adminEmails().includes(user.email.toLowerCase()) };
 }
 
 // Wrong passwords per account before sign-in pauses, and for how long.

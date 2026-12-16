@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import type { PassState } from "@inner-pause/shared";
@@ -11,11 +12,14 @@ import { AdminPricing } from "@/components/admin-pricing";
 import { AdminAdvertising } from "@/components/admin-advertising";
 import { AdminAnalytics } from "@/components/admin-analytics";
 import { AdminUserAccount } from "@/components/admin-user-account";
+import { IconBug, IconChart, IconChevronRight, IconPerson, IconSliders, IconTicket } from "@/components/pause-icons";
 
-// /admin (docs/COMMERCIAL_PLAN.md C7): the founder's tools. Bug reports
-// (mark Valid to give the user a month of Pass, once per report), and
-// users: give time by hand, or open an account to see and change it. Only accounts in ADMIN_EMAILS;
-// to anyone else the API answers "not found" and so does this page.
+// /admin (docs/COMMERCIAL_PLAN.md C7): the founder's tools. A first page
+// with a few numbers and one card per tool (Users, Bug reports, Pricing,
+// Numbers, Meta ads); each opens on its own page (?section=…), so the
+// browser's Back works. Linked from Settings for admin accounts. Only
+// accounts in ADMIN_EMAILS; to anyone else the API answers "not found" and
+// so does this page.
 
 type BugStatus = "new" | "valid" | "not-a-bug" | "duplicate";
 
@@ -66,6 +70,19 @@ const NOTE_PROMPT: Partial<Record<BugStatus, string>> = {
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
+/** A user's Pass as a small coloured label: green while it runs. */
+function PassChip({ pass }: { pass: PassState }) {
+  const on = pass.status === "active";
+  return (
+    <span
+      className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[0.72rem] font-semibold"
+      style={on ? { background: "color-mix(in srgb, var(--ds-success) 16%, var(--ds-surface))", color: "color-mix(in srgb, var(--ds-success) 75%, var(--ds-text))" } : { background: "var(--ds-surface-raised)", color: "var(--ds-text-secondary)", boxShadow: "inset 0 0 0 1px var(--ds-border)" }}
+    >
+      {passLine(pass)}
+    </span>
+  );
+}
+
 function passLine(pass: PassState) {
   if (pass.lifetime) return "Pass for life";
   if (pass.expiresAt) return `${pass.status === "active" ? "Pass until" : "Pass ended"} ${formatPassDate(new Date(pass.expiresAt))}`;
@@ -73,22 +90,75 @@ function passLine(pass: PassState) {
 }
 
 function trialLine(trial: PassState["trial"]) {
+  if (trial.kind === "pause") {
+    if (trial.blocked) return "free trial refused";
+    const used = (["sleep", "calm"] as const).filter((kind) => trial.free?.[kind]?.countedAt);
+    return used.length === 2 || trial.completedAt ? "free Pauses used" : used.length ? `free ${used[0]} used` : "free Pauses not used";
+  }
   if (!trial.startedAt || !trial.endsAt) return "trial not started";
   return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
-type Tab = "analytics" | "advertising" | "pricing" | "bugs" | "users";
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "analytics", label: "Analytics" },
-  { id: "advertising", label: "Advertising" },
-  { id: "pricing", label: "Pricing" },
-  { id: "bugs", label: "Bug reports" },
-  { id: "users", label: "Users" },
+type Section = "users" | "bugs" | "pricing" | "numbers" | "ads";
+
+interface SectionInfo {
+  id: Section;
+  title: string;
+  description: string;
+  Icon: (props: React.SVGProps<SVGSVGElement>) => React.ReactNode;
+  tone: string;
+  wide?: boolean;
+}
+
+// The founder's tools, in the order they're used: people first, then
+// money, then setup. Each opens on its own page with a way back.
+const GROUPS: Array<{ title: string; sections: SectionInfo[] }> = [
+  {
+    title: "Day to day",
+    sections: [
+      { id: "users", title: "Users", description: "Find someone, give Pass time, fix an account", Icon: IconPerson, tone: "var(--ds-accent)" },
+      { id: "bugs", title: "Bug reports", description: "A valid report gives a month of Pass", Icon: IconBug, tone: "var(--ds-outcome-release)" },
+    ],
+  },
+  {
+    title: "Business",
+    sections: [
+      { id: "pricing", title: "Pricing", description: "The Pass price, and the MRP shown struck out", Icon: IconTicket, tone: "#E0A868" },
+      { id: "numbers", title: "Numbers", description: "Visitors, sign ups, free Pauses, payments", Icon: IconChart, tone: "var(--ds-outcome-calm)", wide: true },
+    ],
+  },
+  {
+    title: "Setup",
+    sections: [{ id: "ads", title: "Meta ads", description: "Pixel, Conversions API and ad spend", Icon: IconSliders, tone: "var(--ds-outcome-confidence)" }],
+  },
 ];
+const SECTIONS = GROUPS.flatMap((group) => group.sections);
+
+interface Glance {
+  newBugs: number | null;
+  price: { priceInr: number; listPriceInr: number } | null;
+  users: number | null;
+  newUsers: number | null;
+  paid: number | null;
+  adsOn: boolean | null;
+}
+
+const rupees = (value: number) => `₹${value.toLocaleString("en-IN")}`;
+
+async function getJson<T>(path: string): Promise<T | null> {
+  try {
+    const response = await apiFetch(path, { cache: "no-store" });
+    return response.ok ? ((await response.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AdminScreen() {
+  const router = useRouter();
+  const params = useSearchParams();
   const [allowed, setAllowed] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<Tab>("analytics");
+  const opened = SECTIONS.find((item) => item.id === params.get("section")) ?? null;
 
   useEffect(() => {
     apiFetch("/api/admin/me", { cache: "no-store" })
@@ -96,9 +166,13 @@ export function AdminScreen() {
       .catch(() => setAllowed(false));
   }, []);
 
+  const open = (section: Section | null) => {
+    router.push(section ? `/admin?section=${section}` : "/admin", { scroll: true });
+  };
+
   return (
     <div className="min-h-dvh" style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}>
-      <main className={`mx-auto w-full ${tab === "analytics" ? "max-w-[76rem]" : "max-w-[44rem]"} space-y-5 px-4 pb-12 pt-[calc(1.5rem+env(safe-area-inset-top))]`}>
+      <main className={`mx-auto w-full ${opened?.wide ? "max-w-[76rem]" : "max-w-[44rem]"} space-y-5 px-4 pb-12 pt-[calc(1.25rem+env(safe-area-inset-top))]`}>
         {allowed === null ? (
           <p className="pt-10 text-center text-[0.9rem]" style={{ color: "var(--ds-text-muted)" }}>
             Loading
@@ -110,33 +184,165 @@ export function AdminScreen() {
               Back to Home
             </Link>
           </div>
-        ) : (
+        ) : opened ? (
           <>
-            <header className="flex items-center justify-between gap-3">
-              <h1 className="ds-h2">Admin</h1>
-              <Link href="/profile" className="ds-tap min-h-11 rounded-full px-3 py-2.5 text-[0.85rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
-                Back to the app
-              </Link>
+            <header className="space-y-3">
+              <button
+                type="button"
+                onClick={() => open(null)}
+                className="ds-tap -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-[0.88rem] font-semibold"
+                style={{ color: "var(--ds-accent)" }}
+              >
+                <IconChevronRight className="h-4 w-4" style={{ transform: "scaleX(-1)" }} />
+                Admin
+              </button>
+              <div className="flex items-center gap-3">
+                <SectionIcon section={opened} />
+                <div className="min-w-0">
+                  <h1 className="ds-h2">{opened.title}</h1>
+                  <p className="text-[0.88rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                    {opened.description}
+                  </p>
+                </div>
+              </div>
             </header>
-            <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
-              {TABS.map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === id}
-                  onClick={() => setTab(id)}
-                  className={`ds-tap min-h-11 rounded-full px-4 text-[0.9rem] font-semibold ${tab === id ? "ds-filled" : ""}`}
-                  style={tab === id ? undefined : { background: "var(--ds-surface)", color: "var(--ds-text-secondary)" }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {tab === "analytics" ? <AdminAnalytics /> : tab === "advertising" ? <AdminAdvertising /> : tab === "pricing" ? <AdminPricing /> : tab === "bugs" ? <BugReports /> : <Users />}
+            {opened.id === "users" ? <Users /> : opened.id === "bugs" ? <BugReports /> : opened.id === "pricing" ? <AdminPricing /> : opened.id === "numbers" ? <AdminAnalytics /> : <AdminAdvertising />}
           </>
+        ) : (
+          <AdminHome onOpen={open} />
         )}
       </main>
+    </div>
+  );
+}
+
+function SectionIcon({ section, small = false }: { section: SectionInfo; small?: boolean }) {
+  const { Icon, tone } = section;
+  return (
+    <span
+      className={`grid shrink-0 place-items-center rounded-full ${small ? "h-11 w-11" : "h-12 w-12"}`}
+      style={{ background: `color-mix(in srgb, ${tone} 16%, var(--ds-surface))`, color: `color-mix(in srgb, ${tone} 80%, var(--ds-text))` }}
+      aria-hidden="true"
+    >
+      <Icon className="h-5 w-5" />
+    </span>
+  );
+}
+
+/** Admin's first page: a few numbers at a glance, then one card per tool. */
+function AdminHome({ onOpen }: { onOpen: (section: Section) => void }) {
+  const [glance, setGlance] = useState<Glance>({ newBugs: null, price: null, users: null, newUsers: null, paid: null, adsOn: null });
+
+  useEffect(() => {
+    let live = true;
+    const today = new Date();
+    const from = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const day = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    void Promise.all([
+      getJson<{ reports: unknown[] }>("/api/admin/bugs?status=new"),
+      getJson<{ priceInr: number; listPriceInr: number }>("/api/admin/pricing"),
+      getJson<{ overview: Array<{ id: string; value: number | null }> }>(`/api/admin/analytics?from=${day(from)}&to=${day(today)}`),
+      getJson<{ settings: { enabled: boolean } }>("/api/admin/advertising"),
+    ]).then(([bugs, price, report, ads]) => {
+      if (!live) return;
+      const metric = (id: string) => report?.overview.find((item) => item.id === id)?.value ?? null;
+      setGlance({
+        newBugs: bugs ? bugs.reports.length : null,
+        price,
+        users: metric("total_users"),
+        newUsers: metric("new_registrations"),
+        paid: metric("paid_subscribers"),
+        adsOn: ads ? ads.settings.enabled : null,
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const status: Record<Section, string | null> = {
+    users: glance.users === null ? null : `${glance.users.toLocaleString("en-IN")} accounts`,
+    bugs: glance.newBugs === null ? null : glance.newBugs === 0 ? "All reviewed" : `${glance.newBugs} new`,
+    pricing: glance.price ? `${rupees(glance.price.priceInr)}${glance.price.priceInr < glance.price.listPriceInr ? ` · MRP ${rupees(glance.price.listPriceInr)}` : ""}` : null,
+    numbers: null,
+    ads: glance.adsOn === null ? null : glance.adsOn ? "On" : "Off",
+  };
+
+  return (
+    <>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="ds-display text-[1.7rem]">Admin</h1>
+          <p className="mt-1 text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
+            Everything that runs Inner Pause, in one place.
+          </p>
+        </div>
+        <Link href="/profile" className="ds-tap inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-[0.85rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
+          Back to the app
+        </Link>
+      </header>
+
+      <section aria-label="This week" className="grid grid-cols-3 gap-2.5">
+        <GlanceTile label="New sign ups" sub="last 7 days" value={glance.newUsers} />
+        <GlanceTile label="Paying now" sub="running Passes" value={glance.paid} />
+        <GlanceTile label="Bug reports" sub="waiting" value={glance.newBugs} highlight={Boolean(glance.newBugs)} />
+      </section>
+
+      {GROUPS.map((group) => (
+        <section key={group.title} aria-label={group.title} className="space-y-2">
+          <h2 className="ds-label px-1 uppercase" style={{ color: "var(--ds-text-muted)" }}>
+            {group.title}
+          </h2>
+          <div className="ds-card divide-y overflow-hidden" style={{ borderColor: "var(--ds-border)" }}>
+            {group.sections.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => onOpen(section.id)}
+                className="ds-tap flex w-full items-center gap-3.5 px-4 py-3.5 text-left"
+              >
+                <SectionIcon section={section} small />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-[0.98rem] font-semibold">{section.title}</span>
+                    {status[section.id] ? (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[0.72rem] font-semibold"
+                        style={
+                          section.id === "bugs" && glance.newBugs
+                            ? { background: "var(--ds-accent)", color: "var(--ds-accent-on)" }
+                            : { background: "var(--ds-surface-raised)", color: "var(--ds-text-secondary)", boxShadow: "inset 0 0 0 1px var(--ds-border)" }
+                        }
+                      >
+                        {status[section.id]}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-0.5 block text-[0.82rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
+                    {section.description}
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ds-text-muted)" }} />
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function GlanceTile({ label, sub, value, highlight = false }: { label: string; sub: string; value: number | null; highlight?: boolean }) {
+  return (
+    <div
+      className="rounded-[var(--ds-radius-md)] px-3 py-3"
+      style={{ background: highlight ? "var(--ds-accent-soft)" : "var(--ds-surface)", boxShadow: "var(--ds-elevation-1)" }}
+    >
+      <p className="ds-num text-[1.5rem] font-semibold leading-tight">{value === null ? "–" : value.toLocaleString("en-IN")}</p>
+      <p className="mt-0.5 text-[0.8rem] font-medium leading-tight">{label}</p>
+      <p className="text-[0.7rem]" style={{ color: "var(--ds-text-muted)" }}>
+        {sub}
+      </p>
     </div>
   );
 }
@@ -327,7 +533,6 @@ function BugReports() {
 function Users() {
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<AdminUser[] | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -356,26 +561,6 @@ function Users() {
     void load(query);
   };
 
-  const extend = async (user: AdminUser) => {
-    setBusyId(user.id);
-    setNotice(null);
-    try {
-      const response = await apiFetch(`/api/admin/users/${user.id}/extend`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ days: 30, reason: "Given by hand from /admin", notify: true }),
-      });
-      if (!response.ok) throw new Error();
-      const { pass } = (await response.json()) as { pass: PassState };
-      setUsers((current) => (current ?? []).map((item) => (item.id === user.id ? { ...item, pass } : item)));
-      setNotice(`A month added for ${user.fullName || user.email}. ${passLine(pass)}.`);
-    } catch {
-      setNotice("That didn't save. Try again.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   if (openId) {
     return (
       <AdminUserAccount
@@ -400,9 +585,14 @@ function Users() {
         </button>
       </form>
       {/* Everyone, as a spreadsheet: for follow ups. Only message the ones with "yes" under WhatsApp OK. */}
-      <a href={apiUrl("/api/admin/users.csv")} download className="ds-tap inline-flex min-h-11 items-center gap-1.5 text-[0.9rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
-        Download all sign ups (CSV, with phone numbers)
-      </a>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[0.82rem]" style={{ color: "var(--ds-text-muted)" }}>
+          Newest first. Tap someone to see their account, give Pass time or make changes.
+        </p>
+        <a href={apiUrl("/api/admin/users.csv")} download className="ds-tap inline-flex min-h-11 items-center gap-1.5 text-[0.85rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
+          Download sign ups (CSV)
+        </a>
+      </div>
       {notice ? (
         <p role="status" className="rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.88rem]" style={{ background: "var(--ds-accent-soft)" }}>
           {notice}
@@ -413,30 +603,27 @@ function Users() {
           No one found.
         </p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="ds-card divide-y overflow-hidden" style={{ borderColor: "var(--ds-border)" }}>
           {users.map((user) => (
-            <li key={user.id} className="ds-card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{user.fullName || user.email}</p>
-                <p className="truncate text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                  {user.email} · {passLine(user.pass)}
-                </p>
-                {user.phone ? (
-                  <p className="truncate text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                    {user.phone} · {user.whatsappOptIn ? "WhatsApp OK" : "no WhatsApp consent"}
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {user.pass.lifetime ? null : (
-                  <button type="button" disabled={busyId === user.id} onClick={() => void extend(user)} className="ds-tap min-h-11 rounded-full border px-4 text-[0.85rem] font-semibold disabled:opacity-55" style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}>
-                    Give 1 month
-                  </button>
-                )}
-                <button type="button" onClick={() => setOpenId(user.id)} className="ds-filled ds-tap min-h-11 px-4 text-[0.85rem]">
-                  Open account
-                </button>
-              </div>
+            <li key={user.id}>
+              <button type="button" onClick={() => setOpenId(user.id)} className="ds-tap flex w-full items-center gap-3 px-4 py-3 text-left">
+                <span
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[0.95rem] font-semibold"
+                  style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }}
+                  aria-hidden="true"
+                >
+                  {(user.fullName || user.email).trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{user.fullName || user.email}</span>
+                  <span className="block truncate text-[0.8rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                    {user.email}
+                    {user.phone ? ` · ${user.phone}${user.whatsappOptIn ? " (WhatsApp OK)" : ""}` : ""}
+                  </span>
+                  <PassChip pass={user.pass} />
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ds-text-muted)" }} />
+              </button>
             </li>
           ))}
         </ul>
