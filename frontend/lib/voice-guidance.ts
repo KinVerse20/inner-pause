@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { sharedAudioContext } from "@/lib/audio-unlock";
 import { VOICE_GUIDANCE } from "@/lib/voice-manifest";
 import { voiceKey } from "@/lib/voice-key";
-import type { SpokenLine } from "@/lib/voice-schedule";
+import { LATE_SECONDS, lateAllowed, lineDue, type SpokenLine } from "@/lib/voice-schedule";
 
 // Spoken guidance (founder, 16 Dec 2026): the voice says a short welcome,
 // then one line every 2 minutes and a closing line (lib/voice-schedule.ts),
@@ -28,9 +28,6 @@ const KNOWN: Record<VoiceGender, Set<string>> = {
 export const VOICE_READY = (VOICE_GUIDANCE.engine === "polly" || VOICE_GUIDANCE.engine === "openai") && KNOWN.female.size > 0 && KNOWN.male.size > 0;
 /** How loud the voice sits over the sound: a little under it. */
 const VOICE_GAIN = 0.8;
-/** A line is still said if the Pause reached it this recently (timer ticks, a slow phone). */
-const LATE_SECONDS = 3;
-
 export function voiceClipUrl(text: string, gender: VoiceGender = "female") {
   const key = voiceKey(text);
   return KNOWN[gender].has(key) ? `/audio/voice/${VOICE_GUIDANCE[gender].voice.toLowerCase()}/${key}.mp3` : null;
@@ -53,15 +50,6 @@ function loadClip(ctx: AudioContext, url: string) {
   return pending;
 }
 
-/** The line whose time was just reached, between two readings of the clock. */
-export function lineDue(schedule: SpokenLine[], from: number, to: number): SpokenLine | null {
-  let due: SpokenLine | null = null;
-  for (const line of schedule) {
-    if (line.at > from && line.at <= to && to - line.at <= LATE_SECONDS) due = line;
-  }
-  return due;
-}
-
 /**
  * Speaks each line of the schedule when the Pause reaches its time, while
  * playing. Pausing stops the voice; coming back to a Pause past a line, or
@@ -69,6 +57,7 @@ export function lineDue(schedule: SpokenLine[], from: number, to: number): Spoke
  */
 export function useVoiceGuidance({ schedule, elapsed, playing, enabled, gender }: { schedule: SpokenLine[]; elapsed: number; playing: boolean; enabled: boolean; gender: VoiceGender }) {
   const lastElapsed = useRef<number | null>(null);
+  const lastWall = useRef(0);
   const current = useRef<AudioBufferSourceNode | null>(null);
 
   const stop = () => {
@@ -90,10 +79,13 @@ export function useVoiceGuidance({ schedule, elapsed, playing, enabled, gender }
   useEffect(() => {
     if (!VOICE_READY || !enabled || !playing) return;
     const last = lastElapsed.current;
+    const now = Date.now();
+    const wallPassed = (now - lastWall.current) / 1000;
     lastElapsed.current = elapsed;
+    lastWall.current = now;
     // First reading: only the very start of a Pause speaks (the welcome).
     const from = last === null || elapsed < last ? (elapsed <= 1 ? -1 : elapsed) : last;
-    const line = lineDue(schedule, from, elapsed);
+    const line = lineDue(schedule, from, elapsed, last === null ? LATE_SECONDS : lateAllowed(elapsed - last, wallPassed));
     const ctx = sharedAudioContext();
     if (!ctx) return;
     // The next line, ready before it's needed.

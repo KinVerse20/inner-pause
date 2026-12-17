@@ -69,3 +69,17 @@ test("a Pause's own lines never include the frequency label", () => {
   ]);
   assert.deepEqual(own, ["Soften your jaw."]);
 });
+
+test("a slowed clock (locked phone) still says the 2-minute line; a skip doesn't", async () => {
+  const { lineDue, lateAllowed } = await import("../lib/voice-schedule.ts");
+  const schedule = buildVoiceSchedule(600, ["Own line."]);
+  const at120 = schedule.find((line) => line.at === 120);
+  // Ordinary play, ticks a minute apart: the clock moved 60 s in 60 s of real time.
+  assert.equal(lineDue(schedule, 100, 160, lateAllowed(60, 60)), at120);
+  // Ticks 5 s apart, just past the line: still said.
+  assert.equal(lineDue(schedule, 118, 125, lateAllowed(7, 7)), at120);
+  // Skip frequency: the clock jumped 60 s in under a second, past the line: not said.
+  assert.equal(lineDue(schedule, 100, 160, lateAllowed(60, 0.5)), null);
+  // A skip that lands right on a line still says it.
+  assert.equal(lineDue(schedule, 100, 121, lateAllowed(21, 0.5)), at120);
+});

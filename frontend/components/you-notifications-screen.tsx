@@ -188,6 +188,13 @@ export function YouNotificationsScreen() {
     void run(field, () => changeNotificationSettings({ [field]: value }), true);
   };
 
+  // Saves as soon as it changes, like the other times (no Save button).
+  const savePracticeTime = (value: string) => {
+    setTime(value);
+    if (!/^\d{2}:\d{2}$/.test(value)) return;
+    void run("time", () => changeReminder({ reminderTime: value }), true);
+  };
+
   const runTest = async () => {
     setBusy("test");
     setNotice({ ok: true, text: "Connecting to this browser's notification service. The first time can take up to half a minute." });
@@ -291,19 +298,10 @@ export function YouNotificationsScreen() {
                             id="reminder-time"
                             type="time"
                             value={time}
-                            onChange={(event) => setTime(event.target.value)}
+                            onChange={(event) => savePracticeTime(event.target.value)}
                             className="min-h-11 rounded-[var(--ds-radius-sm)] border px-3 text-sm"
                             style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}
                           />
-                          <button
-                            type="button"
-                            onClick={() => run("time", () => changeReminder({ reminderTime: time }))}
-                            disabled={busy === "time" || !time || time === enrollment.reminderTime}
-                            className="ds-tap min-h-11 rounded-full px-4 text-sm font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-                            style={{ background: "var(--ds-accent)", color: "var(--ds-accent-on)" }}
-                          >
-                            {busy === "time" ? "Saving…" : "Save"}
-                          </button>
                         </div>
                       ) : (
                         <p className="mt-1.5 text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>

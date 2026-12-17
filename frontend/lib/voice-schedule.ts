@@ -14,16 +14,16 @@ const CLOSING_BEFORE_END_SECONDS = 30;
 /** No 2-minute line closer than this to the closing one. */
 const MIN_GAP_SECONDS = 30;
 
-export const WELCOME_LINES = ["Welcome. Let yourself arrive.", "Let your eyes close, or rest your gaze softly downward."] as const;
+export const WELCOME_LINES = ["Welcome. Take a moment to settle in.", "Close your eyes, or look gently down."] as const;
 /** The second welcome line follows the first after this long. */
 const SECOND_WELCOME_AT = 5;
 export const CALM_LINES = [
-  "Let your shoulders drop away from your ears.",
-  "Notice your chest, rising and falling on its own.",
-  "There is room around every thought.",
+  "Let your shoulders drop and relax.",
+  "Notice your breath, coming and going on its own.",
+  "Thoughts will come and go. Let them pass.",
   "If your mind wanders, that's all right. Come back to the sound.",
-  "Stay with the sound. Return to yourself.",
-  "Rest here, held by the sound.",
+  "Just listen. There's nothing else to do right now.",
+  "Rest here. Let the music do the work.",
 ] as const;
 export const CLOSING_LINE = "When you're ready, gently open your eyes.";
 
@@ -60,3 +60,30 @@ export function buildVoiceSchedule(totalSeconds: number, own: string[]): SpokenL
 
 /** Every line the voice can say outside a Pause's own words. */
 export const SHARED_SPOKEN_LINES: string[] = [...WELCOME_LINES, ...CALM_LINES, CLOSING_LINE];
+
+/** After a jump (Skip frequency), a line is said only if the Pause reached it this recently. */
+export const LATE_SECONDS = 3;
+/**
+ * In ordinary play a line is said this late at most. A locked phone or a
+ * background tab slows the Pause clock's ticks (to one a minute in Chrome),
+ * and a 3-second limit then skipped most 2-minute lines (founder, 17 Dec 2026).
+ */
+const LATE_WHILE_PLAYING_SECONDS = 75;
+
+/** The line whose time was just reached, between two readings of the clock. */
+export function lineDue(schedule: SpokenLine[], from: number, to: number, lateSeconds = LATE_SECONDS): SpokenLine | null {
+  let due: SpokenLine | null = null;
+  for (const line of schedule) {
+    if (line.at > from && line.at <= to && to - line.at <= lateSeconds) due = line;
+  }
+  return due;
+}
+
+/**
+ * How late a line may still be said: generous when the Pause clock moved
+ * no faster than real time (ordinary play, however slow the ticks), strict
+ * when it jumped ahead (Skip frequency), so a skipped part isn't spoken.
+ */
+export function lateAllowed(elapsedMoved: number, wallSecondsPassed: number) {
+  return elapsedMoved <= wallSecondsPassed + 2 ? LATE_WHILE_PLAYING_SECONDS : LATE_SECONDS;
+}
