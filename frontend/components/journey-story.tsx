@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 
 import { LandscapeScene } from "@/components/landscape-scene";
+import { HelplineCard } from "@/components/helpline-card";
 import { OutcomeEmblem } from "@/components/outcome-emblem";
 import { IconCheck, IconPencil } from "@/components/pause-icons";
 import { haptic } from "@/lib/haptics";
@@ -13,7 +14,7 @@ import type { Highlight } from "@/lib/journey-highlights";
 import { getVisibleCards } from "@/lib/content-store";
 import { CENTRE_NAME } from "@/components/pause-session";
 import { chakraMap } from "@/data/chakras";
-import { ALL_CENTRES_TITLE, composeAllCentresPause, composeCardPause, composeFeelingsPause, composeGroundPause } from "@/lib/pause-engine";
+import { ALL_CENTRES_TITLE, OLD_ALL_CENTRES_TITLE, composeAllCentresPause, composeCardPause, composeFeelingsPause, composeGroundPause } from "@/lib/pause-engine";
 import { listenedSeconds, minutesLabel } from "@/lib/listening";
 import { createPauseRecord, type PauseRecord } from "@/lib/pause-storage";
 import { createTellEntry, NOT_ROUTED_INTERPRETATION, type TellEntry } from "@/lib/tell-storage";
@@ -156,7 +157,7 @@ export function JourneySummary({ pauses, entries, moments }: { pauses: PauseReco
 
   const sentence =
     recent.length === 0 && recentEntries.length === 0
-      ? "Your story begins with your first Pause or a few written words."
+      ? "Your story starts with your first Pause or your first note."
       : [
           recent.length ? `You paused ${recent.length} ${recent.length === 1 ? "time" : "times"} this month` : null,
           recentEntries.length ? `wrote ${recentEntries.length} ${recentEntries.length === 1 ? "entry" : "entries"}` : null,
@@ -322,11 +323,12 @@ export function JournalComposer({ onSaved }: { onSaved: () => void }) {
         aria-label="Journal entry"
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder="Whatever you need to put down…"
+        placeholder="Write anything you want…"
         rows={5}
         autoFocus
         className="journal-lines mt-2 w-full resize-none bg-transparent text-[1rem] leading-8 outline-none"
       />
+      <HelplineCard text={text} />
       <div className="mt-2 flex items-center justify-between gap-3">
         <span className="ds-caption ds-num">{text.trim().length} characters</span>
         <div className="flex gap-2">
@@ -371,7 +373,7 @@ export function StoryTimeline({
       <div className="ds-card grid justify-items-center gap-2 px-6 py-8 text-center">
         <p className="ds-h3">Nothing here yet</p>
         <p className="max-w-[17rem] text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-          Take a Pause or write a few words. Your story will gather here, one day at a time.
+          Take a Pause or write a few words. You will see them here.
         </p>
       </div>
     );
@@ -648,7 +650,7 @@ export function MomentOpened({
             <p className="mt-1.5 text-[0.98rem] italic leading-7">&ldquo;{returnNote.responseText}&rdquo;</p>
           ) : (
             <p className="mt-1.5 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              {returnNote.status === "dismissed" || returnNote.status === "expired" ? "You chose to let this one rest." : "Inner Pause will check in on this gently tomorrow."}
+              {returnNote.status === "dismissed" || returnNote.status === "expired" ? "You chose not to talk about this one." : "Inner Pause will ask you about this tomorrow."}
             </p>
           )}
         </div>
@@ -728,7 +730,7 @@ function StampSheet({ pause, onClose }: { pause: PauseRecord; onClose: () => voi
     const feelings = pause.blocks?.flatMap((block) => block.feelings) ?? [];
     const definition =
       (feelings.length ? composeFeelingsPause(feelings) : null) ??
-      (card ? composeCardPause(card) : pause.title === ALL_CENTRES_TITLE ? composeAllCentresPause() : composeGroundPause());
+      (card ? composeCardPause(card) : pause.title === ALL_CENTRES_TITLE || pause.title === OLD_ALL_CENTRES_TITLE ? composeAllCentresPause() : composeGroundPause());
     const record = createPauseRecord(definition);
     router.push(`/pause/player?session=${record.id}`);
   };

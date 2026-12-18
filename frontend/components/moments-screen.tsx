@@ -39,7 +39,7 @@ const modes: Array<{
   tone: string;
 }> = [
   { id: "before", label: "Coming up", purpose: "Get ready", examples: "An interview, an exam, a first day", tone: "focus" },
-  { id: "during", label: "Happening now", purpose: "Stay with yourself", examples: "An argument, a racing mind", tone: "reset" },
+  { id: "during", label: "Happening now", purpose: "Stay calm", examples: "An argument, a racing mind", tone: "reset" },
   { id: "after", label: "Just happened", purpose: "Come back to yourself", examples: "A fight, a mistake, hard news", tone: "sleep" },
 ];
 
@@ -100,9 +100,9 @@ export function MomentsScreen() {
       {view.kind === "modes" ? (
         <div key="modes" className="ds-settle space-y-6 pb-4 pt-2">
           <div>
-            <h1 className="ds-display text-[1.85rem] sm:text-[2.15rem]">For the big moments in your life</h1>
+            <h1 className="ds-display text-[1.85rem] sm:text-[2.15rem]">For big moments in your life</h1>
             <p className="mt-2.5 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              We&rsquo;re here for before, during and after what matters.
+              Get help before, during and after them.
             </p>
           </div>
 
@@ -153,7 +153,7 @@ export function MomentsScreen() {
             <span className="min-w-0 flex-1">
               <span className="ds-h3 block">Explore moments</span>
               <span className="mt-0.5 block text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-                Find one like yours, or your own words.
+                Find one like yours, or use your own words.
               </span>
             </span>
             <IconChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ds-text-muted)" }} />
@@ -184,7 +184,7 @@ export function MomentsScreen() {
                     <MomentEmblem mode={mode.id} tone={mode.tone} className="h-16 w-16" />
                     <h1 className="ds-display mt-2 text-[1.75rem] sm:text-[2rem]">{MODE_HEADLINE[mode.id]}</h1>
                     <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                      Choose what&rsquo;s closest. Your {MODE_DURATION_SECONDS[mode.id] / 60} minute Pause starts right away.
+                      Choose the closest one. Your {MODE_DURATION_SECONDS[mode.id] / 60} minute Pause starts right away.
                     </p>
                   </div>
                 </ViewTransition>
@@ -222,7 +222,7 @@ export function MomentsScreen() {
                 <section aria-labelledby="moment-tell-title" className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: "var(--ds-accent-soft)" }}>
                   <h2 id="moment-tell-title" className="ds-h3">Your moment isn&rsquo;t listed?</h2>
                   <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                    Describe it in your own words and Inner Pause will find the right Pause for it.
+                    Tell us in your own words. We will find the right Pause for it.
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2.5">
                     <Link href={`/tell?momentMode=${mode.id}`} className="ds-outlined" style={{ borderColor: "transparent" }} onClick={() => haptic("tap")}>
@@ -255,7 +255,7 @@ export function MomentsScreen() {
           <div>
             <h1 className="ds-display text-[1.75rem] sm:text-[2rem]">Explore moments</h1>
             <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              Pick the one closest to yours. Each opens a ready-made Pause.
+              Pick the one closest to yours.
             </p>
           </div>
           {modes.map((mode) => (
@@ -297,7 +297,7 @@ export function MomentsScreen() {
               Yours isn&rsquo;t here?
             </h2>
             <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              Start from scratch. Say what&rsquo;s happening in your own words, and we&rsquo;ll find the right Pause for it.
+              Tell us in your own words what is happening. We will find the right Pause for it.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5">
               <Link href="/tell" className="ds-outlined" style={{ borderColor: "transparent" }} onClick={() => haptic("tap")}>

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { IconChevronRight, IconMic, IconPencil } from "@/components/pause-icons";
+import { HelplineCard } from "@/components/helpline-card";
 import { PauseShell } from "@/components/pause-shell";
 import { Reveal } from "@/components/reveal";
 import type { BigMomentMode } from "@/lib/big-moment-engine";
@@ -116,7 +117,7 @@ export function TellComposeScreen() {
           </Link>
           <h1 className="mt-2 ds-display text-[1.7rem]">What&rsquo;s on your mind?</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--ds-text-secondary)" }}>
-            Say it or write it. We&rsquo;ll help you find the right Pause.
+            Say it or write it. We will find the right Pause for you.
           </p>
           {momentMode ? (
             <p className="mt-1 text-xs font-medium" style={{ color: "var(--ds-accent)" }}>
@@ -191,7 +192,7 @@ export function TellComposeScreen() {
               <textarea
                 value={voice.transcript}
                 onChange={(event) => voice.setTranscript(event.target.value)}
-                placeholder="Your words will appear here. Edit them before continuing."
+                placeholder="Your words will show here. You can change them."
                 rows={4}
                 className="w-full resize-none rounded-[var(--ds-radius-sm)] border bg-transparent p-3 text-sm leading-6 outline-none placeholder:text-[var(--ds-text-muted)]"
                 style={{ borderColor: "var(--ds-border)", color: "var(--ds-text)" }}
@@ -207,6 +208,8 @@ export function TellComposeScreen() {
               className="ds-field min-h-[10rem] resize-none text-base leading-6"
             />
           )}
+
+          <HelplineCard text={currentText} />
 
           {currentText.trim() ? (
             <section aria-label="Optional context">

@@ -4,10 +4,10 @@ import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 // experience) told with the Harmony Form board's words and the live mark.
 // Shown at the top of You → Help / About.
 const MEANINGS = [
-  { title: "Layers of sound", copy: "The overlapping waves are the many layers within us. Thoughts, emotions, energy." },
-  { title: "The pause", copy: "Two simple bars. An invitation to stop, breathe and create space." },
-  { title: "Resonance", copy: "When we pause, we come back into resonance with ourselves." },
-  { title: "Center stillness", copy: "At the center of the noise is quiet clarity." },
+  { title: "Layers of sound", copy: "The waves show everything inside us: thoughts, feelings and energy." },
+  { title: "The pause", copy: "Two simple bars. They ask you to stop and breathe." },
+  { title: "Resonance", copy: "When we pause, we feel like ourselves again." },
+  { title: "Center stillness", copy: "In the middle of the noise, there is quiet." },
 ];
 
 const EXPERIENCE = ["Life gets noisy", "You pause", "You return to yourself", "You move forward with clarity"];
@@ -24,8 +24,8 @@ export function AboutStory() {
         </h2>
       </div>
       <div className="space-y-3 px-5 py-5 text-[0.95rem] leading-7" style={{ color: "var(--ds-text-secondary)" }}>
-        <p>Life is full of noise. Thoughts, emotions, pressure and expectations pull us outward and we lose our center.</p>
-        <p>Inner Pause creates a gentle space between the noise and our response. A place where we can hear ourselves again.</p>
+        <p>Life is full of noise. Thoughts, feelings and pressure pull us in many directions.</p>
+        <p>Inner Pause gives you a quiet place in the middle of it, where you can hear yourself again.</p>
       </div>
       <dl className="grid gap-4 border-t px-5 py-5">
         {MEANINGS.map((item) => (

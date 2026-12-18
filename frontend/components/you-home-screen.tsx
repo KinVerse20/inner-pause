@@ -95,7 +95,7 @@ export function YouHomeScreen() {
               </span>
               <p className="ds-display mt-3 truncate text-[1.6rem]">{account ? displayName : "Your space"}</p>
               <p className="mt-0.5 text-[0.88rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-                {account ? account.email : "Sign in to keep your Journey safe across devices."}
+                {account ? account.email : "Sign in to keep your Journey safe on every phone."}
               </p>
               {!account ? (
                 <Link href="/auth?mode=login" onClick={() => haptic("tap")} className="ds-tonal mt-3 inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold">
@@ -149,8 +149,8 @@ export function YouHomeScreen() {
           <section aria-label="Settings" className="ds-card divide-y overflow-hidden">
             <SettingsRow href="/profile/account" label="Account" description="Profile · Sign in" status={account ? account.displayName : "Not signed in"} Icon={IconPerson} tone="var(--ds-accent)" flush />
             <SettingsRow href="/profile/preferences" label="Preferences" description="Theme · Sound · Practice · Offline" Icon={IconSliders} tone="var(--ds-outcome-focus)" flush />
-            <SettingsRow href="/profile/notifications" label="Notifications" description="What Pause can bring you" Icon={IconBell} tone="var(--ds-outcome-confidence)" flush />
-            <SettingsRow href="/profile/privacy" label="Data & Privacy" description="What Pause remembers, export, delete" Icon={IconShield} tone="var(--ds-outcome-reset)" flush />
+            <SettingsRow href="/profile/notifications" label="Notifications" description="Choose your reminders" Icon={IconBell} tone="var(--ds-outcome-confidence)" flush />
+            <SettingsRow href="/profile/privacy" label="Data & Privacy" description="See, download or delete your data" Icon={IconShield} tone="var(--ds-outcome-reset)" flush />
             <SettingsRow href="/guide" label="Guide" description="How to use every part of Inner Pause" Icon={GuideIcon} tone="var(--ds-accent)" flush />
             <SettingsRow href="/profile/help" label="Help / About" description="Why Inner Pause · Sound & Traditions" Icon={IconInfo} tone="var(--ds-accent-secondary)" flush />
             <SettingsRow href="/profile/report-bug" label="Report a bug" description="Real bug found? A month of Pass, on us" Icon={IconBug} tone="var(--ds-outcome-release)" flush />

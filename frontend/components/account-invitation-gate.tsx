@@ -80,8 +80,7 @@ export function AccountInvitationGate() {
         <div>
           <p className="text-[0.95rem] font-semibold">Want to keep your Journey?</p>
           <p className="text-[0.8rem]" style={{ color: "var(--ds-text-secondary)" }}>
-            Everything you&rsquo;ve done so far already lives on this device. An account just means it&rsquo;s never
-            lost.
+            Everything is saved on this phone only. Make an account and you will never lose it.
           </p>
         </div>
         <div className="flex items-center gap-2.5">

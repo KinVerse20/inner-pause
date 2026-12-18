@@ -21,10 +21,10 @@ import { usePassOffer } from "@/lib/pass-client";
 // that the app doesn't do.
 
 const HELPS: Array<{ title: string; body: string }> = [
-  { title: "Calm down in minutes", body: "When something hits, a short Pause of sound and slow breathing helps your body settle before you have to think." },
-  { title: "Meet the big moments", body: "Before an interview, during a hard conversation, after a difficult day: a Pause made for that moment." },
-  { title: "Build a steadier habit", body: "A 14 day Practice path gives you a few quiet minutes and one small task each day, so calm becomes something you practise." },
-  { title: "See your own story", body: "What you felt, what you wrote and what helped stay in Journey, so you can look back and notice how far you have come." },
+  { title: "Calm down in minutes", body: "When you feel upset, a short Pause of music and slow breathing helps you calm down." },
+  { title: "Be ready for big moments", body: "Before an interview, during a fight or after a bad day, there is a Pause for it." },
+  { title: "Make it a daily habit", body: "A 14 day Practice path gives you a few quiet minutes and one small task every day." },
+  { title: "See your own story", body: "Journey keeps what you felt, what you wrote and what helped you. You can look back any time." },
 ];
 
 interface Step {
@@ -40,40 +40,40 @@ const icon = "h-5 w-5";
 const STEPS: Step[] = [
   {
     title: "Take a Pause",
-    body: "Pick how you feel from the tiles on Home: each one says when to use it and how. Or tap the Pause button in the middle of the bar for all seven centres, root to crown, one minute each.",
+    body: "On Home, tap what you need: Sleep, Calm, Focus and more. Or tap Wellbeing, the button in the middle at the bottom. It plays music for all seven chakras, one by one.",
     icon: <NavHomeIcon active={false} className={icon} />,
     href: "/",
     cta: "Go to Home",
   },
   {
     title: "Tell Inner Pause what's on your mind",
-    body: "Write it or say it, or just pick up to four feelings. You'll see the energy centres linked to them, then press Begin my Pause.",
+    body: "Write it, say it or pick up to four feelings. You will get a Pause made for how you feel.",
     icon: <IconPencil className={icon} />,
     href: "/tell",
     cta: "Tell it now",
   },
   {
-    title: "Use Moments for big moments",
-    body: "Choose Coming up, Happening now or Just happened, pick the moment, and start a Pause made for it.",
+    title: "Use Moments for big events",
+    body: "Choose Coming up, Happening now or Just happened. Then pick what it is and start your Pause.",
     icon: <NavMomentsIcon active={false} className={icon} />,
     href: "/moments",
     cta: "Open Moments",
   },
   {
     title: "Follow a Practice path",
-    body: "Pick a path such as Confidence or Sleep. Each day: a one minute check in, a few minutes of sound and one small task to carry into your day.",
+    body: "Pick a path, such as Confidence or Sleep. Every day you answer a few questions, listen for a few minutes and get one small task.",
     icon: <NavPracticeIcon active={false} className={icon} />,
     href: "/practice",
     cta: "See the paths",
   },
   {
     title: "During a Pause",
-    body: "Breathe with the guide. Sound lets you change what you hear and how present the tone is. Skip frequency moves to the next energy centre, End session stops, and the arrow keeps it playing while you use the app.",
+    body: "Choose how long it plays: 10 minutes, 30 minutes, 1 hour or until you stop it. Tap Sound to change the music. Tap the arrow at the top to use the app while the music plays.",
     icon: <IconSliders className={icon} />,
   },
   {
     title: "After a Pause",
-    body: "Say how you feel now, and add a few words if you like. Journey keeps it with the rest of your story, and you can write in your journal any time.",
+    body: "Tell us how you feel now. Add a few words if you like. They are saved in Journey, and you can write there any time.",
     icon: <NavYouIcon active={false} className={icon} />,
     href: "/journey",
     cta: "Open Journey",
@@ -81,10 +81,10 @@ const STEPS: Step[] = [
 ];
 
 const TIPS = [
-  "Headphones help, and Binaural and Mindspace need them.",
-  "A quiet spot and a comfortable seat are enough. Eyes open or closed.",
-  "The same time each day makes Practice easier. Turn on its reminder.",
-  "Nothing to get right: if your mind wanders, the next breath is a fresh start.",
+  "Headphones make it better. For Binaural and Mindspace you need them.",
+  "Sit or lie down in a quiet place. Your eyes can be open or closed.",
+  "Do your Practice at the same time every day. The reminder can help you.",
+  "You cannot do it wrong. If your mind goes somewhere else, come back to the music.",
 ];
 
 export function GuideScreen() {
@@ -96,7 +96,7 @@ export function GuideScreen() {
           <div>
             <YouScreenHeader title="Guide" Icon={GuideIcon} tone="var(--ds-accent)" />
             <p className="mt-3 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              Inner Pause gives you short guided Pauses of sound tuned to a frequency, with slow breathing, to steady you in a few minutes.
+              Inner Pause plays calming music for how you feel. Listen, breathe slowly and feel better in a few minutes.
             </p>
             <button
               type="button"
@@ -169,7 +169,7 @@ export function GuideScreen() {
           <Section id="guide-sound" title="Sound and frequencies">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                Each Pause is tuned to the frequency traditionally linked with one of seven energy centres. While it plays, the player shows what that frequency is working on and how it helps you.
+                There are seven chakras, or energy centres, in the body. Each one has its own sound frequency. Every Pause uses the frequency for how you feel, and the screen tells you what it helps with.
               </p>
               <ul className="mt-3 space-y-2.5" aria-label="The seven energy centres">
                 {[...CHAKRA_GUIDE].reverse().map((centre) => {
@@ -189,7 +189,7 @@ export function GuideScreen() {
               </ul>
               <p className="mt-3 text-[0.88rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
                 <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
-                  The Pause button:
+                  The Wellbeing button:
                 </span>{" "}
                 {ALL_CENTRES_SUMMARY}
               </p>
@@ -205,7 +205,7 @@ export function GuideScreen() {
           <Section id="guide-pass" title="Your trial and the Pass">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                Look around the whole app freely. A new account gets one Sleep and one Calm Pause free, no card needed. After that, the Inner Pause Pass opens everything for a year
+                You can look around the whole app for free. With a new account you get one Sleep and one Calm Pause free. You do not need a card. After that, the Inner Pause Pass opens everything for one year
                 {offer.priceInr < offer.listPriceInr ? (
                   <>
                     {" "}for <s>{rupees(offer.listPriceInr)}</s> <span className="font-semibold" style={{ color: "var(--ds-text)" }}>{rupees(offer.priceInr)}</span>.
@@ -213,7 +213,7 @@ export function GuideScreen() {
                 ) : (
                   <> for {rupees(offer.priceInr)}.</>
                 )}{" "}
-                It never renews by itself.
+                You pay once. It does not renew on its own.
               </p>
               <Link href="/profile/pass" onClick={() => haptic("tap")} className="ds-tap -mb-2 mt-1 inline-flex min-h-11 items-center gap-1 text-[0.9rem] font-semibold" style={{ color: "var(--ds-accent)" }}>
                 See the Pass
@@ -238,11 +238,11 @@ export function GuideScreen() {
 
         <StaggerItem className="space-y-3">
           <p className="text-[0.85rem] leading-6" style={{ color: "var(--ds-text-muted)" }}>
-            Inner Pause supports everyday wellbeing. It is not a substitute for medical or mental health care.
+            Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist.
           </p>
           <Link href="/tell" onClick={() => haptic("tap")} className="ds-filled ds-tap flex w-full items-center justify-center gap-2">
             <IconMic className="h-4 w-4" />
-            Start with what&rsquo;s on your mind
+            Tell us what&rsquo;s on your mind
           </Link>
         </StaggerItem>
       </Stagger>

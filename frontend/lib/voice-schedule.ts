@@ -58,6 +58,15 @@ export function buildVoiceSchedule(totalSeconds: number, own: string[]): SpokenL
   return lines;
 }
 
+/**
+ * A Pause longer than `guidedSeconds`, or one that plays until it's stopped:
+ * the voice guides the first part and then leaves the music to it. No "open
+ * your eyes": the listener may be asleep, or working.
+ */
+export function buildLongVoiceSchedule(guidedSeconds: number, own: string[]): SpokenLine[] {
+  return buildVoiceSchedule(guidedSeconds + 2 * VOICE_EVERY_SECONDS, own).filter((line) => line.at <= guidedSeconds && line.text !== CLOSING_LINE);
+}
+
 /** Every line the voice can say outside a Pause's own words. */
 export const SHARED_SPOKEN_LINES: string[] = [...WELCOME_LINES, ...CALM_LINES, CLOSING_LINE];
 

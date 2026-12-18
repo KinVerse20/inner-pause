@@ -20,43 +20,43 @@ export const CENTRE_HEALING: Record<CardChakraId, CentreHealing> = {
     name: "Root",
     hz: 396,
     healing: "Fear, worry and feeling unsafe",
-    helps: "Brings you back into your body, so you feel steady and safe again.",
+    helps: "Helps you feel safe and steady again.",
   },
   sacral: {
     name: "Sacral",
     hz: 417,
-    healing: "Stuck feelings, guilt and numbness",
-    helps: "Lets your feelings move again, so you feel more alive and open.",
+    healing: "Stuck feelings, guilt and feeling nothing",
+    helps: "Helps you let feelings out, so you feel lighter.",
   },
   "solar-plexus": {
     name: "Solar Plexus",
     hz: 528,
-    healing: "Self doubt, overwhelm and feeling powerless",
-    helps: "Rebuilds your inner strength, so you can act with confidence.",
+    healing: "Self doubt, stress and feeling weak",
+    helps: "Helps you feel strong and confident.",
   },
   heart: {
     name: "Heart",
     hz: 639,
-    healing: "Hurt, grief and loneliness",
-    helps: "Softens what feels heavy, so you can be kind to yourself and feel connected.",
+    healing: "Hurt, sadness and loneliness",
+    helps: "Helps your heart feel lighter, and helps you be kind to yourself.",
   },
   throat: {
     name: "Throat",
     hz: 741,
-    healing: "Frustration, anger and words held back",
-    helps: "Clears what you've been holding in, so you can speak and listen with ease.",
+    healing: "Anger, and things you could not say",
+    helps: "Helps you say what you feel, calmly.",
   },
   "third-eye": {
     name: "Third Eye",
     hz: 852,
-    healing: "Overthinking and a racing mind",
-    helps: "Quiets the mental noise, so you can see clearly and trust yourself.",
+    healing: "Thinking too much",
+    helps: "Helps your mind become quiet, so you can think clearly.",
   },
   crown: {
     name: "Crown",
     hz: 963,
-    healing: "Feeling lost, restless or disconnected",
-    helps: "Opens a sense of space and peace, so you can let the day go.",
+    healing: "Feeling lost, restless or alone",
+    helps: "Helps you feel peaceful and let the day go.",
   },
 };
 
@@ -76,31 +76,31 @@ export interface CardUse {
 
 export const CARD_USE: Record<PauseCategoryId, CardUse> = {
   sleep: {
-    when: "For when your mind won't switch off at night.",
-    how: "Lie down, lower the volume and let it play to the end. It fades out slowly, so it won't wake you.",
+    when: "At night, if you cannot fall asleep.",
+    how: "Lie down, keep the volume low and let it play.",
   },
   reset: {
-    when: "For a fresh start after a hard moment, a long meeting or a bad morning.",
-    how: "Sit or stand still, feel your feet on the ground and breathe with the circle.",
+    when: "After a hard day, for a fresh start.",
+    how: "Sit or stand still. Breathe slowly with the circle.",
   },
   focus: {
-    when: "For before work or study, when your thoughts keep jumping around.",
-    how: "Sit upright, put your phone face down after you press play and follow your breath.",
+    when: "Before work or study, if you cannot focus.",
+    how: "Sit straight, press play and keep your phone face down.",
   },
   confidence: {
-    when: "For before an interview, a presentation or a hard conversation.",
-    how: "Sit tall, shoulders back, and breathe slowly into your belly as it plays.",
+    when: "Before an interview, a presentation or a hard talk.",
+    how: "Sit straight and breathe slowly while it plays.",
   },
   calm: {
-    when: "For when you feel tense, anxious or on edge.",
-    how: "Find a quiet spot, close your eyes if you can and let your out breath be longer than your in breath.",
+    when: "Any time you feel worried or tense.",
+    how: "Sit in a quiet place. Close your eyes and breathe out slowly.",
   },
   release: {
-    when: "For when something is weighing on you and you want to let it go.",
-    how: "Breathe out through your mouth and let your shoulders drop each time you breathe out.",
+    when: "If something is hurting you and you want to let it go.",
+    how: "Breathe out through your mouth and relax your shoulders.",
   },
 };
 
-/** The all centres Pause, in one line: the bar's Pause button and the Guide say this. */
+/** The Pause for Overall Wellbeing, in one line: its first screen and the Guide say this. */
 export const ALL_CENTRES_SUMMARY =
-  "A Pause for all seven centres, root to crown, one minute each. It works through fear, stuck feelings, self doubt, hurt, words held back, overthinking and restlessness, one after another, so you finish feeling balanced from head to toe.";
+  "Music for all seven chakras, one after another, from Root to Crown. It helps your whole body and mind feel calm and balanced.";

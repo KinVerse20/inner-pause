@@ -65,6 +65,28 @@ export function soundUrlFor(sound: BuiltInSound | undefined, frequencyHz: number
 }
 
 /**
+ * What actually plays: one ready-made file with the frequency already in it
+ * (public/audio/mixes, scripts/make-sound-mixes.py), so the phone plays an
+ * ordinary track and it carries on with the screen locked. Null when there
+ * is none: a frequency set by hand in Admin, where the sound plays on its
+ * own (plainMixUrl) and the tone is made live.
+ */
+export function mixUrlFor(sound: BuiltInSound | undefined, frequencyHz: number | null, tone: UndertoneLevel | "off"): string | null {
+  if (!sound) return null;
+  if (!sound.tunedFile && !sound.generated && tone === "off") return plainMixUrl(sound);
+  if (frequencyHz === null || !hasTunedRecording(frequencyHz)) return null;
+  if (sound.tunedFile) return `${MIXES}/${sound.id}_${frequencyHz}.m4a`;
+  return `${MIXES}/${sound.id}_${frequencyHz}_${tone === "off" ? "balanced" : tone}.m4a`;
+}
+
+/** The sound on its own, without the frequency. */
+export function plainMixUrl(sound: BuiltInSound | undefined): string | null {
+  return sound?.url ? `${MIXES}/${sound.id}_off.m4a` : null;
+}
+
+const MIXES = "/audio/mixes";
+
+/**
  * Whether a sound can play in a Pause at `frequencyHz` (or with several
  * centres): a tuned recording needs one recording at its one frequency.
  */
@@ -76,16 +98,16 @@ export function soundFits(sound: BuiltInSound, frequencyHz: number | null, sever
 // Every sound carries only the Pause's frequency: the Deep ambient and
 // Mindspace files had a 174 Hz drone of their own, taken out (27 Nov).
 export const BUILT_IN_SOUNDS: BuiltInSound[] = [
-  { id: "rain", group: "nature", label: "Rain", copy: "A steady, familiar wash of rain", url: "/audio/sounds/rain.m4a" },
-  { id: "rainforest", group: "nature", label: "Rainforest", copy: "Warm rain falling through a living forest", url: "/audio/sounds/rainforest.m4a" },
-  { id: "waves", group: "nature", label: "Ocean waves", copy: "Slow water movement and open space", url: "/audio/sounds/waves.m4a" },
-  { id: "wind", group: "nature", label: "Gentle wind", copy: "Soft moving air without musical notes", url: "/audio/sounds/wind.m4a" },
-  { id: "deep-ambient", group: "tuned", label: "Deep ambient", copy: "A deep, enveloping ambience tuned to this Pause", url: null, tunedFile: "ambient" },
-  { id: "binaural-focus", group: "headphones", label: "Binaural", copy: "This Pause's frequency in one ear, a few hertz above it in the other", headphoneOnly: true, url: null, generated: "binaural" },
-  { id: "mindspace", group: "headphones", label: "Mindspace", copy: "A calm ambience that moves gently between your ears", headphoneOnly: true, url: "/audio/sounds/mindspace.m4a" },
-  { id: "bilateral-calm", group: "headphones", label: "Bilateral calm", copy: "A gentle stereo pattern", headphoneOnly: true, url: "/audio/sounds/bilateral-calm.m4a" },
-  { id: "tuned-piano", group: "tuned", label: "Piano, tuned", copy: "Piano played around this Pause's frequency", url: null, tunedFile: "piano" },
-  { id: "frequency-only", group: "frequency", label: "Frequency only", copy: "The frequency on its own, no ambience", url: null, generated: "tone" },
+  { id: "rain", group: "nature", label: "Rain", copy: "Soft, steady rain", url: "/audio/sounds/rain.m4a" },
+  { id: "rainforest", group: "nature", label: "Rainforest", copy: "Rain in a forest", url: "/audio/sounds/rainforest.m4a" },
+  { id: "waves", group: "nature", label: "Ocean waves", copy: "Slow waves at the sea", url: "/audio/sounds/waves.m4a" },
+  { id: "wind", group: "nature", label: "Gentle wind", copy: "Soft wind", url: "/audio/sounds/wind.m4a" },
+  { id: "deep-ambient", group: "tuned", label: "Deep ambient", copy: "Deep, slow music", url: null, tunedFile: "ambient" },
+  { id: "binaural-focus", group: "headphones", label: "Binaural", copy: "A slightly different tone in each ear", headphoneOnly: true, url: null, generated: "binaural" },
+  { id: "mindspace", group: "headphones", label: "Mindspace", copy: "Calm music that moves from ear to ear", headphoneOnly: true, url: "/audio/sounds/mindspace.m4a" },
+  { id: "bilateral-calm", group: "headphones", label: "Bilateral calm", copy: "Soft sound that moves from side to side", headphoneOnly: true, url: "/audio/sounds/bilateral-calm.m4a" },
+  { id: "tuned-piano", group: "tuned", label: "Piano, tuned", copy: "Slow, soft piano", url: null, tunedFile: "piano" },
+  { id: "frequency-only", group: "frequency", label: "Frequency only", copy: "Only the frequency, no music", url: null, generated: "tone" },
 ];
 
 export const DEFAULT_BUILT_IN_SOUND: BuiltInSoundId = "rain";
@@ -119,15 +141,15 @@ export function findBuiltInSound(id: string | null | undefined): BuiltInSound | 
 
 export type UndertoneLevel = "soft" | "balanced" | "clear";
 
-/** Kinverse's levels were -48 / -45 / -39 dB under the ambience. */
+/** Kinverse's levels were -48 / -45 / -39 dB under the ambience; raised with the recordings (18 Dec 2026). The same levels are in scripts/make-sound-mixes.py. */
 export const UNDERTONE_LEVELS: Array<{ id: UndertoneLevel; label: string; gain: number }> = [
-  { id: "soft", label: "Soft", gain: 0.02 },
-  { id: "balanced", label: "Balanced", gain: 0.032 },
-  { id: "clear", label: "Clear", gain: 0.06 },
+  { id: "soft", label: "Soft", gain: 0.036 },
+  { id: "balanced", label: "Balanced", gain: 0.058 },
+  { id: "clear", label: "Clear", gain: 0.108 },
 ];
 
 export function undertoneGain(level: UndertoneLevel) {
-  return UNDERTONE_LEVELS.find((item) => item.id === level)?.gain ?? 0.032;
+  return UNDERTONE_LEVELS.find((item) => item.id === level)?.gain ?? 0.058;
 }
 
 /**
@@ -135,7 +157,7 @@ export function undertoneGain(level: UndertoneLevel) {
  * Soft, Balanced and Clear: here the frequency is all you hear, so the
  * levels sit well above the undertone's.
  */
-const GENERATED_GAIN: Record<UndertoneLevel, number> = { soft: 0.03, balanced: 0.05, clear: 0.08 };
+const GENERATED_GAIN: Record<UndertoneLevel, number> = { soft: 0.054, balanced: 0.09, clear: 0.144 };
 
 export function generatedGain(level: UndertoneLevel) {
   return GENERATED_GAIN[level] ?? GENERATED_GAIN.balanced;

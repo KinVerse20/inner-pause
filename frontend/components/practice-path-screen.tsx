@@ -1,6 +1,7 @@
 "use client";
 
 import { TrialPassNote } from "@/components/trial-pass-note";
+import { HelplineCard } from "@/components/helpline-card";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -193,7 +194,7 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
       reminderOn = result.pushReady || Boolean(result.waitingForSignIn);
       setNotice(result.message);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Your path is saved. The reminder could not be connected.");
+      setNotice(error instanceof Error ? error.message : "Your path is saved, but the reminder is not on. You can try again later.");
     }
     const created: ProgrammeEnrollment = {
       id: newId(),
@@ -391,7 +392,7 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
                 A daily time for your Practice
               </label>
               <p className="mt-1 text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-                We&rsquo;ll send a gentle reminder. You can change it anytime.
+                We will remind you every day. You can change the time later.
               </p>
               <input
                 id="reminder-time"
@@ -416,7 +417,7 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
             <div>
               <h1 className="ds-display text-[1.85rem]">{path.title}</h1>
               <p className="mt-1.5 text-[0.95rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                Small actions, repeated gently.
+                Small steps, every day.
               </p>
             </div>
             {/* Back after time away: no rhythm count to make it feel broken. */}
@@ -428,9 +429,9 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
             {enrollment.status === "completed" ? (
               <section className="rounded-[var(--ds-radius-lg)] px-5 py-5" style={{ background: tint }}>
                 <p className="ds-label uppercase">14 days complete</p>
-                <h2 className="ds-h2 mt-2">You built this, day by day.</h2>
+                <h2 className="ds-h2 mt-2">You did it, one day at a time.</h2>
                 <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                  Revisit any day below, or begin the path again whenever you like.
+                  You can do any day again, or start the path again.
                 </p>
                 <button type="button" onClick={restart} className="ds-outlined mt-4 w-full">
                   Begin again
@@ -443,7 +444,7 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
                 </p>
                 <h2 className="ds-h2 mt-2">Day {dayNumber} opens tomorrow.</h2>
                 <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                  Carry today&rsquo;s task with you.
+                  Do today&rsquo;s task when you can.
                 </p>
                 {given ? (
                   <p className="mt-3 rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.95rem] leading-6" style={{ background: "var(--ds-surface)" }}>
@@ -461,7 +462,7 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
                   {day.intention}
                 </p>
                 <button type="button" onClick={pickUp} disabled={busy} className="ds-filled mt-4 w-full">
-                  Pick up where you left off
+                  Continue your path
                 </button>
               </section>
             ) : day && away > 0 ? (
@@ -469,15 +470,15 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
                 <p className="ds-label uppercase" style={{ color: "var(--ds-text-secondary)" }}>
                   Welcome back
                 </p>
-                <h2 className="ds-h2 mt-2">Pick up at Day {dayNumber}?</h2>
+                <h2 className="ds-h2 mt-2">Continue from Day {dayNumber}?</h2>
                 <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                  Your path waited for you. {day.title}.
+                  Your path is waiting for you. {day.title}.
                 </p>
                 <p className="ds-caption ds-num mt-3">
                   {day.minutes} min · {path.frequencyHz} Hz
                 </p>
                 <button type="button" onClick={beginToday} className="ds-filled mt-4 w-full">
-                  Pick up at Day {dayNumber}
+                  Continue from Day {dayNumber}
                 </button>
               </section>
             ) : day ? (
@@ -592,7 +593,7 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
                 <span className="block text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
                   {day.checkInPrompt}
                 </span>
-                <span className="ds-h3 block">How strongly did it affect you?</span>
+                <span className="ds-h3 block">How much did it affect you?</span>
               </legend>
               <div className="mt-3 grid grid-cols-5 gap-2">
                 {([1, 2, 3, 4, 5] as const).map((value) => (
@@ -627,6 +628,9 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
                   autoFocus
                   className="ds-field mt-1.5 resize-none leading-6"
                 />
+                <span className="mt-3 block">
+                  <HelplineCard text={note} />
+                </span>
               </label>
             ) : (
               <button
@@ -666,10 +670,10 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
               </h1>
               <p className="mx-auto mt-2 max-w-[20rem] text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
                 {enrollment.status === "completed"
-                  ? "Fourteen small days. What helped is yours to keep."
+                  ? "You finished all 14 days. Keep doing what helped you."
                   : given?.carried
-                    ? "A small practice still counts, whatever happened with the task."
-                    : "A small practice still counts. Let the task carry into the rest of your day."}
+                    ? "Well done for today, even if you did not do the task."
+                    : "Well done. Now do your small task today."}
               </p>
             </div>
             {enrollment.status === "completed" ? (
@@ -693,11 +697,11 @@ export function PracticePathScreen({ pathId }: { pathId: string }) {
             ) : given ? (
               <section className="ds-card w-full px-5 py-4 text-left">
                 <p className="ds-label uppercase" style={{ color: "var(--ds-text-muted)" }}>
-                  Carry this with you
+                  Your task for today
                 </p>
                 {given.carried ? (
                   <p className="mt-1 text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                    The same one, one more day. No rush.
+                    The same task for one more day. Take your time.
                   </p>
                 ) : null}
                 <p className="mt-1 text-[0.95rem] leading-6">{given.task}</p>

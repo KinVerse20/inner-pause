@@ -62,7 +62,7 @@ export function InstallPwaPrompt() {
           <p className="mt-1 text-sm leading-6 text-slate-300">
             {showIosHint
               ? "Open Share and select Add to Home Screen."
-              : "Install The Inner Pause for a faster full-screen experience."}
+              : "Add Inner Pause to your phone. It opens faster, like any other app."}
           </p>
         </div>
         <button

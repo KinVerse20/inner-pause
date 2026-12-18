@@ -76,5 +76,22 @@ export function unlockSharedAudio() {
   } catch {}
 }
 
+// An iPhone shuts this context when the screen locks; the music isn't in it
+// any more (it's an ordinary track), only the spoken voice is. Put it to
+// sleep first, so the phone never takes the page's sound for interrupted,
+// and wake it when you're back.
+const isApplePhone = () => typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+/** While `musicIsPlain()` (nothing but the voice plays through the context). Returns the clean up. */
+export function restWhileLocked(musicIsPlain: () => boolean) {
+  if (typeof document === "undefined" || !isApplePhone()) return () => {};
+  const onChange = () => {
+    if (document.visibilityState === "visible") resumeSharedAudio();
+    else if (shared?.state === "running" && musicIsPlain()) void shared.suspend().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
 /** The events Safari counts as a tap that may start sound. */
 export const UNLOCK_EVENTS = ["touchend", "mousedown", "click", "keydown"] as const;

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { IconClose, IconMic, IconPencil } from "@/components/pause-icons";
+import { HelplineCard } from "@/components/helpline-card";
 import { dismissReturnToMe, getActiveReturnToMe, markReturnToMeSurfaced, respondToReturnToMe } from "@/lib/return-to-me";
 import { createTellEntry, linkTellEntryToMoment, NOT_ROUTED_INTERPRETATION } from "@/lib/tell-storage";
 import { useVoiceTranscription } from "@/lib/use-voice-transcription";
@@ -112,7 +113,7 @@ export function ReturnToMeBanner() {
           <textarea
             value={currentText}
             onChange={(event) => (composeMode === "speak" ? voice.setTranscript(event.target.value) : setWriteText(event.target.value))}
-            placeholder="Your words will appear here. Edit them before saving."
+            placeholder="Your words will show here. You can change them."
             rows={3}
             autoFocus={composeMode === "write"}
             className="w-full resize-none rounded-[var(--ds-radius-sm)] border bg-transparent p-3 text-sm leading-6 outline-none placeholder:text-[var(--ds-text-muted)]"
@@ -123,6 +124,7 @@ export function ReturnToMeBanner() {
               {voice.error}
             </p>
           ) : null}
+          <HelplineCard text={currentText} />
           <div className="flex gap-2.5">
             <button
               type="button"

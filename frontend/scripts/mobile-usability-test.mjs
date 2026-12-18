@@ -291,7 +291,7 @@ async function screens(browser, theme) {
   check(await page.getByText("We couldn’t find that Pause.").isVisible(), `${theme} missing Pause: no message`);
   await page.goto(`${BASE}/tell/recommended?entry=missing`, { waitUntil: "networkidle" });
   await settle(page);
-  check(await page.getByText("That entry isn’t here").isVisible(), `${theme} missing entry: no message`);
+  check(await page.getByText("We could not find it").isVisible(), `${theme} missing entry: no message`);
   await context.close();
 }
 
@@ -454,14 +454,14 @@ async function flows(browser, theme) {
     await page.getByRole("button", { name: "Skip for now" }).click();
     await page.waitForURL(/practice\/confidence/);
     await settle(page);
-    await expect(page, "Pick up where you left off", "Practice part way");
+    await expect(page, "Continue your path", "Practice part way");
     await page.getByText("How this path is built").click();
     await checkScreen(page, `${theme} Practice dashboard`);
   });
 
   await step("journey: stamp and entry", async (page) => {
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Start a Pause" }).click();
+    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
     await page.waitForTimeout(6500);
     await page.getByRole("button", { name: "End Pause" }).click();
@@ -495,7 +495,7 @@ async function flows(browser, theme) {
     check((await page.locator('[data-mark="locked"]').count()) >= 1, `${theme} Home: no Pause shows the lock`);
     await shot(page, `${theme}-flow-trial-home`);
     // The all-centres Pause is in the Pass: no server call, the Pass gate.
-    await page.getByRole("button", { name: "Start a Pause" }).click();
+    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
     await page.getByText("This Pause is in the Pass").first().waitFor({ timeout: 8000 }).catch(() => {});
     await expect(page, "This Pause is in the Pass", "a Pass-only Pause on the trial");
@@ -515,7 +515,7 @@ async function flows(browser, theme) {
 
   await step("trial gate: a Pause needs an account, then the Pass", async (page) => {
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Start a Pause" }).click();
+    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
     await settle(page);
     await page.getByText("Sign in to play this Pause").first().waitFor({ timeout: 8000 }).catch(() => {});
@@ -525,32 +525,32 @@ async function flows(browser, theme) {
     const used = new Date(Date.now() - 86400000).toISOString();
     await signedInAs(page, { status: "none", lifetime: false, expiresAt: null, trial: { ...FREE_PAUSE, startedAt: used, pauseId: "p-used", completedAt: used, free: { sleep: { pauseId: "s-used", startedAt: used, countedAt: used }, calm: { pauseId: "p-used", startedAt: used, countedAt: used } } } });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Start a Pause" }).click();
+    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
     await settle(page);
-    await page.getByText("Ready to keep going?").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "Ready to keep going?", "trial used gate");
+    await page.getByText("Want to continue?").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "Want to continue?", "trial used gate");
     await expect(page, "had your free Sleep and Calm Pauses", "trial used gate says why");
     await checkScreen(page, `${theme} trial used gate`);
     // Everything else waits for the Pass too: Tell, and writing in the journal.
     await page.goto(`${BASE}/tell`, { waitUntil: "networkidle" });
     await settle(page);
-    await expect(page, "Ready to keep going?", "Tell closed after the trial");
+    await expect(page, "Want to continue?", "Tell closed after the trial");
     await checkScreen(page, `${theme} Tell after the trial`);
     await page.goto(`${BASE}/journey`, { waitUntil: "networkidle" });
     await settle(page);
     await page.getByRole("button", { name: /Write in your journal/ }).click();
-    await expect(page, "Ready to keep going?", "journal closed after the trial");
+    await expect(page, "Want to continue?", "journal closed after the trial");
     await checkScreen(page, `${theme} journal after the trial`);
     await page.getByRole("button", { name: "Not now" }).click();
     await expect(page, "Write in your journal", "journal gate closes");
     // Patterns and Growth are off for now: Journey has no tabs.
     check((await page.getByRole("tab", { name: /Patterns|Growth/ }).count()) === 0, `${theme} Journey: Patterns or Growth still shown`);
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Start a Pause" }).click();
+    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
     await settle(page);
-    await page.getByText("Ready to keep going?").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await page.getByText("Want to continue?").first().waitFor({ timeout: 8000 }).catch(() => {});
     await page.getByRole("button", { name: "See the Pass" }).click();
     await page.waitForURL(/profile\/pass/);
     await settle(page);
@@ -585,14 +585,24 @@ async function flows(browser, theme) {
 
   await step("all centres Pause: says so, and shows what each centre heals", async (page) => {
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Start a Pause for all seven centres" }).click();
+    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
-    await page.getByText("A Pause for all seven centres.").first().waitFor({ timeout: 10000 }).catch(() => {});
+    await page.getByText("Music for all seven chakras").first().waitFor({ timeout: 10000 }).catch(() => {});
     await settle(page);
-    await expect(page, "A Pause for all seven centres", "all centres arrival");
+    await expect(page, "Music for all seven chakras", "all centres arrival");
     await checkScreen(page, `${theme} all centres arrival`);
+    const until = page.getByRole("radio", { name: "Until I stop" });
+    check((await until.getAttribute("aria-checked")) === "true", `${theme} Wellbeing doesn't start as "Until I stop"`);
     await page.getByRole("button", { name: /ready/i }).click();
     await page.waitForTimeout(6000);
+    await expect(page, "plays until you stop", "open Pause clock");
+    await page.getByRole("button", { name: /^Play for:/ }).click();
+    await page.waitForTimeout(400);
+    await checkScreen(page, `${theme} play for sheet`);
+    await shot(page, `${theme}-flow-play-for`);
+    await page.getByRole("radio", { name: "30 min" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page, "left", "30 minute Pause clock");
     await expect(page, "Healing:", "now healing line");
     await checkScreen(page, `${theme} all centres playing`);
     await shot(page, `${theme}-flow-all-centres`);
@@ -615,10 +625,31 @@ async function flows(browser, theme) {
     }
   });
 
+  await step("helpline card: shows for words that worry, not otherwise", async (page) => {
+    await page.goto(`${BASE}/tell`, { waitUntil: "networkidle" });
+    await page.locator("textarea").first().fill("I had a long day at work");
+    check((await page.getByText("14416").count()) === 0, `${theme} helpline card shown for an ordinary line`);
+    await page.locator("textarea").first().fill("I don't want to live anymore");
+    await page.getByRole("link", { name: /14416/ }).waitFor({ timeout: 3000 });
+    check((await page.getByRole("link", { name: /14416/ }).getAttribute("href")) === "tel:14416", `${theme} helpline number`);
+    await checkScreen(page, `${theme} helpline card`);
+    await shot(page, `${theme}-flow-helpline`);
+  });
+
+  await step("offline: says the size and asks before downloading", async (page) => {
+    await page.goto(`${BASE}/profile/preferences`, { waitUntil: "networkidle" });
+    await page.getByRole("switch", { name: "Use Pauses offline" }).click();
+    await page.getByText(/About \d+ MB download/).waitFor({ timeout: 8000 });
+    await checkScreen(page, `${theme} offline question`);
+    await shot(page, `${theme}-flow-offline`);
+    await page.getByRole("button", { name: "Not now" }).click();
+    check((await page.getByText(/MB download/).count()) === 0, `${theme} offline question stays after Not now`);
+  });
+
   await step("empty journey", async (page) => {
     await page.goto(`${BASE}/journey`, { waitUntil: "networkidle" });
     await settle(page);
-    await expect(page, "Your story begins", "empty Journey");
+    await expect(page, "Your story starts", "empty Journey");
     await checkScreen(page, `${theme} empty Journey`);
   });
 }
@@ -645,7 +676,7 @@ async function reducedMotion(browser) {
     check(found.length === 0, `reduced motion ${route}: still moving: ${[...new Set(found)].join(" | ")}`);
   }
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Start a Pause" }).click();
+  await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
   await page.waitForURL(/pause\/player/);
   await page.getByRole("button", { name: /ready/i }).click();
   await page.waitForTimeout(7000);

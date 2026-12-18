@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { IconMic, IconPencil } from "@/components/pause-icons";
+import { HelplineCard } from "@/components/helpline-card";
 import { haptic } from "@/lib/haptics";
 import { SpeechLanguageToggle } from "@/components/speech-language-toggle";
 import type { useVoiceTranscription } from "@/lib/use-voice-transcription";
@@ -27,7 +28,7 @@ export function LetItOutOffer({ onOpen }: { onOpen: (mode: LetOutMode) => void }
       style={{ background: "rgba(196,181,253,0.08)", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.16)" }}
     >
       <p className="min-w-0 flex-1 whitespace-nowrap text-[0.95rem]" style={{ color: "var(--ds-on-navy)" }}>
-        Want to let it out?
+        Want to talk?
       </p>
       <OfferButton label="Speak" icon={<IconMic className="h-4 w-4" />} onClick={() => onOpen("speak")} />
       <OfferButton label="Write" icon={<IconPencil className="h-4 w-4" />} onClick={() => onOpen("write")} />
@@ -47,7 +48,7 @@ export function LetItOutKept({ text, onOpen }: { text: string; onOpen: (mode: Le
       style={{ background: "rgba(196,181,253,0.08)", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.16)" }}
     >
       <p className="ds-caption" style={{ color: "#C4B5FD" }}>
-        You let it out · kept privately in your Journey
+        What you said · saved only for you in Journey
       </p>
       <p className="mt-1.5 max-h-[7.5rem] overflow-y-auto whitespace-pre-wrap text-[0.95rem] leading-6" style={{ color: "var(--ds-on-navy)" }}>
         {text}
@@ -136,7 +137,7 @@ export function LetItOutPanel({
         role="dialog"
         aria-modal="true"
         aria-label="Let it out"
-        className="sheet-panel relative grid w-full max-w-[30rem] gap-4 rounded-t-[1.75rem] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3"
+        className="sheet-panel relative grid max-h-[92dvh] w-full max-w-[30rem] gap-4 overflow-y-auto rounded-t-[1.75rem] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3"
         style={{ background: "#232057", color: "var(--ds-on-navy)", boxShadow: "0 -12px 40px rgba(0,0,0,0.35)" }}
       >
         <span className="mx-auto block h-1 w-10 rounded-full" style={{ background: "rgba(248,250,252,0.25)" }} aria-hidden="true" />
@@ -193,12 +194,13 @@ export function LetItOutPanel({
             value={text}
             onChange={(event) => setText(event.target.value)}
             aria-label="Let it out"
-            placeholder="Say it however it comes."
+            placeholder="Write anything you feel."
             rows={7}
             className="w-full resize-none rounded-[var(--ds-radius-md)] px-4 py-3 text-[1rem] leading-7 outline-none placeholder:text-[rgba(248,250,252,0.45)] focus-visible:ring-2 focus-visible:ring-[#C4B5FD]"
             style={{ background: "rgba(248,250,252,0.06)", color: "var(--ds-on-navy)" }}
           />
         )}
+        <HelplineCard text={speaking ? voice.transcript : text} dark />
         <button
           type="button"
           onClick={done}

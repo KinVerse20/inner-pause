@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState, ViewTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { FREE_PAUSE_KINDS, freeKindPlayable, stopAt, TRIAL_DAYS, type FreePauseKind } from "@inner-pause/shared";
+import { FREE_PAUSE_KINDS, freeKindPlayable, TRIAL_DAYS, type FreePauseKind } from "@inner-pause/shared";
 
 import { BreathCountdown, BreathingGuide, breathVisual, countVisual, ThoughtCard, useBreathCount } from "@/components/breathing-guide";
+import { HelplineCard } from "@/components/helpline-card";
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { BeforePauseHelps, NowHealing } from "@/components/pause-helps";
@@ -14,6 +15,7 @@ import { useVoiceTranscription } from "@/lib/use-voice-transcription";
 import { IconCheck, IconChevronDown, IconClose, IconPauseGlyph, IconPencil, IconPlayGlyph, IconRestart, IconSliders, IconVolumeOff, IconVolumeOn } from "@/components/pause-icons";
 import { CENTRE_NAME, formatTime, plainTitle, usePauseSession } from "@/components/pause-session";
 import { chakraMap } from "@/data/chakras";
+import { PlayForChoice, PlayForSheet } from "@/components/play-for-choice";
 import { SoundSheet } from "@/components/sound-sheet";
 import { WhyThisPausePanel } from "@/components/why-this-pause-panel";
 import { haptic } from "@/lib/haptics";
@@ -26,7 +28,8 @@ import { MOMENT_EXTRA_SECONDS } from "@/lib/big-moment-engine";
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney } from "@/lib/breath-journey";
 import { useVoiceGuidance, VOICE_READY, type VoiceGender } from "@/lib/voice-guidance";
-import { buildVoiceSchedule, ownLines } from "@/lib/voice-schedule";
+import { buildLongVoiceSchedule, buildVoiceSchedule, ownLines } from "@/lib/voice-schedule";
+import { isOpen, lengthLabel, PLAY_FOR_OPTIONS, SHORT_PLAY_SECONDS, totalSeconds } from "@/lib/play-for";
 import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
 import { getTrial } from "@/lib/entitlements";
@@ -64,6 +67,7 @@ export function PausePlayerScreen() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState("");
   const [soundSheetOpen, setSoundSheetOpen] = useState(false);
+  const [playForOpen, setPlayForOpen] = useState(false);
   // The breathing exercise: on stays on for the next Pause (Preferences).
   const [breathingExercise, setBreathingExercise] = useState(false);
   useEffect(() => {
@@ -166,8 +170,12 @@ export function PausePlayerScreen() {
   const record = session.record && session.record.id === sessionId ? session.record : null;
 
   // Moving to the next centre: its first three seconds say so ("Moving to Heart · 639 Hz").
-  const reached = session.stops ? stopAt(session.stops, session.elapsed) : null;
-  const movingTo = reached && reached.index > 0 && session.phase === "playing" && session.elapsed - reached.startsAt < MOVING_SECONDS ? reached.index : null;
+  // Each step of the Pause opens at its top, even if the one before was scrolled.
+  const shownPhase = session.phase;
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [shownPhase]);
+  const movingTo = session.stops && session.stopStartsAt > 0 && session.phase === "playing" && session.elapsed - session.stopStartsAt < MOVING_SECONDS ? session.stopIndex : null;
   const { phase, elapsed, playing, muted, audioError, frequencyOn, undertone, builtIn } = session;
   const builtInSound = builtIn ? findBuiltInSound(session.builtInSoundId ?? record?.builtInSoundId) : undefined;
 
@@ -175,11 +183,15 @@ export function PausePlayerScreen() {
   // what it says while resting, so there's one voice, not two. Spoken as
   // well as shown, with the voice saying only a few of them: a welcome, a
   // line every 2 minutes, a goodbye (lib/voice-schedule.ts).
+  // A longer Pause is guided for its first 10 minutes, then left to the music.
+  const cues = record?.playbackCues;
+  const long = Boolean(record && session.canChooseLength && totalSeconds(record) > SHORT_PLAY_SECONDS);
+  const guidedSeconds = long ? SHORT_PLAY_SECONDS : (record?.durationSeconds ?? 0);
   const journey = useMemo(
-    () => (record ? buildJourney(record.durationSeconds, record.playbackCues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean)) : []),
-    [record],
+    () => (cues ? buildJourney(guidedSeconds, cues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean), { staysResting: long }) : []),
+    [cues, guidedSeconds, long],
   );
-  const voiceSchedule = useMemo(() => (record ? buildVoiceSchedule(record.durationSeconds, ownLines(record.playbackCues)) : []), [record]);
+  const voiceSchedule = useMemo(() => (cues ? (long ? buildLongVoiceSchedule(guidedSeconds, ownLines(cues)) : buildVoiceSchedule(guidedSeconds, ownLines(cues))) : []), [cues, guidedSeconds, long]);
   const [voiceOn, setVoiceOn] = useState(true);
   const [voiceGender, setVoiceGender] = useState<VoiceGender>("female");
   useEffect(() => {
@@ -290,17 +302,17 @@ ${text}` : text });
     // The last free Pause of the trial: on to what comes next (install,
     // then the Pass).
     if (freePauseId === record.id && freeTrialUsedUp()) {
-      finalizeAndLeave(feedback === "better" ? "Glad that helped." : "Thank you for noticing.", "/first-pause-done");
+      finalizeAndLeave(feedback === "better" ? "Good to hear that." : "Thank you for telling us.", "/first-pause-done");
       return;
     }
     // A Pause inside a flow (a Practice day) always returns to that flow,
     // whatever the answer: the flow carries the next step.
     if (record.returnTo && record.pauseType === "practice") {
-      finalizeAndLeave(feedback === "better" ? "Glad that helped." : "Thank you for noticing.", record.returnTo);
+      finalizeAndLeave(feedback === "better" ? "Good to hear that." : "Thank you for telling us.", record.returnTo);
       return;
     }
     if (feedback === "better") {
-      finalizeAndLeave("Glad that helped.", record.returnTo ?? "/");
+      finalizeAndLeave("Good to hear that.", record.returnTo ?? "/");
       return;
     }
     session.finish();
@@ -409,7 +421,17 @@ ${text}` : text });
     );
   }
 
-  const progress = phase === "checkin" || phase === "closing" ? 1 : Math.min(1, elapsed / record.durationSeconds);
+  // Until it's stopped there's no end to fill towards: the ring shows this chakra's turn, if there are several.
+  const open = isOpen(record);
+  const progress =
+    phase === "checkin" || phase === "closing"
+      ? 1
+      : open
+        ? session.stopSeconds
+          ? Math.min(1, (elapsed - session.stopStartsAt) / session.stopSeconds)
+          : 0
+        : Math.min(1, elapsed / record.durationSeconds);
+  const playForLabel = open ? "Until I stop" : (PLAY_FOR_OPTIONS.find((option) => option.id === record.playFor)?.label ?? lengthLabel(record.durationSeconds));
   const closingCue = record.playbackCues[record.playbackCues.length - 1];
   const breath = breathCount ? countVisual(breathCount) : breathVisual(journey, elapsed, phase === "playing" && playing);
   // A Pause for feelings names the centre playing now and who it's for.
@@ -494,6 +516,14 @@ ${text}` : text });
                 I&rsquo;m ready
               </NavyButton>
             ) : null}
+            {session.canChooseLength ? (
+              <div className="mt-6 w-full max-w-[18rem]">
+                <p className="ds-label mb-2 uppercase" style={{ color: "var(--ds-on-navy-muted)" }}>
+                  Play for
+                </p>
+                <PlayForChoice value={record.playFor} onChoose={session.choosePlayFor} />
+              </div>
+            ) : null}
             {/* What you'll hear, set before you begin if you like (never a step you must take). */}
             {builtIn && builtInSound ? (
               <button
@@ -521,6 +551,11 @@ ${text}` : text });
         <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
           {/* A Moment's Pause: letting it out sits first, in view while you listen. */}
           {offerLetOut ? (letOutKept ? <LetItOutKept text={letOutKept} onOpen={openLetOut} /> : <LetItOutOffer onOpen={openLetOut} />) : null}
+          {offerLetOut && letOutKept ? (
+            <div className="w-full max-w-[22rem]">
+              <HelplineCard text={letOutKept} dark />
+            </div>
+          ) : null}
 
           <div className="relative grid place-items-center">
             {/* Several centres: a soft glow in the colour of the one playing, drifting to the next. */}
@@ -539,7 +574,7 @@ ${text}` : text });
           {breathCount ? <BreathCountdown count={breathCount} /> : <BreathingGuide journey={journey} elapsed={elapsed} playing={playing} />}
 
           <p className="ds-caption ds-num" style={{ color: "var(--ds-on-navy-muted)" }}>
-            {formatTime(elapsed)} · {formatTime(Math.max(0, record.durationSeconds - elapsed))} left
+            {open ? `${formatTime(elapsed)} · plays until you stop` : `${formatTime(elapsed)} · ${formatTime(Math.max(0, record.durationSeconds - elapsed))} left`}
           </p>
 
           {/* What this frequency is working on now, and how it helps. */}
@@ -547,7 +582,7 @@ ${text}` : text });
 
           {audioError ? (
             <p role="status" className="max-w-[18rem] text-xs leading-5" style={{ color: "#F2B8B0" }}>
-              The sound couldn&rsquo;t load. Tap play to try again.
+              The sound did not load. Tap play to try again.
             </p>
           ) : null}
 
@@ -606,7 +641,7 @@ ${text}` : text });
 
           {/* The old player's two controls, under Play: on to the next centre, or end here. */}
           <div className="-mt-1 flex items-center justify-center gap-2">
-            <PillButton onClick={session.skipFrequency} label={stops && session.stopIndex < stops.length - 1 ? `Skip to ${CENTRE_NAME[stops[session.stopIndex + 1].chakraId]}` : "Skip frequency, end this Pause"}>
+            <PillButton onClick={session.skipFrequency} label={stops && (open || session.stopIndex < stops.length - 1) ? `Skip to ${CENTRE_NAME[stops[(session.stopIndex + 1) % stops.length].chakraId]}` : "Skip frequency, end this Pause"}>
               Skip frequency
             </PillButton>
             <PillButton onClick={session.endEarly}>End session</PillButton>
@@ -623,6 +658,17 @@ ${text}` : text });
             {VOICE_READY && !breathingExercise && voiceOn ? (
               <PillButton onClick={toggleVoiceGender} label={voiceGender === "female" ? "Female voice. Tap for the male voice" : "Male voice. Tap for the female voice"}>
                 {voiceGender === "female" ? "Female voice" : "Male voice"}
+              </PillButton>
+            ) : null}
+            {session.canChooseLength ? (
+              <PillButton
+                onClick={() => {
+                  haptic("tap");
+                  setPlayForOpen(true);
+                }}
+                label={`Play for: ${playForLabel}. Tap to change`}
+              >
+                Play for: {playForLabel}
               </PillButton>
             ) : null}
           </div>
@@ -684,7 +730,7 @@ ${text}` : text });
                 </h1>
                 <p className="inline-flex items-center gap-1.5 text-sm" style={{ color: "var(--ds-on-navy-muted)" }}>
                   <IconCheck className="h-4 w-4" />
-                  {Math.max(1, Math.round(record.durationSeconds / 60))} minute Pause
+                  {open || long ? `You listened for ${elapsed < 60 ? "less than 1 min" : lengthLabel(elapsed)}` : `${Math.max(1, Math.round(record.durationSeconds / 60))} minute Pause`}
                 </p>
               </div>
               <div className="w-full space-y-3">
@@ -715,12 +761,15 @@ ${text}` : text });
                   <textarea
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
-                    placeholder="A thought, a feeling, a small shift"
+                    placeholder="What are you thinking or feeling?"
                     rows={3}
                     autoFocus
                     className="mt-1.5 w-full resize-none rounded-[var(--ds-radius-md)] px-4 py-3 text-[0.95rem] leading-6 outline-none"
                     style={{ background: "rgba(248,250,252,0.08)", color: "var(--ds-on-navy)", border: "1px solid rgba(248,250,252,0.16)" }}
                   />
+                  <span className="mt-3 block">
+                    <HelplineCard text={note} dark />
+                  </span>
                 </label>
               ) : (
                 <button
@@ -756,7 +805,7 @@ ${text}` : text });
           ) : (
             <div className="ds-settle w-full max-w-[20rem] space-y-4">
               <p className="text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>
-                {notBetterStreak ? "Let's try something different this time." : "That's alright. What would help?"}
+                {notBetterStreak ? "Let's try something else this time." : "That's okay. What would help?"}
               </p>
               <div className="flex flex-col gap-2.5">
                 <CheckinButton label="Tell Inner Pause what's going on" onClick={() => finalizeAndLeave("Tell Inner Pause what's on your mind.", "/tell")} wide />
@@ -775,14 +824,16 @@ ${text}` : text });
           voice={voice}
           prompt={
             momentMode === "before"
-              ? "Speak or write whatever's on your mind about it. Nobody else will read this."
+              ? "Say or write what you think about it. Only you can read this."
               : momentMode === "during"
-                ? "Say what's happening, however it comes. Nobody else will read this."
-                : "Get it off your chest, however it comes. Nobody else will read this."
+                ? "Say or write what is happening. Only you can read this."
+                : "Say or write how you feel. Only you can read this."
           }
           onClose={keepWhatWasLetOut}
         />
       ) : null}
+
+      {playForOpen && phase === "playing" ? <PlayForSheet value={record.playFor} elapsed={elapsed} onChoose={session.choosePlayFor} onClose={() => setPlayForOpen(false)} /> : null}
 
       {soundSheetOpen && builtIn ? (
         <SoundSheet
@@ -858,7 +909,7 @@ function TrialConfirm({ onStart, onBack }: { onStart: () => Promise<boolean>; on
         </p>
         <h1 className="mt-2 text-xl font-semibold">Start your {TRIAL_DAYS} free days?</h1>
         <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-          Your {TRIAL_DAYS} free days start with this Pause. Use every Pause, Practice path and feature as much as you like until they end.
+          Your {TRIAL_DAYS} free days start with this Pause. You can use everything in the app until they end.
         </p>
         {offline ? (
           <p role="status" className="mt-3 text-xs leading-5" style={{ color: "#F2B8B0" }}>
@@ -933,7 +984,7 @@ function TrialGate({
           <>
             <h1 className="mt-8 text-xl font-semibold">{kind ? `Your ${kindName(kind)} Pause is free` : "Sign in to play this Pause"}</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              Create an account to begin. A new account gets one Sleep and one Calm Pause free, and everything you save stays with it.
+              Create an account to begin. A new account gets one Sleep and one Calm Pause free, and everything you save stays in it.
             </p>
             <NavyButton onClick={signIn} className="mt-8 px-8">
               Create account to begin
@@ -941,7 +992,7 @@ function TrialGate({
           </>
         ) : (
           <>
-            <h1 className="mt-8 text-xl font-semibold">{!days && stillFree.length && !kind ? "This Pause is in the Pass" : "Ready to keep going?"}</h1>
+            <h1 className="mt-8 text-xl font-semibold">{!days && stillFree.length && !kind ? "This Pause is in the Pass" : "Want to continue?"}</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
               {days
                 ? `Your ${TRIAL_DAYS} free days are over.`

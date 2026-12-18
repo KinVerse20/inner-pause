@@ -18,13 +18,13 @@ import { formatPassDate, formatTrialEnd, getPassSummary, rupees, trialDaysLine, 
 import { track } from "@/lib/analytics";
 
 const PASS_INCLUDES = [
-  "Every Pause: Right Now, Ground and Moments",
+  "Every Pause, for 10 minutes, 30 minutes, 1 hour or until you stop",
   "All five Practice paths, every day of them",
-  "Your journal, Tell and Moments, with nothing held back",
-  "Every feature we add to the Pass, yours too",
+  "Moments, Tell and your journal",
+  "Everything new we add to the Pass",
 ];
 
-const ALWAYS_YOURS = "Your journal, Highlights and everything you save stay on your account, with the Pass or without it.";
+const ALWAYS_YOURS = "Everything you save stays in your account, with or without the Pass.";
 
 const GOLD = "#E0A868";
 
@@ -113,7 +113,7 @@ export function YouPassScreen() {
               <h2 className="ds-h2 mt-1">{standing === "lifetime" ? "Yours for life" : summary?.endsAt ? `Yours until ${formatPassDate(summary.endsAt)}` : "Yours"}</h2>
               <p className="mx-auto mt-1 max-w-[17rem] text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
                 Thank you. Every Pause is open to you
-                {standing === "active" ? ". We'll email you a week before it ends; nothing renews by itself." : "."}
+                {standing === "active" ? ". We will email you one week before it ends. It does not renew on its own." : "."}
               </p>
             </>
           ) : (
@@ -136,14 +136,14 @@ export function YouPassScreen() {
                 {standing === "ending" && summary?.endsAt
                   ? `Your Pass ends on ${formatPassDate(summary.endsAt)}. Renewing now adds a year to that date.`
                   : standing === "expired"
-                    ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted: your whole story is still here.`
+                    ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted. Everything you saved is still here.`
                     : summary?.trialKind === "pause"
                       ? standing === "trial"
                         ? "One Sleep and one Calm Pause are free. The Pass opens every Pause."
                         : "You’ve had your free Sleep and Calm Pauses."
                     : standing === "trial"
                       ? summary?.trialDaysLeft == null
-                        ? `Your ${TRIAL_DAYS} free days start with your first Pause. Everything is open while they last.`
+                        ? `Your ${TRIAL_DAYS} free days start with your first Pause. Everything is open on these days.`
                         : `${trialDaysLine(summary.trialDaysLeft)}${summary.trialEndsAt ? `, until ${formatTrialEnd(summary.trialEndsAt)}` : ""}. Everything is open until then.`
                       : `Your ${TRIAL_DAYS} free days are over.`}
               </p>
@@ -179,12 +179,12 @@ export function YouPassScreen() {
                   Sign in to get the Pass
                 </Link>
                 <p className="text-center text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
-                  The Pass is kept on your account, so it works on any device you sign in on.
+                  The Pass is saved in your account, so it works on every phone where you sign in.
                 </p>
               </>
             )}
             <p className="text-center text-[0.75rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
-              Pay with UPI, card, netbanking or wallet. One payment for the year; it doesn&rsquo;t renew by itself. By buying, you agree to the{" "}
+              Pay with UPI, card, netbanking or wallet. You pay once for the year. It does not renew on its own. By buying, you agree to the{" "}
               <Link href="/terms" className="underline underline-offset-2">
                 Terms of Service
               </Link>{" "}

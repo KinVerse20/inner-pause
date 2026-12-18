@@ -197,7 +197,7 @@ export function YouNotificationsScreen() {
 
   const runTest = async () => {
     setBusy("test");
-    setNotice({ ok: true, text: "Connecting to this browser's notification service. The first time can take up to half a minute." });
+    setNotice({ ok: true, text: "Turning on notifications. The first time can take up to 30 seconds." });
     const result = await sendTestNotification();
     setNotice({ ok: result.ok, text: result.message });
     setBusy("");
@@ -225,7 +225,7 @@ export function YouNotificationsScreen() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.95rem] font-semibold">Notifications</span>
                     <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                      {on ? "On for this device. Choose which ones below." : "Off: nothing is sent to this device. Turn on to choose which ones you get."}
+                      {on ? "On. Choose which ones you want below." : "Off. Turn on to choose which ones you get."}
                     </span>
                   </span>
                   <ToggleSwitch checked={on} onChange={toggleMain} label="Notifications" disabled={busy === "main" || (!on && !canSwitch)} />
@@ -240,7 +240,7 @@ export function YouNotificationsScreen() {
                 ) : null}
                 {busy === "main" ? (
                   <p className="pb-2.5 text-[0.78rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                    Connecting this device. The first time can take up to half a minute.
+                    Connecting this phone. The first time can take up to 30 seconds.
                   </p>
                 ) : null}
               </>
@@ -337,8 +337,8 @@ export function YouNotificationsScreen() {
                     <span className="block text-[0.9rem] font-medium">Show details on the lock screen</span>
                     <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
                       {details
-                        ? "Notifications name your path or the Moment you planned."
-                        : "Notifications stay general (“A few quiet minutes are ready for you”), so nobody else learns what they're about."}
+                        ? "Notifications will show the name of your path or Moment."
+                        : "Notifications will not show details, so nobody else can see what they are about."}
                     </span>
                   </span>
                   <ToggleSwitch checked={details} onChange={toggleDetails} label="Show details on the lock screen" disabled={busy === "details"} />

@@ -134,7 +134,7 @@ export function YouReportBugScreen() {
         <section className="rounded-[var(--ds-radius-lg)] px-5 py-4" style={{ background: "var(--ds-accent-soft)" }}>
           <p className="text-[0.95rem] font-semibold">Found something broken?</p>
           <p className="mt-1 text-[0.88rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            Tell us what happened. If it turns out to be a real bug, we&rsquo;ll add a month to your Pass as a thank you.
+            Tell us what happened. If it is a real problem, we will add one month to your Pass as a thank you.
           </p>
         </section>
 
@@ -176,7 +176,7 @@ export function YouReportBugScreen() {
                 id="bug-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value.slice(0, MAX_LENGTH))}
-                placeholder="What you did, what you expected, and what happened instead"
+                placeholder="What did you do? What went wrong?"
                 className="ds-field min-h-[9rem] w-full resize-none text-base leading-6"
                 maxLength={MAX_LENGTH}
                 required

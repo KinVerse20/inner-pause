@@ -44,7 +44,7 @@ export function DayAnatomy({ path, tone }: { path: Programme; tone: string }) {
     { title: "Check in", detail: "How your last task went, and how you are. A few taps.", meta: "under 1 min", icon: <path d="M5 19h4l10-10-4-4L5 15v4ZM13 7l4 4" /> },
     {
       title: "Listen and breathe",
-      detail: "A guided Pause with your sound, tuned for this path.",
+      detail: "A Pause with the right music for this path.",
       meta: `${first.minutes} min · ${path.frequencyHz} Hz`,
       icon: <path d="M3 12c1.5 0 1.5-4 3-4s1.5 8 3 8 1.5-10 3-10 1.5 12 3 12 1.5-8 3-8 1.5 4 3 4" />,
     },
@@ -137,7 +137,7 @@ export function PathBuild({
       </figure>
 
       <dl className="mt-4 space-y-3">
-        <BuildRow label="The sound grows with you">
+        <BuildRow label="The sound changes as you go">
           {minutes.length > 1 ? `${arrow(minutes.map((value) => `${value} min`))} · ` : `${minutes[0]} min each day · `}
           {arrow(tones.map((value) => TONE_LABEL[value]))} tone
         </BuildRow>

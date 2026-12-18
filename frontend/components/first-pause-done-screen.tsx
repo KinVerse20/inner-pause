@@ -13,7 +13,7 @@ import { haptic } from "@/lib/haptics";
 import { usePassOffer } from "@/lib/pass-client";
 import { rupees } from "@/lib/pass-summary";
 
-const PASS_INCLUDES = ["Every Pause, whenever you need one", "All five Practice paths", "Moments, your journal and Tell, with nothing held back"];
+const PASS_INCLUDES = ["Every Pause, whenever you need one", "All five Practice paths", "Moments, Tell and your journal, all open"];
 
 // After the free Pause's check in (pause-player-screen.tsx): first keep
 // Inner Pause one tap away (install, for this phone and browser), then the
@@ -47,13 +47,13 @@ export function FirstPauseDoneScreen() {
           <HarmonyFormVisual playing={false} dark className="ds-only-dark w-[min(32vw,7.5rem)]" />
           <h1 className="mt-5 text-[1.4rem] font-semibold leading-snug tracking-[-0.01em]">Your free Pauses are done</h1>
           <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            Notice how you feel now. Whenever you need that again, Inner Pause is here.
+            See how you feel now. Inner Pause is here whenever you need it again.
           </p>
         </div>
 
         <section className="ds-settle mt-7" style={{ animationDelay: "0.06s" }} aria-labelledby="keep-it-close">
           <h2 id="keep-it-close" className="mb-3 text-[0.8rem] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--ds-text-muted)" }}>
-            Keep it one tap away
+            Add it to your phone
           </h2>
           <InstallGuide from="first-pause" />
         </section>
@@ -79,7 +79,7 @@ export function FirstPauseDoneScreen() {
             ))}
           </ul>
           <p className="mt-3 text-[0.8rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
-            Paid once for the year. Nothing renews by itself.
+            You pay once for the year. It does not renew on its own.
           </p>
           <Link
             href="/profile/pass"

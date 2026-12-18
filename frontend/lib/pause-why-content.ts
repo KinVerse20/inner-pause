@@ -30,7 +30,7 @@ export function buildWhyThisPauseContent(input: WhyThisPauseInput): WhyThisPause
   return {
     chakra: `Traditionally, the ${shortChakraName.toLowerCase()} is linked with ${input.traditionalAssociation.toLowerCase()}.`,
     frequency: `The sound is tuned to ${input.frequencyLabel}, the tone that tradition pairs with the ${shortChakraName.toLowerCase()}.`,
-    together: "The tradition sets the feeling; the frequency carries it in sound.",
-    whyThisHelps: `It is here for one simple reason: to help you ${intent}.`,
+    together: "You hear this frequency softly under the music.",
+    whyThisHelps: `It can help you ${intent}.`,
   };
 }

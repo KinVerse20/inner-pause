@@ -38,7 +38,7 @@ export function ConsentBanner() {
     >
       <div className="ds-card mx-auto max-w-[30rem] px-4 py-3 shadow-lg" style={{ background: "var(--ds-surface)" }}>
         <p className="text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-          May we measure our Instagram ads? With your OK, Meta learns when someone signs up or buys the Pass. Never what you do or feel in Inner Pause.{" "}
+          Can we check if our Instagram ads work? If you say yes, Meta is told when someone signs up or buys the Pass. It is never told what you do or feel in Inner Pause.{" "}
           <Link href="/privacy-policy" className="underline underline-offset-2">
             Privacy
           </Link>

@@ -14,6 +14,7 @@ import { chakraMap } from "@/data/chakras";
 import { getCard, getCardSound } from "@/lib/content-store";
 import type { PauseCategoryId } from "@/lib/pause-categories";
 import { getPreferences } from "@/lib/preferences-store";
+import { SHORT_PLAY_SECONDS, splitEvenly, type Timing } from "@/lib/play-for";
 import { findBuiltInSound, playableSound, soundUrlFor, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 import {
   GENERIC_GUIDANCE_LINES,
@@ -108,6 +109,9 @@ export interface PauseDefinition {
    * Pauses and on records from before; those are one stop.
    */
   blocks?: PauseStop[];
+  /** How long it was chosen to play (lib/play-for.ts). Missing: its own length. */
+  playFor?: Timing["playFor"];
+  openFrom?: Timing["openFrom"];
 }
 
 // The user's default built-in sound, for a Pause whose card has none.
@@ -269,35 +273,34 @@ export function composeGroundPause(): PauseDefinition {
   };
 }
 
-// The Pause button in the middle of the bar: all seven centres, root to
-// crown, a minute each, one after another (the same stops a Pause for
-// several feelings uses). The player names each centre as it comes, with
-// what it works on and how that helps (lib/centre-healing.ts).
-export const ALL_CENTRES_STOP_SECONDS = 60;
-export const ALL_CENTRES_TITLE = "All Centres Pause";
+// The Wellbeing button in the middle of the bar: all seven chakras, root to
+// crown, one after another (the same stops a Pause for several feelings
+// uses), by default until it's stopped (lib/play-for.ts). The player names
+// each as it comes, with what it's for (lib/centre-healing.ts).
+export const ALL_CENTRES_TITLE = "Pause for Overall Wellbeing";
+/** Its name on Pauses from before 18 Dec 2026. */
+export const OLD_ALL_CENTRES_TITLE = "All Centres Pause";
 
 export function composeAllCentresPause(): PauseDefinition {
-  const blocks: PauseStop[] = CHAKRA_IDS.map((chakraId) => ({
-    chakraId,
-    hz: CHAKRA_FREQUENCY_HZ[chakraId],
-    feelings: [],
-    seconds: ALL_CENTRES_STOP_SECONDS,
-  }));
+  const blocks: PauseStop[] = splitEvenly(
+    CHAKRA_IDS.map((chakraId) => ({ chakraId, hz: CHAKRA_FREQUENCY_HZ[chakraId], feelings: [], seconds: 0 })),
+    SHORT_PLAY_SECONDS,
+  );
   const first = chakraMap[blocks[0].chakraId];
   return {
     ...plainSoundFields(),
     pauseType: "center-pause",
     title: ALL_CENTRES_TITLE,
-    intentLabel: "Bring all seven centres back into balance",
+    intentLabel: "Care for all seven chakras, one by one",
     chakraId: blocks[0].chakraId,
     chakraName: first.name,
     traditionalAssociation: first.meaning,
     frequencyLabel: first.frequencyLabel,
     soundEnvironmentLabel: "Ambient tones",
     audioPath: first.audioPath,
-    durationSeconds: blocks.length * ALL_CENTRES_STOP_SECONDS,
+    durationSeconds: SHORT_PLAY_SECONDS,
     requiresArrive: true,
-    arrivalGuidance: ["A Pause for all seven centres.", "Root to crown, one minute each. Get comfortable, then tap I'm ready."],
+    arrivalGuidance: ["Music for all seven chakras.", "They play one after another, from Root to Crown."],
     playbackCues: GENERIC_GUIDANCE_LINES.map((line) => ({ kind: "guidance" as const, lines: [line] })),
     blocks,
   };

@@ -52,14 +52,14 @@ const icon = "h-5 w-5";
 
 // What people come with, and the part of the app that answers it.
 const HELPS_WITH: Array<{ need: string; use: string; body: string; icon: ReactNode }> = [
-  { need: "Can't switch off at night", use: "Sleep Pause · Rest path", body: "Let the day go and settle into rest.", icon: <IconMoon className={icon} /> },
+  { need: "Can't switch off at night", use: "Sleep Pause · Rest path", body: "Let the day go and sleep.", icon: <IconMoon className={icon} /> },
   { need: "Thoughts that won't stop", use: "Tell it", body: "Write or say what's on your mind and get a Pause made for it.", icon: <IconBubbles className={icon} /> },
   { need: "Nervous before something big", use: "Moments · Coming up", body: "An interview, an exam, a first day, a big decision.", icon: <IconBriefcase className={icon} /> },
-  { need: "Anger rising, or mid argument", use: "Moments · Happening now", body: "Make space before the next thing you say.", icon: <IconWave className={icon} /> },
-  { need: "After a fight or hard news", use: "Moments · Just happened", body: "Come back to yourself before deciding what comes next.", icon: <IconReset className={icon} /> },
-  { need: "Self-doubt holding you back", use: "Confidence path", body: "Fourteen days of one small, brave step at a time.", icon: <IconSpark className={icon} /> },
-  { need: "Can't focus", use: "Focus Pause · Focus path", body: "Clear the noise and return to one thing.", icon: <IconFocus className={icon} /> },
-  { need: "Everything feels too much", use: "All centres Pause", body: "One tap, seven minutes, and you're back on your feet.", icon: <IconPauseGlyph className={icon} /> },
+  { need: "Anger rising, or mid argument", use: "Moments · Happening now", body: "Cool down before you say anything.", icon: <IconWave className={icon} /> },
+  { need: "After a fight or hard news", use: "Moments · Just happened", body: "Calm down before you decide what to do.", icon: <IconReset className={icon} /> },
+  { need: "Self-doubt holding you back", use: "Confidence path", body: "14 days, with one small brave step every day.", icon: <IconSpark className={icon} /> },
+  { need: "Can't focus", use: "Focus Pause · Focus path", body: "Clear your mind and focus on one thing.", icon: <IconFocus className={icon} /> },
+  { need: "Everything feels too much", use: "Pause for Overall Wellbeing", body: "One tap, and music plays for all seven chakras until you stop it.", icon: <IconPauseGlyph className={icon} /> },
 ];
 
 interface Feature {
@@ -77,8 +77,8 @@ const FEATURES: Feature[] = [
     id: "pauses",
     eyebrow: "Home",
     title: "A Pause for what you need right now",
-    body: "Open the app and pick how you want to feel. Each Pause is 10 minutes of sound made for that feeling, with gentle words to guide you.",
-    points: ["Six Pauses: Sleep, Reset, Focus, Confidence, Calm and Release", "The Pause button: all seven centres, root to crown, in 7 minutes", "Keeps playing while you move around the app"],
+    body: "Open the app and pick how you want to feel. Music for that feeling plays, with a soft voice to guide you.",
+    points: ["Six Pauses: Sleep, Reset, Focus, Confidence, Calm and Release", "Play for 10 minutes, 30 minutes, 1 hour or until you stop", "The Wellbeing button: music for all seven chakras, one by one"],
     image: "/landing/app-home.webp",
     alt: "The Inner Pause home screen with Pauses for Sleep, Reset, Focus, Confidence, Calm and Release",
   },
@@ -86,7 +86,7 @@ const FEATURES: Feature[] = [
     id: "tell",
     eyebrow: "Tell it",
     title: "Say what's on your mind. Get the right Pause.",
-    body: "When you can't name it, just tell it. Type a few lines or speak, and Inner Pause shapes a Pause around what you're feeling.",
+    body: "Not sure how you feel? Just tell us. Write a few lines or speak, and Inner Pause finds the right Pause for you.",
     points: ["Write or speak, in English or Hindi", `Or pick up to ${MAX_TELL_EMOTIONS} of ${tellEmotions.length} feelings, from anxiety to grief`, "Shows the energy centres linked to your feelings"],
     image: "/landing/app-tell.webp",
     alt: "The Tell it screen: write or speak what's on your mind, or choose how you feel",
@@ -94,7 +94,7 @@ const FEATURES: Feature[] = [
   {
     id: "moments",
     eyebrow: "Moments",
-    title: "Ready for the moments that matter",
+    title: "Help for big moments",
     body: "Before, during and after the big moments in life, let out what's going on, then take a Pause made for exactly that moment.",
     points: ["A box to write or say what you're feeling, kept in your journal", "Coming up (5 minutes): an interview, an exam, a big decision, with a reminder before it", "Happening now (3 minutes): an argument, a racing mind, anger rising", "Just happened (7 minutes): a fight, a mistake, hard news. Need longer? Add 5 more minutes"],
     image: "/landing/app-moments.webp",
@@ -104,7 +104,7 @@ const FEATURES: Feature[] = [
     id: "practice",
     eyebrow: "Practice paths",
     title: "Build a skill in 14 days",
-    body: "Calm that lasts comes from practice. Each path gives you a few quiet minutes and one small real-world task a day.",
+    body: "Feeling calm takes practice. Each path gives you a few quiet minutes and one small task every day.",
     points: ["Five paths: Confidence, Uncertainty, Focus, Emotional Regulation and Rest", "Each day: a quick check in, a Pause and a task for your day", "A daily reminder on your phone, at the time you choose"],
     image: "/landing/app-practice.webp",
     alt: "The Practice screen with 14 day paths for Confidence, Uncertainty, Focus and Emotional Regulation",
@@ -112,8 +112,8 @@ const FEATURES: Feature[] = [
   {
     id: "sound",
     eyebrow: "The sound",
-    title: "Sound that does the work for you",
-    body: "Every Pause is tuned to the frequency of one of seven energy centres, and the screen tells you what it works on while it plays.",
+    title: "Just listen. The sound does the work",
+    body: "Every Pause uses the frequency of one of the seven chakras. The screen tells you what it helps with.",
     points: ["Ten sounds: rain, rainforest, ocean, wind, deep ambient, tuned piano and more", "Binaural, Mindspace and bilateral calm for headphones", "An optional breathing guide, if you'd like one"],
     image: "/landing/step-2.webp",
     alt: "A Pause playing, showing the energy centre, its frequency and what it works on",
@@ -121,8 +121,8 @@ const FEATURES: Feature[] = [
   {
     id: "journey",
     eyebrow: "Journey",
-    title: "See how far you've come",
-    body: "After each Pause, say how you feel. Your feelings, notes and Pauses become your own story, kept private.",
+    title: "See how you are doing",
+    body: "After each Pause, say how you feel. Your feelings, notes and Pauses are saved in one place, only for you.",
     points: ["A quick check in after every Pause", "A private journal you can write or speak into any time", "Your month by month story of what helped"],
     image: "/landing/step-3.webp",
     alt: "The check in after a Pause: how do you feel now?",
@@ -130,23 +130,23 @@ const FEATURES: Feature[] = [
 ];
 
 const ALSO = [
-  { title: "Reminders", body: "Gentle nudges you choose: a daily Pause, Practice, before a planned Moment.", icon: <IconBell className={icon} /> },
-  { title: "Offline", body: "Save your Pauses for when there's no signal.", icon: <IconDownload className={icon} /> },
+  { title: "Reminders", body: "Reminders you choose: a daily Pause, Practice or a Moment you planned.", icon: <IconBell className={icon} /> },
+  { title: "Offline", body: "Save the sounds and listen without internet.", icon: <IconDownload className={icon} /> },
   { title: "Built-in guide", body: "How to use every part, in plain words.", icon: <NavGuideIcon active={false} className={icon} /> },
   { title: "Private", body: "Your journal is yours. No ads inside.", icon: <IconShield className={icon} /> },
 ];
 
 const FAQ = [
-  { q: "What exactly is Inner Pause?", a: "A calm companion on your phone. It gives you short guided Pauses of sound made for how you feel, Moments for the big events in life, 14 day Practice paths that build skills like confidence and focus, and a private journal of your progress." },
-  { q: "How long does it take?", a: "A Pause from Home takes 10 minutes and the All centres Pause 7. When time is short, a Moment takes 3 to 7 minutes, with 5 more whenever you need them. A Practice day is a 5 or 10 minute Pause plus one small task." },
-  { q: "Can I use it as a journal?", a: "Yes. Write or speak whatever is on your mind, any time, in English or Hindi. You can just let it out and close the app, or let Inner Pause shape a Pause around what you said. Your journal is private to you: nobody else reads it." },
-  { q: "Do I need experience with meditation?", a: "No. There's nothing to get right. Press play, listen and follow the gentle words on screen." },
-  { q: "Do I need headphones?", a: "Not for most sounds. Binaural, Mindspace and bilateral calm need them, and everything sounds richer with them." },
-  { q: "What do the frequencies do?", a: "Each Pause is tuned to a frequency traditionally linked with one of seven energy centres. While it plays, the app shows what that frequency works on, such as fear at Root 396 Hz or overthinking at Third Eye 852 Hz. The research is still young, so we offer it as something gentle to try, not a promise." },
+  { q: "What exactly is Inner Pause?", a: "An app that helps you feel calm. It plays calming music for how you feel, helps you before and after big events, has 14 day paths for things like confidence and focus, and keeps a private journal for you." },
+  { q: "How long does it take?", a: "You choose. A Pause can play for 10 minutes, 30 minutes, 1 hour or until you stop it. The free Pauses are 10 minutes. A Moment takes 3 to 7 minutes, and you can add 5 more. A Practice day is a 5 or 10 minute Pause plus one small task." },
+  { q: "Can I use it as a journal?", a: "Yes. Write or speak whatever is on your mind, any time, in English or Hindi. You can just let it out and close the app, or get a Pause made for what you said. Your journal is private to you: nobody else reads it." },
+  { q: "Do I need experience with meditation?", a: "No. Just press play and listen." },
+  { q: "Do I need headphones?", a: "Not for most sounds. Binaural, Mindspace and Bilateral calm need them. Everything sounds better with them." },
+  { q: "What do the frequencies do?", a: "In old traditions, each of the seven chakras has its own frequency. For example, Root (396 Hz) is for fear and Third Eye (852 Hz) is for thinking too much. Every Pause uses one of them. Science is still studying this, so we do not promise results." },
   { q: "What do I get free?", a: "Look around the whole app without an account. Create one and you get one Sleep Pause and one Calm Pause free. No card or payment details needed." },
   { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page, with nothing to download from an app store. If you like it, add it to your home screen and it opens like any other app: the steps for iPhone and Android are just above." },
-  { q: "How does paying work?", a: "After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It never renews by itself, so there's nothing to cancel." },
-  { q: "Is it a replacement for therapy?", a: "No. Inner Pause supports everyday wellbeing. It isn't medical or mental health care." },
+  { q: "How does paying work?", a: "After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It does not renew on its own, so there is nothing to cancel." },
+  { q: "Is it a replacement for therapy?", a: "No. Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist." },
 ];
 
 const PASS_INCLUDES = [
@@ -212,7 +212,7 @@ export function WelcomeScreen() {
         <section id="inside" aria-labelledby="inside-title" className="scroll-mt-6 space-y-14">
           <Reveal>
             <SectionHead id="inside-title" eyebrow="Inside the app" title="Everything you get with Inner Pause" center>
-              Six parts that work together, so there&rsquo;s always something that fits how you feel and how much time you have.
+              Six parts, so there is always something for how you feel and the time you have.
             </SectionHead>
           </Reveal>
           {FEATURES.map((feature, index) => (
@@ -316,10 +316,10 @@ function Hero() {
             Inner Pause
           </p>
           <h1 className="mt-5 text-[2.2rem] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[2.8rem]">
-            Feel steadier in minutes, whatever the day brings.
+            Feel calm in a few minutes.
           </h1>
           <p className="mx-auto mt-4 max-w-[28rem] text-[1.02rem] leading-7 md:mx-0" style={{ color: "var(--ds-on-navy-muted)" }}>
-            A private place to let out what&rsquo;s on your mind, by writing or speaking, then a Pause of sound made for how you feel. Plus help for life&rsquo;s big moments and 14 day paths that build confidence, focus and calm.
+            Write or say what&rsquo;s on your mind, then listen to calming music for how you feel. Get help for big moments, and follow 14 day paths for confidence, focus and calm.
           </p>
           <ul className="mx-auto mt-6 flex max-w-[28rem] flex-wrap justify-center gap-2 md:mx-0 md:justify-start" aria-label="Made for">
             {["Journaling", "Letting it out", "Overthinking", "Sleep", "Interviews & exams", "Anger"].map((need) => (
@@ -357,8 +357,8 @@ function Hero() {
 function HelpsWith() {
   return (
     <section id="helps" aria-labelledby="helps-title" className="scroll-mt-6 space-y-6">
-      <SectionHead id="helps-title" eyebrow="How it helps" title="Whatever you're carrying, there's a Pause for it" center>
-        Find what you&rsquo;re going through, and the part of Inner Pause made for it.
+      <SectionHead id="helps-title" eyebrow="How it helps" title="However you feel, there is a Pause for it" center>
+        Find how you feel, and the part of Inner Pause that helps.
       </SectionHead>
       <ul className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
         {HELPS_WITH.map((item) => (
@@ -383,9 +383,9 @@ function HelpsWith() {
 // Founder's feedback, 15 Dec 2026: sell Inner Pause as somewhere to journal
 // and let it all out, not only as sound.
 const LET_IT_OUT: Array<{ title: string; body: string; icon: ReactNode }> = [
-  { title: "Write or speak, any time", body: "Type it or say it out loud, in English or Hindi. Messy is fine. Every word is kept in your journal.", icon: <IconPencil className={icon} /> },
+  { title: "Write or speak, any time", body: "Type it or say it, in English or Hindi. It is saved in your journal.", icon: <IconPencil className={icon} /> },
   { title: "Let it out in the moment", body: "Before an interview, mid argument, after hard news: a box to say what's going on, then a Pause to settle you.", icon: <IconMic className={icon} /> },
-  { title: "Feel lighter", body: "Just let it out and close the app, or let Inner Pause shape a Pause around what you said.", icon: <IconFeather className={icon} /> },
+  { title: "Feel lighter", body: "Just let it out and close the app, or get a Pause made for what you said.", icon: <IconFeather className={icon} /> },
   { title: "Private to you", body: "Your journal is yours. Nobody else reads it, and there are no ads inside.", icon: <IconShield className={icon} /> },
 ];
 
@@ -405,7 +405,7 @@ function LetItOutSection() {
           Get it out of your head
         </h2>
         <p className="mt-3 text-center text-[0.98rem] leading-7 md:text-left" style={{ color: "var(--ds-text-secondary)" }}>
-          Some days you don&rsquo;t need advice. You need somewhere to put it all. Inner Pause is a private journal you can write or speak into, whenever it builds up.
+          Some days you do not need advice. You only want to say it. Inner Pause has a private journal where you can write or speak any time.
         </p>
         <ul className="mt-5 grid gap-3 sm:grid-cols-2">
           {LET_IT_OUT.map((item) => (
@@ -486,7 +486,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
           <span style={{ color: "var(--ds-on-navy-muted)" }}>a year</span>
         </p>
         <p className="mt-1 text-[0.88rem]" style={{ color: "var(--ds-on-navy-muted)" }}>
-          About {rupees(Math.round(offer.priceInr / 12))} a month. Paid once, never renews by itself.
+          About {rupees(Math.round(offer.priceInr / 12))} a month. You pay once. It does not renew on its own.
         </p>
         <ul className="mt-5 grid gap-2 sm:grid-cols-2">
           {PASS_INCLUDES.map((item) => (
@@ -509,7 +509,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
         {[
           ["Create an account", "One Sleep and one Calm Pause are free. No card needed."],
           ["Decide if it helps", "Nothing to install. Add it to your home screen if you like it."],
-          ["Pay once for the year", "By UPI, card or netbanking. It never renews by itself."],
+          ["Pay once for the year", "By UPI, card or netbanking. It does not renew on its own."],
         ].map(([title, body], index) => (
           <li key={title} className="ds-card px-4 py-4">
             <span className="grid h-7 w-7 place-items-center rounded-full text-[0.8rem] font-semibold" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }} aria-hidden="true">
@@ -531,9 +531,9 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
     <section ref={sectionRef} className="relative overflow-hidden px-4 py-16 text-center" style={{ background: "radial-gradient(90% 80% at 50% 100%, #3b3590 0%, #1d1b4c 70%)", color: "var(--ds-on-navy)" }}>
       <span className="welcome-orb welcome-orb--b" aria-hidden="true" />
       <div className="relative mx-auto max-w-[26rem]">
-        <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Your next few minutes could feel different.</h2>
+        <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Feel better in the next few minutes.</h2>
         <p className="mt-3 text-[0.98rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
-          No app to download. Look around freely; with an account, one Sleep and one Calm Pause are on us. Then {rupees(offer.priceInr)} for a whole year, if it helps.
+          No app to download. Look around freely; with an account, one Sleep and one Calm Pause are free. Then {rupees(offer.priceInr)} for a whole year, if it helps.
         </p>
         <Link
           href={startHref}
@@ -544,7 +544,7 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
           {PRIMARY_CTA}
         </Link>
         <p className="mt-6 text-[0.78rem] leading-5" style={{ color: "var(--ds-on-navy-muted)" }}>
-          Inner Pause supports everyday wellbeing. It is not a substitute for medical or mental health care.
+          Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist.
         </p>
       </div>
     </section>
@@ -684,7 +684,7 @@ function FeelingPicker({ startHref }: { startHref: string }) {
   return (
     <Section eyebrow="Try it now" title="See the Pause it would make for you">
       <p className="-mt-1 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-        How are you, right now? Choose up to {MAX_TELL_EMOTIONS} feelings and see the Pause Inner Pause would shape around them.
+        How are you, right now? Choose up to {MAX_TELL_EMOTIONS} feelings and see the Pause you would get.
       </p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Feelings">
         {FEELINGS.map((feeling) => {
@@ -764,7 +764,7 @@ function CentresBand() {
   return (
     <Section eyebrow="Behind every Pause" title="Seven centres, seven frequencies">
       <p className="-mt-1 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-        Every Pause is tuned to the frequency traditionally linked with one energy centre. The app shows what each one works on and how it helps, while it plays.
+        In old traditions, each chakra has its own sound frequency. Every Pause uses one. The app shows what it helps with while it plays.
       </p>
       <div
         className="relative mt-2 rounded-full p-1.5"

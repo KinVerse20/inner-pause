@@ -73,6 +73,11 @@ export function useAppAccess(): PauseAccess | null {
   return useSyncExternalStore(subscribeAccess, appAccess, () => null);
 }
 
+/** 30 minutes, an hour or "until I stop" come with the Pass (an invite gives it) or the older free days; a free Pause is 10 minutes. */
+export function canPlayLonger() {
+  return hasActivePass() || (Boolean(getAccount()) && getTrial().kind === "days" && trialOpen());
+}
+
 /** An older account's first Pause: it starts the 3 free days, after a confirm. */
 export function trialNotStarted() {
   return !hasActivePass() && Boolean(getAccount()) && getTrial().kind === "days" && !trialStarted();

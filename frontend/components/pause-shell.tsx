@@ -98,7 +98,7 @@ function PauseBottomNav() {
             type="button"
             onClick={handlePause}
             disabled={starting}
-            aria-label={starting ? "Preparing your Pause" : "Start a Pause for all seven centres"}
+            aria-label={starting ? "Preparing your Pause" : "Start the Pause for Overall Wellbeing"}
             className="ds-tap -mt-7 grid justify-items-center gap-1 rounded-[var(--ds-radius-md)] text-[0.75rem] font-medium"
             style={{ color: "var(--ds-text)" }}
           >
@@ -112,7 +112,7 @@ function PauseBottomNav() {
               {pauseMark === "locked" ? <PauseMarkBadge mark="locked" inset="-0.3rem" /> : null}
             </span>
             </ViewTransition>
-            <span aria-hidden="true">Pause</span>
+            <span aria-hidden="true">Wellbeing</span>
           </button>
         </div>
 
