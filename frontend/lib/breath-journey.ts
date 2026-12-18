@@ -117,8 +117,12 @@ const REMINDER_SECONDS = 9;
 const REST_LINE_SECONDS = 12;
 const REST_QUIET_SECONDS = 14;
 
-/** Builds the journey for a Pause of this length. `restLines` are the Pause's own words. */
-export function buildJourney(totalSeconds: number, restLines: string[] = []): JourneySegment[] {
+/**
+ * Builds the journey for a Pause of this length. `restLines` are the Pause's
+ * own words. `staysResting`: the guided start of a longer Pause, which ends
+ * in quiet and stays there instead of coming back.
+ */
+export function buildJourney(totalSeconds: number, restLines: string[] = [], options: { staysResting?: boolean } = {}): JourneySegment[] {
   const total = Math.max(60, Math.floor(totalSeconds));
   const short = total < 300;
   const segments: JourneySegment[] = [];
@@ -139,7 +143,7 @@ export function buildJourney(totalSeconds: number, restLines: string[] = []): Jo
   const arrive = short ? ARRIVE.slice(0, 2).concat(ARRIVE[3]) : ARRIVE;
   const soften = short ? SOFTEN_SHORT : SOFTEN;
   const notice = short ? NOTICE.slice(0, 2) : NOTICE;
-  const returnLines = short ? [RETURN[0], RETURN[2], RETURN[3]] : RETURN;
+  const returnLines = options.staysResting ? [] : short ? [RETURN[0], RETURN[2], RETURN[3]] : RETURN;
   const returnSeconds = returnLines.length * CUE_SECONDS;
 
   for (const line of arrive) cue("arrive", line);
@@ -186,6 +190,7 @@ export function buildJourney(totalSeconds: number, restLines: string[] = []): Jo
   }
 
   for (const line of returnLines) cue("return", line);
+  if (options.staysResting) segments.push({ stage: "rest", start: t, end: Infinity, step: { kind: "quiet" } });
   return segments;
 }
 

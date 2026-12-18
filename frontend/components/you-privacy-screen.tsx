@@ -88,11 +88,11 @@ export function YouPrivacyScreen() {
         <YouScreenHeader title="Data & Privacy" Icon={IconShield} tone="var(--ds-outcome-reset)" />
 
         <p className="text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
-          Your Inner Pause belongs to you. Here&apos;s what we remember, what it&apos;s used for, and how to remove it.
+          Your data belongs to you. Here you can see what we save and delete it any time.
         </p>
 
         <section className="space-y-2">
-          <SettingsSectionTitle>What Pause remembers</SettingsSectionTitle>
+          <SettingsSectionTitle>What we save</SettingsSectionTitle>
           <ul className="space-y-1.5 rounded-[var(--ds-radius-md)] px-4 py-3.5 text-[0.85rem]" style={{ background: "var(--ds-surface)", color: "var(--ds-text-secondary)" }}>
             <li>{count(summary?.journalEntryCount, "journal entry", "journal entries")}</li>
             <li>{count(summary?.momentCount, "Moment", "Moments")}</li>

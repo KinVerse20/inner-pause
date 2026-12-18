@@ -16,7 +16,7 @@ import { track } from "@/lib/analytics";
 // line about Inner Pause, the free Pause and the price, the way straight
 // into the first Pause, and how to put it on this phone (install-guide.tsx).
 
-const POINTS = ["A Pause of a few minutes, whenever you need one", "Help through big moments, before, during and after", "Five Practice paths that grow with you"];
+const POINTS = ["Calming music for a few minutes, any time you need it", "Help before, during and after big moments", "Five Practice paths of 14 days each"];
 
 export function InstallScreen() {
   const router = useRouter();

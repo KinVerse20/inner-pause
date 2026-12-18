@@ -20,13 +20,13 @@ import type { ChakraId, ProgressState } from "@/lib/types";
 // qualities, so this isn't a stretch. All 10 named skills appear somewhere
 // below; none are silently dropped.
 export const practicePathLabels: Record<ChakraId, { label: string; tagline: string; skills: string[] }> = {
-  root: { label: "Self Trust & Resilience", tagline: "Build a steady foundation you can rely on, even under pressure", skills: ["Self Trust", "Resilience"] },
-  sacral: { label: "Creative Flow & Emotional Recovery", tagline: "Release what feels stuck and let feeling move again", skills: ["Creative Flow", "Emotional Recovery"] },
-  "solar-plexus": { label: "Confidence & Emotional Regulation", tagline: "Build courage, steady willpower and self belief", skills: ["Confidence", "Emotional Regulation"] },
-  heart: { label: "Letting Go & Self Compassion", tagline: "Soften, forgive, and meet yourself with kindness", skills: ["Letting Go", "Self Compassion"] },
-  throat: { label: "Find Your Voice", tagline: "Express yourself clearly and honestly", skills: ["Find Your Voice"] },
-  "third-eye": { label: "Uncertainty & Focus", tagline: "Find clarity when the way forward is unclear", skills: ["Uncertainty", "Focus"] },
-  crown: { label: "Presence & Rest", tagline: "Quiet the mind, rest fully, and stay present", skills: ["Presence", "Rest & Sleep"] },
+  root: { label: "Self Trust & Resilience", tagline: "Trust yourself, even on hard days", skills: ["Self Trust", "Resilience"] },
+  sacral: { label: "Creative Flow & Emotional Recovery", tagline: "Let go of old feelings and feel free", skills: ["Creative Flow", "Emotional Recovery"] },
+  "solar-plexus": { label: "Confidence & Emotional Regulation", tagline: "Feel brave and believe in yourself", skills: ["Confidence", "Emotional Regulation"] },
+  heart: { label: "Letting Go & Self Compassion", tagline: "Forgive and be kind to yourself", skills: ["Letting Go", "Self Compassion"] },
+  throat: { label: "Find Your Voice", tagline: "Say what you feel, clearly and honestly", skills: ["Find Your Voice"] },
+  "third-eye": { label: "Uncertainty & Focus", tagline: "Think clearly when you are not sure what to do", skills: ["Uncertainty", "Focus"] },
+  crown: { label: "Presence & Rest", tagline: "Quiet your mind and rest well", skills: ["Presence", "Rest & Sleep"] },
 };
 
 // One honest sentence per chakra distinguishing traditional inspiration

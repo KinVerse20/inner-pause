@@ -78,6 +78,11 @@ export function completePauseRecord(id: string, feedback?: PauseFeedback) {
   writeRecords(updated);
 }
 
+/** Changes a saved Pause (how long it plays). */
+export function updatePauseRecord(id: string, patch: Partial<PauseRecord>) {
+  writeRecords(readRecords().map((record) => (record.id === id ? { ...record, ...patch } : record)));
+}
+
 /** Adds time actually listened (lib/listening.ts), with the clock at `position`. */
 export function recordListening(id: string, seconds: number, position: number) {
   if (seconds <= 0) return;

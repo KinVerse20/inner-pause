@@ -47,7 +47,7 @@ export function AboutScreen() {
             ))}
           </ol>
           <p className="ds-caption" style={{ color: "var(--ds-text-muted)" }}>
-            Inner Pause supports everyday wellbeing. It is not a substitute for medical or mental health care.
+            Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist.
           </p>
         </section>
 

@@ -43,10 +43,10 @@ export function JournalBackupSetting() {
   };
 
   const description = !signedIn
-    ? "Sign in to keep a private copy of your journal you can bring back on a new device."
+    ? "Sign in to save a private copy of your journal. You can get it back on a new phone."
     : available === false
       ? "Journal backup isn't available yet."
-      : "A private, encrypted copy in your account, so a new device can bring your journal back. Turning this off removes that copy. Entries on this device stay.";
+      : "Saves a private, locked copy in your account, so you can get your journal back on a new phone. If you turn this off, the copy is deleted. What is on this phone stays.";
 
   return (
     <section className="space-y-2">

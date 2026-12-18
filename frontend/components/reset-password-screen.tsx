@@ -23,13 +23,13 @@ export function ResetPasswordScreen() {
 
   // Shown straight away for a link without a token, derived rather than
   // set from an effect.
-  const shownError = error || (token ? "" : "This reset link is missing or incomplete. Ask for a new one from Sign in.");
+  const shownError = error || (token ? "" : "This link is not complete. Ask for a new one from Sign in.");
 
   const submit = async () => {
     setError("");
     setStatus("");
     if (!token) {
-      setError("This reset link is missing or incomplete. Ask for a new one from Sign in.");
+      setError("This link is not complete. Ask for a new one from Sign in.");
       return;
     }
     if (password.length < 6) {

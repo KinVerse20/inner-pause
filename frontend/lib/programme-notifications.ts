@@ -193,7 +193,7 @@ export async function enableProgrammeReminder(request: ReminderRequest): Promise
     });
   } catch (error) {
     if (error instanceof Error && error.message === 'timeout') {
-      return { permission, pushReady: false, message: 'Your path is saved. This browser is still connecting reminders; it can take a minute the first time.' };
+      return { permission, pushReady: false, message: 'Your path is saved. The reminder is still being set up. The first time can take a minute.' };
     }
     return { permission, pushReady: false, message: 'This browser couldn’t set up reminders. Your path is saved.' };
   }
@@ -364,7 +364,7 @@ export async function sendTestNotification(): Promise<TestResult> {
   try {
     subscription = await deviceSubscriptionWithin(publicKey, TEST_SUBSCRIBE_TIMEOUT_MS);
   } catch {
-    return { ok: false, message: 'This browser couldn’t connect to its notification service. Try again shortly.' };
+    return { ok: false, message: 'Notifications did not turn on. Please try again in a minute.' };
   }
   try {
     const response = await apiFetch('/api/practice/push-test', {
@@ -447,7 +447,7 @@ export async function enableNotifications(): Promise<SettingsResult> {
   try {
     subscription = await deviceSubscriptionWithin(publicKey, TEST_SUBSCRIBE_TIMEOUT_MS);
   } catch {
-    return { ok: false, message: 'This browser couldn’t connect to its notification service. Try again shortly.' };
+    return { ok: false, message: 'Notifications did not turn on. Please try again in a minute.' };
   }
   try {
     const response = await apiFetch('/api/practice/notifications/device', {

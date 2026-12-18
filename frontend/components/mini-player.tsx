@@ -6,6 +6,7 @@ import { IconPauseGlyph, IconPlayGlyph } from "@/components/pause-icons";
 import { formatTime, plainTitle, sessionIsActive, usePauseSession } from "@/components/pause-session";
 import { chakraMap } from "@/data/chakras";
 import { haptic } from "@/lib/haptics";
+import { isOpen } from "@/lib/play-for";
 
 // The running Pause, above the tab bar, while you're elsewhere in the app:
 // its name, time left and play/pause. Tap it to open the player. If it
@@ -18,14 +19,17 @@ export function MiniPlayer() {
 
   const ended = phase === "closing" || phase === "checkin";
   const color = chakraMap[record.chakraId]?.color ?? "#C4B5FD";
-  const progress = ended ? 1 : Math.min(1, elapsed / record.durationSeconds);
+  const open = isOpen(record);
+  const progress = ended ? 1 : open ? (session.stopSeconds ? Math.min(1, (elapsed - session.stopStartsAt) / session.stopSeconds) : 0) : Math.min(1, elapsed / record.durationSeconds);
   const status = ended
     ? "Pause complete · Check in"
     : phase === "transition"
       ? "Ready when you are"
-      : `${formatTime(Math.max(0, record.durationSeconds - elapsed))} left`;
+      : open
+        ? `${formatTime(elapsed)} · until you stop`
+        : `${formatTime(Math.max(0, record.durationSeconds - elapsed))} left`;
 
-  const open = () => {
+  const openPlayer = () => {
     haptic("tap");
     router.push(`/pause/player?session=${record.id}`);
   };
@@ -41,7 +45,7 @@ export function MiniPlayer() {
           boxShadow: "0 8px 22px rgba(29, 27, 76, 0.28), inset 0 0 0 1px rgba(248, 250, 252, 0.08)",
         }}
       >
-        <button type="button" onClick={open} aria-label={`Open your Pause: ${plainTitle(record.title)}, ${status}`} className="ds-tap flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[0.9rem] px-1.5 text-left">
+        <button type="button" onClick={openPlayer} aria-label={`Open your Pause: ${plainTitle(record.title)}, ${status}`} className="ds-tap flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[0.9rem] px-1.5 text-left">
           <ProgressRing progress={progress} color={color} glowing={playing && !ended} />
           <span className="min-w-0">
             <span className="block truncate text-[0.9rem] font-semibold">{plainTitle(record.title)}</span>

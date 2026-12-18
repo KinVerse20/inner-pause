@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { planFeelingStops, tellEmotions, type PauseStop } from "@inner-pause/shared";
 
 import { CardIcon } from "@/components/card-icon";
+import { HelplineCard } from "@/components/helpline-card";
 import { IconChevronRight, IconSliders } from "@/components/pause-icons";
 import { CENTRE_NAME } from "@/components/pause-session";
 import { CENTRE_HEALING, centreHealing } from "@/lib/centre-healing";
@@ -32,7 +33,7 @@ import { getTellEntry, linkTellEntryToMoment, linkTellEntryToPause, type TellEnt
 // Pause selected before committing, since the intent was inferred, not
 // explicitly chosen. When the interpretation was ambiguous (or found no
 // clear signal at all), shows a short set of candidate Pauses instead of a
-// single confirmed pick — the "Tell me a little more" / "show a small set
+// single confirmed pick — the "Write more" / "show a small set
 // of relevant Pause choices" fallback from docs/PRODUCT_FLOW.md's failure
 // states, without an open-ended conversational loop.
 export function TellRecommendedScreen() {
@@ -102,9 +103,9 @@ export function TellRecommendedScreen() {
         <div className="grid justify-items-center gap-3 pt-20 text-center">
           <HarmonyFormVisual playing={false} className="ds-only-light w-24 opacity-80" />
           <HarmonyFormVisual playing={false} dark className="ds-only-dark w-24 opacity-80" />
-          <h1 className="ds-h2 mt-4">That entry isn&rsquo;t here</h1>
+          <h1 className="ds-h2 mt-4">We could not find it</h1>
           <p className="max-w-[17rem] text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            It may have been cleared. Say what&rsquo;s on your mind again, and we&rsquo;ll find the right Pause.
+            It may have been deleted. Tell us again and we will find the right Pause.
           </p>
           <Link href="/tell" className="ds-filled mt-3 px-8">
             Write it again
@@ -131,6 +132,7 @@ export function TellRecommendedScreen() {
             </Link>
           </header>
           {feelingsOnly ? null : <WhatYouShared entry={entry} />}
+          <HelplineCard text={entry.text} />
           <YourPause entry={entry} feelings={feelings} />
         </div>
       </PauseShell>
@@ -152,6 +154,7 @@ export function TellRecommendedScreen() {
         </header>
 
         <WhatYouShared entry={entry} />
+        <HelplineCard text={entry.text} />
 
         {isConfident && interpretation.primary ? (
           <ConfidentPause
@@ -166,7 +169,7 @@ export function TellRecommendedScreen() {
           <section className="space-y-3">
             <h1 className="ds-h2">A few Pauses could help</h1>
             <p className="text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-              Pick the one that feels closest right now.
+              Pick the one that feels right.
             </p>
             <CandidateList candidates={interpretation.candidates} onChoose={startPause} starting={starting} />
           </section>
@@ -208,12 +211,12 @@ function WhatYouShared({ entry }: { entry: TellEntry }) {
 // Why this one, in our voice — gentle, never presuming too much. Falls back
 // to the classifier's own line for admin-created categories.
 const WHY_THIS_ONE: Partial<Record<PauseCategoryId, string>> = {
-  sleep: "It sounds like your mind is still awake. This Pause helps it slow down for rest.",
-  reset: "It sounds like a lot is happening at once. This Pause gives you a fresh start.",
-  focus: "It sounds like your attention is pulled in many directions. This Pause helps you find one clear point.",
-  confidence: "It sounds like something ahead matters to you. This Pause helps you feel steady and capable.",
-  calm: "It sounds like you are on edge. This Pause helps your body slow down and settle.",
-  release: "It sounds like you are carrying something heavy. This Pause helps you set a little of it down.",
+  sleep: "Your mind is still awake. This Pause helps it slow down so you can sleep.",
+  reset: "A lot is happening at the same time. This Pause gives you a fresh start.",
+  focus: "You have too many things on your mind. This Pause helps you focus on one.",
+  confidence: "Something important is coming. This Pause helps you feel strong and ready.",
+  calm: "You sound worried. This Pause helps your body relax.",
+  release: "Something is hurting you. This Pause helps you feel a little lighter.",
 };
 
 function ConfidentPause({
@@ -450,12 +453,12 @@ function UnclearFallback({
   return (
     <section className="space-y-5">
       <div className="ds-card ds-wash space-y-3 px-5 py-6 text-center">
-        <h1 className="ds-h2">I want to get this right.</h1>
+        <h1 className="ds-h2">Please tell me a little more</h1>
         <p className="text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-          A few more words would help me find the right Pause.
+          A few more words will help me find the right Pause.
         </p>
         <Link href={tellHref} className="ds-filled" onClick={() => haptic("tap")}>
-          Tell me a little more
+          Write more
         </Link>
       </div>
 

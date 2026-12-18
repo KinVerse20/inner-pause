@@ -73,7 +73,7 @@ export function PauseHomeScreen() {
                 right now?
               </h1>
               <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                Choose a Pause to shift how you feel.
+                Choose a Pause to feel better.
               </p>
             </div>
           </header>
@@ -146,7 +146,7 @@ export function PauseHomeScreen() {
                   What&rsquo;s on your mind?
                 </h2>
                 <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                  Say it or write it. We&rsquo;ll help you find the right Pause.
+                  Say it or write it. We will find the right Pause for you.
                 </p>
               </div>
             </div>

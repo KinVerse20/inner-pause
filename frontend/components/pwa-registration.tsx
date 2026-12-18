@@ -84,7 +84,7 @@ export function PwaRegistration() {
         <div>
           <p className="font-medium text-white">New version available</p>
           <p className="mt-1 text-xs leading-5 text-slate-300">
-            {isPlaying ? "Pause the sound first, then refresh." : "Refresh when ready to update the app."}
+            {isPlaying ? "Pause the sound first, then refresh." : "Tap refresh to update the app."}
           </p>
         </div>
         <button

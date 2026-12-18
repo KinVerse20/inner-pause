@@ -44,10 +44,9 @@ export function PassGateCard({
         </>
       ) : (
         <>
-          <h2 className="ds-h3">Ready to keep going?</h2>
+          <h2 className="ds-h3">Want to continue?</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : "You’ve had your free Sleep and Calm Pauses."} The Inner Pause Pass opens everything for a year.
-            What you&rsquo;ve saved stays yours to read.
+            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : "You’ve had your free Sleep and Calm Pauses."} The Inner Pause Pass opens everything for one year. You can always read what you saved.
           </p>
           <p className="mt-3 text-base">
             {offer.priceInr < offer.listPriceInr ? (

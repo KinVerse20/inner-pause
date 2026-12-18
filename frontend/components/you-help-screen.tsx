@@ -6,6 +6,7 @@ import { useState } from "react";
 import { SUPPORT_EMAIL } from "@inner-pause/shared";
 
 import { AboutStory } from "@/components/about-story";
+import { HelplineCard } from "@/components/helpline-card";
 import { IconChevronDown, IconChevronRight } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { SettingsRow, SettingsSectionTitle, YouScreenHeader } from "@/components/settings-row";
@@ -20,28 +21,28 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     id: "why",
     title: "Why Inner Pause",
     body: [
-      "Inner Pause exists because most days don't give you a real moment to feel what you're actually feeling.",
-      "Emotional practice matters because noticing and naming what's happening is what lets it move, not staying busy past it.",
-      "Sound is the way in, because it works before words do: it can settle a body that isn't ready to talk yet.",
-      "And what you do after a Pause matters more than the Pause itself. This is meant to support your life, not replace it.",
+      "Most days we are too busy to stop and see how we feel. Inner Pause gives you that time.",
+      "When you notice a feeling and give it a name, it becomes easier to let it go.",
+      "We use sound because it can calm your body even when you do not feel like talking.",
+      "What you do after a Pause matters the most. Inner Pause is here to support your life.",
     ],
   },
   {
     id: "how",
     title: "How it works",
     body: [
-      "Pick what you're feeling, or tell Pause in your own words. A short sound experience meets you where you are.",
-      "Afterward, you can say what helped. Over time, Journey keeps your story: what you felt and what helped.",
-      "The Guide, here in Settings, walks through every part, step by step.",
+      "Pick how you feel, or tell us in your own words. You will get a short Pause with music for it.",
+      "After it, you can say if it helped. Journey keeps your story: what you felt and what helped.",
+      "The Guide, in Settings, explains every part of the app, step by step.",
     ],
   },
   {
     id: "sound",
     title: "Sound & Traditions",
     body: [
-      "Inner Pause draws on traditional chakra associations and frequency work alongside a modern understanding of how sound affects the body.",
-      "These traditions are old and the modern evidence for sound-based practices is still developing. We try to hold both honestly, without overstating either.",
-      "Nothing here is a medical claim. It's one way of paying attention to yourself, offered transparently.",
+      "Inner Pause is based on sound healing, chakras and frequencies. These are old traditions.",
+      "Science is still studying how sound helps the body. We do not promise more than we know.",
+      "This is not medical care. It is a simple way to take care of yourself.",
     ],
   },
 ];
@@ -79,7 +80,7 @@ export function YouHelpScreen() {
           <span className="min-w-0 flex-1">
             <span className="ds-h3 block">The seven energy centres</span>
             <span className="block text-[0.85rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-              What each Pause&rsquo;s frequency is traditionally linked to
+              What each Pause&rsquo;s frequency helps with
             </span>
           </span>
           <IconChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ds-text-muted)" }} />
@@ -146,6 +147,7 @@ export function YouHelpScreen() {
             className="w-full rounded-[var(--ds-radius-sm)] border px-3.5 py-2.5 text-[0.88rem] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
             style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}
           />
+          <HelplineCard text={message} />
           <button
             type="button"
             onClick={handleSubmit}
@@ -157,7 +159,7 @@ export function YouHelpScreen() {
           </button>
           {sent ? (
             <p className="text-[0.78rem]" style={{ color: "var(--ds-success)" }}>
-              Thank you. It&rsquo;s saved on this device. To reach us directly, email {SUPPORT_EMAIL}.
+              Thank you. It is saved on this phone. To write to us, email {SUPPORT_EMAIL}.
             </p>
           ) : null}
         </section>

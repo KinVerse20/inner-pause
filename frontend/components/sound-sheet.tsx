@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { OfflineStrengthPrompt } from "@/components/offline-sounds";
 import { IconCheck, IconChevronDown, IconVolumeOff, IconVolumeOn } from "@/components/pause-icons";
 import { BUILT_IN_SOUNDS, UNDERTONE_LEVELS, findBuiltInSound, soundFits, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 
@@ -197,7 +198,7 @@ export function SoundSheet({
           </div>
           {premixed ? (
             <p className="mt-2 text-[0.85rem] leading-5" style={{ color: "var(--ds-on-navy-muted)" }}>
-              This recording already carries the tone.
+              This music already has the tone in it.
             </p>
           ) : (
             <>
@@ -228,12 +229,15 @@ export function SoundSheet({
               <p className="ds-caption mt-2" style={{ color: "var(--ds-on-navy-muted)" }}>
                 {generated
                   ? currentId === "binaural-focus"
-                    ? "The frequency in your left ear, a few hertz above it in your right. Use headphones."
-                    : "The frequency on its own."
+                    ? "You hear a slightly different tone in each ear. Use headphones."
+                    : "Only the frequency, without music."
                   : tone === "off"
-                    ? "Just the sound you chose."
-                    : "A quiet hum beneath the sound."}
+                    ? "Only the sound you chose."
+                    : "A soft tone under the sound."}
               </p>
+              <div className="mt-3">
+                <OfflineStrengthPrompt dark />
+              </div>
             </>
           )}
         </div>

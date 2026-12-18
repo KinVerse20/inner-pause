@@ -1,6 +1,8 @@
 "use client";
 
 import { DEFAULT_BUILT_IN_SOUND, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
+import type { PlayFor, PlayForSlot } from "@/lib/play-for";
+
 // You -> Preferences (docs/PRODUCT_FLOW.md §27): theme, sound, practice,
 // and offline preferences, deliberately kept to the currently defined
 // settings only — not the legacy lib/mvp-storage.ts sound/voice/guidance
@@ -48,6 +50,12 @@ export interface PreferencesState {
   speechLanguage?: SpeechLanguage;
   /** The player's breathing exercise (4 in, 6 out) was on last time: a Pause starts with it. */
   breathingExercise?: boolean;
+  /** "Play for" as last chosen, for Sleep, the Wellbeing button and every other Pause. */
+  playFor?: Partial<Record<PlayForSlot, PlayFor>>;
+  /** The strength whose sounds are saved for offline (lib/offline-audio.ts). Missing: nothing saved yet. */
+  offlineTone?: UndertoneLevel;
+  /** The strength already asked about for offline, and left as it was: not asked again. */
+  offlineToneDeclined?: UndertoneLevel;
 }
 
 /** The language Speak listens for: the one you chose, or Hindi if the device is set to it. */

@@ -27,11 +27,15 @@ const KNOWN: Record<VoiceGender, Set<string>> = {
  */
 export const VOICE_READY = (VOICE_GUIDANCE.engine === "polly" || VOICE_GUIDANCE.engine === "openai") && KNOWN.female.size > 0 && KNOWN.male.size > 0;
 /** How loud the voice sits over the sound: a little under it. */
-const VOICE_GAIN = 0.8;
+// Over the music (about -20 LUFS, scripts/make-sound-mixes.py).
+const VOICE_GAIN = 1.45;
 export function voiceClipUrl(text: string, gender: VoiceGender = "female") {
   const key = voiceKey(text);
   return KNOWN[gender].has(key) ? `/audio/voice/${VOICE_GUIDANCE[gender].voice.toLowerCase()}/${key}.mp3` : null;
 }
+
+/** Every clip of one voice, for saving offline. */
+export const voiceClipUrls = (gender: VoiceGender) => (VOICE_READY ? [...KNOWN[gender]].map((key) => `/audio/voice/${VOICE_GUIDANCE[gender].voice.toLowerCase()}/${key}.mp3`) : []);
 
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
 
@@ -101,7 +105,12 @@ export function useVoiceGuidance({ schedule, elapsed, playing, enabled, gender }
       const gain = ctx.createGain();
       gain.gain.value = VOICE_GAIN;
       source.buffer = buffer;
-      source.connect(gain).connect(ctx.destination);
+      // Catches the loudest syllables, so the raised voice never crackles.
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -4;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.002;
+      source.connect(gain).connect(limiter).connect(ctx.destination);
       source.start();
       current.current = source;
     });

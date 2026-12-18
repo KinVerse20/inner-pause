@@ -62,7 +62,7 @@ export function MomentReminderPlanner() {
   const save = async () => {
     const date = new Date(at);
     if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) {
-      setMessage({ ok: false, text: "Pick a time that's still ahead." });
+      setMessage({ ok: false, text: "Pick a time that has not passed yet." });
       return;
     }
     setBusy(true);
@@ -93,7 +93,7 @@ export function MomentReminderPlanner() {
         <span className="min-w-0 flex-1">
           <span className="block text-[0.95rem] font-semibold">Is it later?</span>
           <span className="block text-[0.8rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
-            Tell us when, and we&rsquo;ll send a reminder 15 minutes before, so your Pause is ready.
+            Tell us the time. We will remind you 15 minutes before.
           </span>
         </span>
       </div>
@@ -148,7 +148,7 @@ export function MomentReminderPlanner() {
             />
           </label>
           <p className="text-[0.74rem]" style={{ color: "var(--ds-text-muted)" }}>
-            The lock screen just says a Moment is coming up, unless you&rsquo;ve chosen to show details.
+            Your lock screen will only say that a Moment is coming up. You can choose to show more.
           </p>
           <div className="flex gap-2">
             <button

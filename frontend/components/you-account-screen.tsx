@@ -61,8 +61,7 @@ export function YouAccountScreen() {
         ) : (
           <section className="space-y-3.5 rounded-[var(--ds-radius-md)] px-4 py-4" style={{ background: "var(--ds-surface)" }}>
             <p className="text-[0.85rem]" style={{ color: "var(--ds-text-secondary)" }}>
-              You&apos;re not signed in. Pauses, Journal and Practice still work on this device. Sign in to keep your
-              account in MongoDB.
+              You are not signed in. Sign in to keep your Pauses, journal and Practice safe in your account.
             </p>
             <Link
               href="/auth"

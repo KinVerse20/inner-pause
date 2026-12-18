@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+import { OfflineSetting } from "@/components/offline-sounds";
 import { IconSliders } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { SettingsSectionTitle, YouScreenHeader } from "@/components/settings-row";
 import { ToggleSwitch } from "@/components/toggle-switch";
 import { BUILT_IN_SOUNDS, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { VOICE_READY } from "@/lib/voice-guidance";
-import { clearOfflineSounds, downloadPauseSoundsForOffline } from "@/lib/offline-audio";
 import {
   DEFAULT_PREFERENCES,
   PRACTICE_SUPPORT_OPTIONS,
@@ -45,28 +45,6 @@ export function YouPreferencesScreen() {
 
   const set = (patch: Partial<PreferencesState>) => setPreferences(updatePreferences(patch));
 
-  // Offline: on downloads every card's sound now, off frees the space.
-  const [offlineStatus, setOfflineStatus] = useState("");
-  const setOffline = async (enabled: boolean) => {
-    set({ offlineEnabled: enabled });
-    if (!enabled) {
-      await clearOfflineSounds();
-      setOfflineStatus("");
-      return;
-    }
-    setOfflineStatus("Downloading sounds…");
-    try {
-      const { files, bytes } = await downloadPauseSoundsForOffline();
-      setOfflineStatus(
-        files === 0
-          ? "No sounds to download yet. Pages you open are kept for offline use."
-          : `${files} ${files === 1 ? "sound" : "sounds"} ready offline (${(bytes / 1024 / 1024).toFixed(1)} MB).`,
-      );
-    } catch (error) {
-      setOfflineStatus(error instanceof Error ? error.message : "Couldn't download the sounds. Try again when you're online.");
-    }
-  };
-
   return (
     <PauseShell>
       <div className="space-y-6 pb-4 pt-2">
@@ -101,7 +79,7 @@ export function YouPreferencesScreen() {
           <div className="space-y-1 rounded-[var(--ds-radius-md)] px-4 py-1" style={{ background: "var(--ds-surface)" }}>
             <PreferenceToggleRow
               label="Ambient sound"
-              description="The sound you choose, like river or rain. Off: a soft tone only"
+              description="Music like rain or ocean. Off: only a soft tone"
               checked={preferences.soundAmbientEnabled}
               onChange={(value) => set({ soundAmbientEnabled: value })}
             />
@@ -110,7 +88,7 @@ export function YouPreferencesScreen() {
               <>
                 <PreferenceToggleRow
                   label="Voice guidance"
-                  description="A gentle voice welcomes you, then speaks once every 2 minutes, so the music leads"
+                  description="A soft voice speaks every 2 minutes, for the first 10 minutes"
                   checked={preferences.soundVoiceGuidanceEnabled}
                   onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
                 />
@@ -119,7 +97,7 @@ export function YouPreferencesScreen() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-[0.9rem] font-medium">Voice</span>
                       <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                        Who speaks the guide
+                        Who you want to hear
                       </span>
                     </span>
                     <div className="flex gap-1 rounded-[var(--ds-radius-sm)] p-1" style={{ background: "var(--ds-surface-raised)" }}>
@@ -147,7 +125,7 @@ export function YouPreferencesScreen() {
             )}
             <PreferenceToggleRow
               label="Frequency"
-              description="Each Pause's sound, tuned to its frequency"
+              description="A soft healing tone under the music"
               checked={preferences.soundToneLayerEnabled}
               onChange={(value) => set({ soundToneLayerEnabled: value })}
             />
@@ -207,14 +185,14 @@ export function YouPreferencesScreen() {
               );
             })}
           </div>
-          <p className="ds-caption px-1">Undertone strength beneath your sound. Balanced is a good place to start.</p>
+          <p className="ds-caption px-1">How strong the tone under the music is. Start with Balanced.</p>
         </section>
 
         <section className="space-y-2">
           <SettingsSectionTitle>Practice</SettingsSectionTitle>
           <div className="space-y-2 rounded-[var(--ds-radius-md)] px-4 py-3.5" style={{ background: "var(--ds-surface)" }}>
             <p className="text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
-              What tends to help you most? Saved for upcoming Practice updates, which will use it to tailor your sessions.
+              What helps you most? We will use this to improve your Practice later.
             </p>
             <div className="flex flex-wrap gap-2">
               {PRACTICE_SUPPORT_OPTIONS.map((option) => {
@@ -245,19 +223,7 @@ export function YouPreferencesScreen() {
 
         <section className="space-y-2">
           <SettingsSectionTitle>Offline</SettingsSectionTitle>
-          <div className="rounded-[var(--ds-radius-md)] px-4 py-1" style={{ background: "var(--ds-surface)" }}>
-            <PreferenceToggleRow
-              label="Make Pauses available offline"
-              description="Downloads every Pause's sound, so Pauses and pages you've opened keep working without a connection. Journaling is always saved on this device."
-              checked={preferences.offlineEnabled}
-              onChange={(value) => void setOffline(value)}
-            />
-            {offlineStatus ? (
-              <p role="status" className="pb-3 text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                {offlineStatus}
-              </p>
-            ) : null}
-          </div>
+          <OfflineSetting />
         </section>
       </div>
     </PauseShell>

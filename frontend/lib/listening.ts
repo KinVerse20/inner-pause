@@ -76,7 +76,10 @@ export function nextDayOpensTomorrow(completions: Array<{ completedAt: string }>
   return localDateKey(new Date(last)) === localDateKey(now);
 }
 
-/** "3 min", or "Under 1 min" for less than a minute. */
+/** "3 min", "8 hr 5 min", or "Under 1 min" for less than a minute. */
 export function minutesLabel(seconds: number) {
-  return seconds < 60 ? "Under 1 min" : `${Math.round(seconds / 60)} min`;
+  if (seconds < 60) return "Under 1 min";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} hr${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
 }

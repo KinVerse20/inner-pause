@@ -7,10 +7,10 @@
 export type NotificationKind = "gentle" | "practice" | "moments" | "evening" | "pass";
 
 export const NOTIFICATION_KINDS: Array<{ id: NotificationKind; label: string; description: string; time?: "gentleTime" | "eveningTime" }> = [
-  { id: "gentle", label: "Gentle Pause reminder", description: "Once a day, a nudge to take a few quiet minutes.", time: "gentleTime" },
-  { id: "practice", label: "Practice reminder", description: "Your daily step on a Practice path, at the time you chose for it." },
+  { id: "gentle", label: "Gentle Pause reminder", description: "Once a day, to take a few quiet minutes.", time: "gentleTime" },
+  { id: "practice", label: "Practice reminder", description: "Every day, at the time you chose for your path." },
   { id: "moments", label: "Before a planned Moment", description: "15 minutes before something you've planned in Moments → Coming up." },
-  { id: "evening", label: "Evening check in", description: "A quiet moment to look back on the day in Return to Me.", time: "eveningTime" },
+  { id: "evening", label: "Evening check in", description: "In the evening, to think about your day.", time: "eveningTime" },
   { id: "pass", label: "Pass renewal", description: "A week and a day before your Pass ends." },
 ];
 

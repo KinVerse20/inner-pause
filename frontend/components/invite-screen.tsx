@@ -96,7 +96,7 @@ export function InviteScreen() {
             </p>
             <h1 className="ds-display mt-2 text-[1.9rem] leading-tight">{view.days} days of Inner Pause, free</h1>
             <p className="mt-3 text-[0.98rem] leading-6" style={{ color: "#dcd6ff" }}>
-              Every Pause, Moments, Practice paths and your journal, all open for {view.days} days. No payment details needed.
+              Every Pause, Moments, Practice and your journal are open for {view.days} days. No payment details needed.
             </p>
             {signedIn ? null : (
               <div className="mt-7 grid gap-2.5">
@@ -109,7 +109,7 @@ export function InviteScreen() {
               </div>
             )}
             <p className="mt-5 text-[0.8rem] leading-5" style={{ color: "#a8a3d1" }}>
-              After that you keep your free Sleep and Calm Pauses, and everything you saved.
+              After that you still have your free Sleep and Calm Pauses and everything you saved.
             </p>
           </>
         ) : null}
@@ -148,11 +148,11 @@ export function InviteScreen() {
 }
 
 const NOT_THIS_TIME: Record<Exclude<ClaimStatus, "claimed">, { title: string; body: string }> = {
-  full: { title: "This invite is full", body: "All its places have been taken. You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
+  full: { title: "This invite is full", body: "All the places are taken. You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
   ended: { title: "This invite has ended", body: "You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
   unknown: { title: "This invite link isn't right", body: "Check the link you were sent. You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
   "already-used": { title: "You've already used an invite", body: "Each account can use one invite. Everything you saved is still here." },
-  "has-pass": { title: "You already have the Pass", body: "Everything is already open for you, so this invite isn't needed. Pass it on to someone else." },
+  "has-pass": { title: "You already have the Pass", body: "Everything is already open for you, so you do not need this invite. You can send it to someone else." },
 };
 
 function NotThisTime({ status }: { status: Exclude<ClaimStatus, "claimed"> }) {

@@ -132,7 +132,7 @@ export function AuthScreen() {
     try {
       if (mode === "forgot") {
         await requestPasswordReset(email);
-        setStatus("If an account exists for that email, we've sent it a link to choose a new password. The link works for 1 hour.");
+        setStatus("If this email has an account, we have sent a link to choose a new password. The link works for 1 hour.");
         return;
       }
 
@@ -161,7 +161,7 @@ export function AuthScreen() {
       router.replace(redirectTo ?? "/");
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Authentication failed. Please try again.");
+      setError(caught instanceof Error ? caught.message : "Sign in did not work. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -173,9 +173,9 @@ export function AuthScreen() {
   const headline = mode === "forgot" ? "Reset password" : mode === "login" ? "Welcome back" : "Create your account";
   const subhead =
     mode === "forgot"
-      ? "We’ll send a reset link if that email is on file."
+      ? "We will send a link to your email to set a new password."
       : mode === "login"
-        ? "Sign in to pick up where you left off."
+        ? "Sign in to continue."
         : "One Sleep and one Calm Pause are free. No card needed.";
 
   return (
