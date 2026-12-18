@@ -562,9 +562,9 @@ async function flows(browser, theme) {
     const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 8000 }).catch(() => {});
     check(await dialog.isVisible(), `${theme} intro: not shown on the first visit`);
-    await expect(page, "A few minutes to feel steady again", "intro step 1");
+    await expect(page, "Feel calm in a few minutes", "intro step 1");
     await checkScreen(page, `${theme} intro step 1`);
-    for (const title of ["Whenever the day gets loud", "Four simple steps", "Sleep and Calm, free"]) {
+    for (const title of ["When you need a break", "Four simple steps", "Everything is open for you"]) {
       await page.getByRole("button", { name: "Next", exact: true }).click();
       await page.waitForTimeout(300);
       await expect(page, title, `intro "${title}"`);

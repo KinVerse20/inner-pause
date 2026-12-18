@@ -10,9 +10,9 @@ import { CENTRE_HEALING } from "@/lib/centre-healing";
 import { chakraMap } from "@/data/chakras";
 import { haptic } from "@/lib/haptics";
 import { readMvpState, subscribeMvpState } from "@/lib/mvp-storage";
-import { rupees } from "@/lib/pass-summary";
+import { formatPassDate, rupees } from "@/lib/pass-summary";
 import { knownPassPrice } from "@/lib/pass-price";
-import { getTrial } from "@/lib/entitlements";
+import { getPassExpiresAt, getPassState, getTrial } from "@/lib/entitlements";
 
 // The first time someone reaches the app (founder, 9 Dec: "a proper
 // introduction... how to use the app and when to use it"): four short
@@ -84,6 +84,15 @@ export function IntroGate() {
 const MOMENTS = ["Can't sleep", "Before an interview", "After an argument", "Overthinking", "Feeling low", "Can't focus", "Stressed at work", "Need a fresh start"];
 const MOMENT_COLOURS = ["#8d64bd", "#c45b5b", "#4eaa75", "#6665bd", "#d4a128", "#4a8fd1", "#e0884a", "#C4473A"];
 
+// The welcome card's own short words for what each sound is for (the player
+// says more, from CENTRE_HEALING).
+const WELCOME_SOUNDS = [
+  { id: "root", words: "for fear and worry" },
+  { id: "heart", words: "for hurt and loneliness" },
+  { id: "third-eye", words: "for too many thoughts" },
+  { id: "crown", words: "for feeling restless" },
+] as const;
+
 interface Step {
   label: string;
   title: string;
@@ -94,26 +103,29 @@ function steps(): Step[] {
   const offer = knownPassPrice();
   // Older accounts kept their free days; everyone else gets one free Pause.
   const days = getTrial().kind === "days";
+  // Already open (an invite link, or the Pass): no price and no talk of locks.
+  const open = getPassState() === "active";
+  const until = getPassExpiresAt();
   const onOffer = offer.priceInr < offer.listPriceInr;
   return [
     {
       label: "Welcome",
-      title: "A few minutes to feel steady again",
+      title: "Feel calm in a few minutes",
       body: (
         <>
           <p>
-            Inner Pause gives you short Pauses of calming sound and slow breathing. Each one is tuned to a frequency linked with one of seven
-            energy centres, from Root to Crown.
+            A Pause is a short break with calm sound and slow breathing. The sounds are based on the seven chakras. Each sound is for a
+            different feeling.
           </p>
           <ul className="mt-4 space-y-1.5 text-left text-[0.88rem]">
-            {(["root", "heart", "third-eye", "crown"] as const).map((id) => (
+            {WELCOME_SOUNDS.map(({ id, words }) => (
               <li key={id} className="flex items-start gap-2.5">
                 <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full" style={{ background: chakraMap[id].color }} aria-hidden="true" />
                 <span>
                   <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
                     {CENTRE_HEALING[id].name} {CENTRE_HEALING[id].hz} Hz
                   </span>{" "}
-                  works on {CENTRE_HEALING[id].healing.toLowerCase()}.
+                  {words}
                 </span>
               </li>
             ))}
@@ -123,10 +135,10 @@ function steps(): Step[] {
     },
     {
       label: "When to use it",
-      title: "Whenever the day gets loud",
+      title: "When you need a break",
       body: (
         <>
-          <p>Reach for a Pause in moments like these. A few minutes is enough, and you can come back as often as you like.</p>
+          <p>Play a Pause at times like these. A few minutes is enough.</p>
           <ul className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Moments for a Pause">
             {MOMENTS.map((moment, index) => (
               <li key={moment} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.85rem] font-medium" style={{ background: "var(--ds-surface)", color: "var(--ds-text)", boxShadow: "inset 0 0 0 1px var(--ds-border)" }}>
@@ -144,10 +156,10 @@ function steps(): Step[] {
       body: (
         <ol className="space-y-3 text-left">
           {[
-            "Put on headphones if you can, and find a quiet spot.",
-            "Pick how you feel on Home, or write what's on your mind. Or tap Pause in the middle of the bar for all seven centres, one after another.",
-            "Breathe with the circle. The screen tells you what each frequency is working on and how it helps.",
-            "When it ends, say how you feel. Your Journey keeps it, so you can see what helps you most.",
+            "Sit in a quiet place. Use headphones if you have them.",
+            "Choose how you feel, or write what is on your mind.",
+            "Press play. Breathe slowly with the circle.",
+            "At the end, tell us how you feel. The app saves it, so you can see what helps you.",
           ].map((text, index) => (
             <li key={text} className="flex gap-3">
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[0.85rem] font-semibold" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }} aria-hidden="true">
@@ -160,29 +172,33 @@ function steps(): Step[] {
       ),
     },
     {
-      label: days ? "Your free days" : "Your free Pauses",
-      title: days ? `${TRIAL_DAYS} days of everything, free` : "Sleep and Calm, free",
+      label: open ? "Your access" : days ? "Your free days" : "Your free Pauses",
+      title: open ? "Everything is open for you" : days ? `${TRIAL_DAYS} days of everything, free` : "2 Pauses are free",
       body: (
         <>
           <p>
-            {days
-              ? `Every Pause, Practice path and feature is open for ${TRIAL_DAYS} days. They start with your first Pause, not before.`
-              : "Look around everything. Create an account and one Sleep and one Calm Pause are on us, no card needed. The rest show a lock: they’re in the Pass."}
+            {open
+              ? `You can play every Pause${until ? ` until ${formatPassDate(new Date(until))}` : ""}. Nothing to pay now.`
+              : days
+                ? `Everything is free for ${TRIAL_DAYS} days. The days start when you play your first Pause.`
+                : "Make an account and get 1 Sleep Pause and 1 Calm Pause for free. No payment needed."}
           </p>
-          <p className="mt-3">
-            After that, the Inner Pause Pass is{" "}
-            {onOffer ? (
-              <>
-                <s>{rupees(offer.listPriceInr)}</s>{" "}
-              </>
-            ) : null}
-            <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
-              {rupees(offer.priceInr)}
-            </span>{" "}
-            for a year. One payment, and it never renews by itself.
-          </p>
+          {open ? null : (
+            <p className="mt-3">
+              To open everything, buy the Pass for{" "}
+              {onOffer ? (
+                <>
+                  <s>{rupees(offer.listPriceInr)}</s>{" "}
+                </>
+              ) : null}
+              <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
+                {rupees(offer.priceInr)}
+              </span>{" "}
+              for 1 year. You pay only once. No automatic payments.
+            </p>
+          )}
           <p className="ds-caption mt-4" style={{ color: "var(--ds-text-muted)" }}>
-            Inner Pause supports everyday wellbeing. It is not a substitute for medical or mental health care.
+            Inner Pause helps you relax. It does not replace a doctor or mental health care.
           </p>
         </>
       ),
