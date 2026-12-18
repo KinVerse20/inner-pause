@@ -22,6 +22,7 @@ import { readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendMail } from "../mailer";
 import { getDb, usersCollection, type UserDocument } from "../mongo";
 import { extendPass, passStateOf } from "../pass-store";
+import { checkInviteInput, invitesCollection, publicInvite } from "../invite-store";
 import { DEFAULT_PASS_PRICE, checkPassPrice, passPrice, savePassPrice } from "../pass-price";
 import { adminInsightsRoutes } from "./admin-insights";
 import { streamFile } from "./sounds";
@@ -203,6 +204,97 @@ adminRoutes.get("/users.csv", async (c) => {
   c.header("Content-Disposition", `attachment; filename="inner-pause-sign-ups-${new Date().toISOString().slice(0, 10)}.csv"`);
   c.header("Cache-Control", "no-store");
   return c.body("\uFEFF" + csv);
+});
+
+// Invite links (invite-store.ts): newest first, with who used each place.
+adminRoutes.get("/invites", async (c) => {
+  const invites = await (await invitesCollection()).find({}).sort({ createdAt: -1 }).limit(200).toArray();
+  return c.json({ invites: invites.map((invite) => publicInvite(invite)) });
+});
+
+adminRoutes.post("/invites", async (c) => {
+  const checked = checkInviteInput((await readJsonObject(c)) ?? {});
+  if (!checked.ok) return c.json({ error: checked.error }, 400);
+  const { code, label, days, places, endsAt } = checked.value;
+  const invites = await invitesCollection();
+  if (await invites.findOne({ code })) return c.json({ error: `There's already an invite with the code ${code}.` }, 409);
+  const doc = { _id: new ObjectId(), code, label, days, places, endsAt, uses: [], createdAt: new Date(), createdBy: c.get("adminEmail") };
+  await invites.insertOne(doc);
+  return c.json({ invite: publicInvite(doc) });
+});
+
+// One invite in full: who took each place, and what they've done since
+// (counts from the events record; Pauses themselves stay on their phones).
+adminRoutes.get("/invites/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!ObjectId.isValid(id)) return c.json(notFound, 404);
+  const invite = await (await invitesCollection()).findOne({ _id: new ObjectId(id) });
+  if (!invite) return c.json(notFound, 404);
+  const db = await getDb();
+  const ids = invite.uses.map((use) => use.userId);
+  const [users, stats, paid] = await Promise.all([
+    (await usersCollection()).find({ _id: { $in: ids } }, { projection: { fullName: 1, email: 1, passExpiresAt: 1, passLifetime: 1, freeKinds: 1, invite: 1 } }).toArray(),
+    db
+      .collection("events")
+      .aggregate<{ _id: ObjectId; started: number; completed: number; opens: number; last: Date; days: string[] }>([
+        { $match: { userId: { $in: ids }, at: { $gte: invite.createdAt } } },
+        {
+          $group: {
+            _id: "$userId",
+            started: { $sum: { $cond: [{ $in: ["$name", ["pause_started", "free_pause_started"]] }, 1, 0] } },
+            completed: { $sum: { $cond: [{ $in: ["$name", ["pause_completed", "free_pause_completed"]] }, 1, 0] } },
+            opens: { $sum: { $cond: [{ $eq: ["$name", "app_open"] }, 1, 0] } },
+            last: { $max: "$at" },
+            days: { $addToSet: { $dateToString: { format: "%Y-%m-%d", date: "$at", timezone: "Asia/Kolkata" } } },
+          },
+        },
+      ])
+      .toArray(),
+    db.collection("pass_orders").find({ userId: { $in: ids.map(String) }, status: "paid" }, { projection: { userId: 1, paidAt: 1 } }).toArray(),
+  ]);
+  const now = Date.now();
+  const people = invite.uses.map((use) => {
+    const user = users.find((item) => item._id.equals(use.userId));
+    const stat = stats.find((item) => item._id.equals(use.userId));
+    const bought = paid.find((order) => order.userId === use.userId.toString() && order.paidAt && order.paidAt >= use.at);
+    return {
+      userId: use.userId.toString(),
+      name: user?.fullName ?? "",
+      email: user?.email ?? use.email,
+      joinedAt: use.at.toISOString(),
+      until: use.until.toISOString(),
+      accessOn: use.until.getTime() > now,
+      pausesStarted: stat?.started ?? 0,
+      pausesFinished: stat?.completed ?? 0,
+      appOpens: stat?.opens ?? 0,
+      daysActive: stat?.days.length ?? 0,
+      lastActive: stat?.last?.toISOString() ?? null,
+      boughtPass: Boolean(bought),
+      deleted: !user,
+    };
+  });
+  const sum = (key: "pausesStarted" | "pausesFinished") => people.reduce((total, person) => total + person[key], 0);
+  return c.json({
+    invite: publicInvite(invite),
+    people,
+    summary: {
+      joined: people.length,
+      active: people.filter((person) => person.pausesStarted > 0).length,
+      pausesStarted: sum("pausesStarted"),
+      pausesFinished: sum("pausesFinished"),
+      boughtPass: people.filter((person) => person.boughtPass).length,
+    },
+  });
+});
+
+// End early: nobody new gets a place. Those who already have days keep them.
+adminRoutes.post("/invites/:id/end", async (c) => {
+  const id = c.req.param("id");
+  if (!ObjectId.isValid(id)) return c.json(notFound, 404);
+  const invites = await invitesCollection();
+  await invites.updateOne({ _id: new ObjectId(id), endedAt: { $exists: false } }, { $set: { endedAt: new Date() } });
+  const invite = await invites.findOne({ _id: new ObjectId(id) });
+  return invite ? c.json({ invite: publicInvite(invite) }) : c.json(notFound, 404);
 });
 
 // Give a user days of Pass by hand (support cases). 30 by default.

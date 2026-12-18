@@ -10,6 +10,7 @@ import { contentRoutes } from "./routes/content";
 import { eventRoutes } from "./routes/events";
 import { journalRoutes } from "./routes/journal";
 import { bugRoutes } from "./routes/bugs";
+import { inviteRoutes } from "./routes/invites";
 import { adminRoutes } from "./routes/admin";
 import { passRoutes } from "./routes/pass";
 import { practiceRoutes } from "./routes/practice";
@@ -53,6 +54,7 @@ export function createApp() {
   app.route("/api/practice", practiceRoutes);
   app.route("/api/journal", journalRoutes);
   app.route("/api/bugs", bugRoutes);
+  app.route("/api/invites", inviteRoutes);
   app.route("/api/admin", adminRoutes);
   app.route("/api/events", eventRoutes);
   app.route("/api/config", configRoutes);

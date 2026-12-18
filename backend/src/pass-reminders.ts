@@ -51,7 +51,9 @@ export async function sendPassReminders(now = new Date(), appUrl = process.env.A
       { $set: { passReminderSentFor: endsAt, passReminderDays: days } },
     );
     if (claimed.modifiedCount === 0) continue;
-    await pushPassEnding(user._id.toString(), days, dateLabel(endsAt)).catch((error) => {
+    // The days from an invite link (invite-store.ts) ending: say what stays free.
+    const fromInvite = user.invite?.until?.getTime() === endsAt.getTime();
+    await pushPassEnding(user._id.toString(), days, dateLabel(endsAt), fromInvite).catch((error) => {
       console.error("[pass] reminder notification failed:", error instanceof Error ? error.message : error);
     });
     if (!email) {
@@ -61,6 +63,25 @@ export async function sendPassReminders(now = new Date(), appUrl = process.env.A
     const when = days === 1 ? "tomorrow" : `on ${dateLabel(endsAt)}`;
     const link = `${appUrl.replace(/\/$/, "")}/profile/pass`;
     try {
+      if (fromInvite) {
+        await sendMail({
+          to: user.email,
+          subject: `Your free ${APP_NAME} access ends ${when}`,
+          text: [
+            `Hi${user.fullName ? ` ${user.fullName.split(" ")[0]}` : ""},`,
+            "",
+            `The full access from your invite ends ${when}. We hope the Pauses have helped.`,
+            "",
+            "After that you still have your free Sleep and Calm Pauses, if you haven't used them yet. To keep everything open, you can get the Pass here: " + link,
+            "",
+            "Your journal and everything you've saved stay with your account either way.",
+            "",
+            `Questions? Write to ${SUPPORT_EMAIL}.`,
+          ].join("\n"),
+        });
+        sent += 1;
+        continue;
+      }
       await sendMail({
         to: user.email,
         subject: `Your ${APP_NAME} Pass ends ${when}`,

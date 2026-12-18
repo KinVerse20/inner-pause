@@ -145,12 +145,12 @@ export async function sendDueReminders(now = new Date()) {
 }
 
 /** The Pass ending (pass-reminders.ts): to every device of the account that has that kind on. */
-export async function pushPassEnding(userId: string, daysLeft: number, endsOn: string) {
+export async function pushPassEnding(userId: string, daysLeft: number, endsOn: string, fromInvite = false) {
   if (!ensureVapid()) return 0;
   let sent = 0;
   for (const subscription of await listActiveSubscriptionsFor([userId])) {
     if (!kindOn(subscription, "pass")) continue;
-    if ((await deliver(subscription, "pass", passEndingMessage(daysLeft, endsOn))) === "sent") sent += 1;
+    if ((await deliver(subscription, "pass", passEndingMessage(daysLeft, endsOn, fromInvite))) === "sent") sent += 1;
   }
   return sent;
 }
