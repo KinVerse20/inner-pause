@@ -41,9 +41,9 @@ export function showIntroTour() {
   window.dispatchEvent(new Event(SHOW_EVENT));
 }
 
-// Not over these: the brand and sign in pages, legal pages, the player (never
+// Not over these: the brand, invite and sign in pages, legal pages, the player (never
 // interrupt a Pause) and admin.
-const QUIET_PATHS = ["/entry", "/install", "/welcome", "/auth", "/local-test-sign-in", "/about", "/offline", "/terms", "/privacy-policy", "/refund-policy", "/pause/player", "/admin"];
+const QUIET_PATHS = ["/entry", "/invite", "/install", "/welcome", "/auth", "/local-test-sign-in", "/about", "/offline", "/terms", "/privacy-policy", "/refund-policy", "/pause/player", "/admin"];
 const isQuiet = (pathname: string) => QUIET_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
 /** Mounted once in the layout: shows the tour on a first visit, and when asked. */

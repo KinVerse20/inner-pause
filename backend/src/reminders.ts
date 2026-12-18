@@ -193,7 +193,15 @@ export function plannedMomentMessage(moment: { id: string; label?: string }, det
 }
 
 /** The Pass ending: 7 days and 1 day before (pass-reminders.ts). */
-export function passEndingMessage(daysLeft: number, endsOn: string) {
+export function passEndingMessage(daysLeft: number, endsOn: string, fromInvite = false) {
+  if (fromInvite) {
+    return {
+      title: "Your free access",
+      body: `Your invite's full access ends ${daysLeft <= 1 ? "tomorrow" : `in ${daysLeft} days`} (${endsOn}). Your free Sleep and Calm Pauses stay.`,
+      tag: `pass-${endsOn}-${daysLeft}`,
+      url: "/profile/pass",
+    };
+  }
   return {
     title: "Your Inner Pause Pass",
     body: daysLeft <= 1 ? `It ends tomorrow (${endsOn}). Renew to keep every Pause.` : `It ends in ${daysLeft} days, on ${endsOn}. Renew to keep every Pause.`,

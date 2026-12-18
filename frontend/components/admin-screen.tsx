@@ -12,7 +12,8 @@ import { AdminPricing } from "@/components/admin-pricing";
 import { AdminAdvertising } from "@/components/admin-advertising";
 import { AdminAnalytics } from "@/components/admin-analytics";
 import { AdminUserAccount } from "@/components/admin-user-account";
-import { IconBug, IconChart, IconChevronRight, IconPerson, IconSliders, IconTicket } from "@/components/pause-icons";
+import { AdminInvites } from "@/components/admin-invites";
+import { IconBug, IconChart, IconChevronRight, IconMail, IconPerson, IconSliders, IconTicket } from "@/components/pause-icons";
 
 // /admin (docs/COMMERCIAL_PLAN.md C7): the founder's tools. A first page
 // with a few numbers and one card per tool (Users, Bug reports, Pricing,
@@ -99,7 +100,7 @@ function trialLine(trial: PassState["trial"]) {
   return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
-type Section = "users" | "bugs" | "pricing" | "numbers" | "ads";
+type Section = "users" | "bugs" | "invites" | "pricing" | "numbers" | "ads";
 
 interface SectionInfo {
   id: Section;
@@ -118,6 +119,7 @@ const GROUPS: Array<{ title: string; sections: SectionInfo[] }> = [
     sections: [
       { id: "users", title: "Users", description: "Find someone, give Pass time, fix an account", Icon: IconPerson, tone: "var(--ds-accent)" },
       { id: "bugs", title: "Bug reports", description: "A valid report gives a month of Pass", Icon: IconBug, tone: "var(--ds-outcome-release)" },
+      { id: "invites", title: "Invites", description: "Links that give a few days free, and who used them", Icon: IconMail, tone: "var(--ds-outcome-calm)" },
     ],
   },
   {
@@ -206,7 +208,7 @@ export function AdminScreen() {
                 </div>
               </div>
             </header>
-            {opened.id === "users" ? <Users /> : opened.id === "bugs" ? <BugReports /> : opened.id === "pricing" ? <AdminPricing /> : opened.id === "numbers" ? <AdminAnalytics /> : <AdminAdvertising />}
+            {opened.id === "users" ? <Users /> : opened.id === "bugs" ? <BugReports /> : opened.id === "invites" ? <AdminInvites /> : opened.id === "pricing" ? <AdminPricing /> : opened.id === "numbers" ? <AdminAnalytics /> : <AdminAdvertising />}
           </>
         ) : (
           <AdminHome onOpen={open} />
@@ -263,6 +265,7 @@ function AdminHome({ onOpen }: { onOpen: (section: Section) => void }) {
   const status: Record<Section, string | null> = {
     users: glance.users === null ? null : `${glance.users.toLocaleString("en-IN")} accounts`,
     bugs: glance.newBugs === null ? null : glance.newBugs === 0 ? "All reviewed" : `${glance.newBugs} new`,
+    invites: null,
     pricing: glance.price ? `${rupees(glance.price.priceInr)}${glance.price.priceInr < glance.price.listPriceInr ? ` · MRP ${rupees(glance.price.listPriceInr)}` : ""}` : null,
     numbers: null,
     ads: glance.adsOn === null ? null : glance.adsOn ? "On" : "Off",

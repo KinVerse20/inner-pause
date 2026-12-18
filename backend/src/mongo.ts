@@ -24,6 +24,8 @@ export interface UserDocument {
   passwordChangedAt?: Date;
   /** The Inner Pause Pass (pass-store.ts): when the current one ends. */
   passExpiresAt?: Date;
+  /** The one invite link this account used (invite-store.ts), and when its days end. */
+  invite?: { code: string; at: Date; until?: Date };
   /** The lifetime Pass (pass-store.ts): never ends. No longer sold; earlier ones are kept. */
   passLifetime?: boolean;
   passActivatedAt?: Date;
