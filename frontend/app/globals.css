@@ -1037,6 +1037,16 @@
 }
 
 /* Native scrolling everywhere — no scroll hijacking (feels wrong on phones). */
+/* iPhones tint the strip behind the clock with the page's own background:
+   on the navy player it must be navy, or a pale blur sits on top. */
+html {
+  background: var(--ds-bg);
+}
+html:has(.page-navy),
+body:has(.page-navy) {
+  background: var(--ds-navy);
+}
+
 html {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ds-text) 22%, transparent) transparent;

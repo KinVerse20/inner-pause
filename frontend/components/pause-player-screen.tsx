@@ -1083,7 +1083,7 @@ function PlayerFrame({ from, children }: { from: string | null; children: ReactN
   // The app template already fades every page in, so no entrance of its own.
   const frame = (
     <div
-      className="flex min-h-dvh flex-col overflow-x-hidden px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+      className="page-navy flex min-h-dvh flex-col overflow-x-hidden px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
       style={{
         background: "radial-gradient(120% 70% at 50% 38%, #262357 0%, var(--ds-navy) 62%)",
         color: "var(--ds-on-navy)",
