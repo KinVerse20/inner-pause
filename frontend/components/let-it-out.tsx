@@ -9,9 +9,8 @@ import { SpeechLanguageToggle } from "@/components/speech-language-toggle";
 import type { useVoiceTranscription } from "@/lib/use-voice-transcription";
 
 type Voice = ReturnType<typeof useVoiceTranscription>;
-
-// Letting it out, inside a Moment's Pause (pause-player-screen.tsx) and on
-// the Moments screen (MomentLetItOut, components/moments-screen.tsx). The
+// Letting it out, inside a Moment's Pause: offered at the top of the player
+// (pause-player-screen.tsx), so it's in view while you listen. The
 // Pause is already running; this is only an offer you can ignore. Speak or
 // write in a panel over the Pause, with nothing read back, judged or
 // analysed: it's yours, kept with the Moment in your Journey. Closing the

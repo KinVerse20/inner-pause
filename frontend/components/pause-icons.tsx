@@ -396,3 +396,23 @@ export function IconLock(props: IconProps) {
     </Icon>
   );
 }
+
+/** Admin: the founder's tools (shown only to admin accounts). */
+export function IconKey(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m10.8 12.2 8.2-8.2M16 7l2.5 2.5M13.5 9.5 15.5 11.5" />
+    </Icon>
+  );
+}
+
+/** Admin → Numbers. */
+export function IconChart(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 20h16" />
+      <path d="M7 16v-4M12 16V8M17 16v-7" />
+    </Icon>
+  );
+}

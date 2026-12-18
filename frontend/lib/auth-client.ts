@@ -14,6 +14,8 @@ export interface AuthUser {
   pass?: PassState;
   /** False until a new account enters the code from its email (needed before the free Pause). */
   emailVerified?: boolean;
+  /** One of ADMIN_EMAILS: Settings shows the Admin link. */
+  admin?: boolean;
 }
 
 async function readError(response: Response) {

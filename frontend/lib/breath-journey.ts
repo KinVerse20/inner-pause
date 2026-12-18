@@ -33,18 +33,18 @@ export interface JourneySegment {
 }
 
 const ARRIVE = [
-  "Welcome. Let yourself arrive.",
+  "Welcome. Take a moment to settle in.",
   "Find a way of sitting or lying that feels steady.",
-  "Let your eyes close, or rest your gaze softly downward.",
+  "Close your eyes, or look gently down.",
   "Notice the sound around you. Nothing else needs you right now.",
 ];
 
 const SOFTEN = [
   "Soften your forehead, and the space between your eyes.",
   "Let your jaw loosen. Your tongue can rest.",
-  "Let your shoulders drop away from your ears.",
+  "Let your shoulders drop and relax.",
   "Feel your arms grow heavy. Let your hands rest open.",
-  "Notice your chest, rising and falling on its own.",
+  "Notice your breath, coming and going on its own.",
   "Let your belly be soft. Nothing to hold in.",
   "Feel the weight of your legs, and whatever is holding you up.",
 ];
@@ -68,14 +68,14 @@ const REMINDERS = [
   "Nothing needs to be solved right now.",
   "Let your shoulders soften.",
   "You can meet this moment gently.",
-  "There is room around every thought.",
-  "Stay with the sound. Return to yourself.",
+  "Thoughts will come and go. Let them pass.",
+  "Just listen. There's nothing else to do right now.",
 ];
 
 const REST_LINES = [
   "Let the breath find its own pace now.",
   "If your mind wanders, that's all right. Come back to the sound.",
-  "Rest here, held by the sound.",
+  "Rest here. Let the music do the work.",
 ];
 
 /** The Pause's own words and the gentle reminders, taking turns. */

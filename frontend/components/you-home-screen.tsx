@@ -10,6 +10,7 @@ import {
   IconChevronRight,
   IconBug,
   IconInfo,
+  IconKey,
   IconPerson,
   IconShield,
   IconSliders,
@@ -135,6 +136,14 @@ export function YouHomeScreen() {
             </span>
           </Link>
         </StaggerItem>
+
+        {account?.admin ? (
+          <StaggerItem>
+            <section aria-label="Admin" className="ds-card overflow-hidden">
+              <SettingsRow href="/admin" label="Admin" description="Users · Bug reports · Pricing · Numbers" Icon={IconKey} tone="var(--ds-outcome-confidence)" flush />
+            </section>
+          </StaggerItem>
+        ) : null}
 
         <StaggerItem>
           <section aria-label="Settings" className="ds-card divide-y overflow-hidden">

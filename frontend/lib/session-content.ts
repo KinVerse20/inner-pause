@@ -28,18 +28,18 @@ export type ThemeId = PauseCategoryId | Exclude<BuiltInSkillId, "confidence">;
 // Tone only, not a locked script (docs/PRODUCT_FLOW.md §7) — small and
 // deliberately not exhaustive ("do not build a large content library").
 const THEME_GUIDANCE: Record<ThemeId, [string, string]> = {
-  sleep: ["Let the day become quieter.", "There's nowhere else you need to be."],
-  reset: ["Nothing needs to be solved in this moment.", "Give your mind somewhere to settle."],
-  focus: ["One thing at a time is enough.", "Let the rest wait."],
-  confidence: ["You don't need to have the perfect answer.", "Let yourself speak."],
-  calm: ["Nothing here needs to be fixed right now.", "Let your breathing lead."],
-  release: ["You can notice what you're holding without carrying it further.", "It's safe to loosen your grip."],
-  "self-trust": ["You already know more than you're giving yourself credit for.", "Your own judgment is allowed to be enough."],
-  uncertainty: ["You don't need the whole path to take the next step.", "Not knowing yet is not the same as being lost."],
-  "emotional-regulation": ["This feeling can move through you without taking over.", "You can feel this and still be steady."],
+  sleep: ["Let the day go quiet now.", "There's nowhere else you need to be."],
+  reset: ["Nothing needs to be solved right now.", "Let your mind rest for a while."],
+  focus: ["One thing at a time is enough.", "Everything else can wait."],
+  confidence: ["You don't need the perfect answer.", "You are more capable than you think."],
+  calm: ["Nothing needs fixing right now.", "Let your breath slow down by itself."],
+  release: ["Notice what you're holding on to.", "You can let it go, a little at a time."],
+  "self-trust": ["You know more than you think.", "You can trust your own judgment."],
+  uncertainty: ["You don't need to see the whole path to take the next step.", "Not knowing yet is okay."],
+  "emotional-regulation": ["This feeling can pass through you.", "You can feel this and still stay steady."],
   "letting-go": ["You can set this down for now.", "Holding on tighter won't make it lighter."],
-  presence: ["This moment doesn't ask anything else of you.", "You can be here without needing it to be different."],
-  "self-compassion": ["You're allowed to be gentle with yourself right now.", "You don't have to earn rest or kindness."],
+  presence: ["Right now, nothing else is asked of you.", "Just be here, as you are."],
+  "self-compassion": ["Be gentle with yourself right now.", "You don't have to earn rest or kindness."],
 };
 
 // One short, original contextual line per theme (docs/PRODUCT_FLOW.md §7's
@@ -47,17 +47,17 @@ const THEME_GUIDANCE: Record<ThemeId, [string, string]> = {
 // selected theme.
 const THEME_QUOTES: Record<ThemeId, string> = {
   sleep: "Rest doesn't have to be earned.",
-  reset: "You can start again without starting over.",
-  focus: "Clarity doesn't need to be forced.",
-  confidence: "You can be uncertain and still speak.",
-  calm: "You're allowed to feel steadier before you feel sure.",
-  release: "What you're carrying can soften.",
-  "self-trust": "You don't need permission to trust yourself.",
-  uncertainty: "Some things become clear only by moving.",
-  "emotional-regulation": "Strong feelings are information, not instructions.",
-  "letting-go": "Not everything needs to come with you.",
-  presence: "This moment doesn't need your past or your future.",
-  "self-compassion": "You don't have to earn kindness from yourself.",
+  reset: "You can always start again.",
+  focus: "Clear thinking comes when you slow down.",
+  confidence: "You can feel unsure and still speak up.",
+  calm: "You can feel calmer before you have all the answers.",
+  release: "What you're carrying can get lighter.",
+  "self-trust": "You don't need anyone's permission to trust yourself.",
+  uncertainty: "Some things only become clear once you start.",
+  "emotional-regulation": "Strong feelings are signals, not orders.",
+  "letting-go": "You don't have to take everything with you.",
+  presence: "For now, let go of yesterday and tomorrow.",
+  "self-compassion": "Be as kind to yourself as you are to others.",
 };
 
 // Themes where an appreciation cue genuinely fits the emotional register —
@@ -83,9 +83,9 @@ const GENTLE_REMINDERS = [
 ] as const;
 
 const BIG_MOMENT_GUIDANCE: Record<BigMomentMode, [string, string]> = {
-  before: ["Whatever happens next, you can meet it.", "You don't need to be perfect, just present."],
+  before: ["Whatever happens next, you can handle it.", "You don't need to be perfect. Just be there."],
   during: ["Stay with yourself.", "This will pass."],
-  after: ["It's over now.", "You can let your body know it's safe to settle."],
+  after: ["It's over now.", "Let your body know it can relax now."],
 };
 
 function hashString(input: string): number {

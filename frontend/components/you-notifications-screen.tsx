@@ -58,6 +58,21 @@ function StatusRow({ label, value, tone, help }: { label: string; value: string;
   );
 }
 
+/**
+ * When a notification is sent but doesn't show: the browser allows it, but
+ * the phone or computer itself is holding it back.
+ */
+function notShowingHelp() {
+  const platform = installPlatform();
+  if (platform === "ios") return "Didn't see it? On iPhone, check Settings → Notifications → Inner Pause → Allow Notifications, and that Focus or Do Not Disturb is off.";
+  if (platform === "android") return "Didn't see it? On Android, check Settings → Notifications (or Apps → Chrome → Notifications) and that Do Not Disturb is off.";
+  const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const browser = /Edg\//.test(agent) ? "Microsoft Edge" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Google Chrome" : "Safari";
+  if (/Mac OS X/.test(agent)) return `Didn't see it? On a Mac, open System Settings → Notifications → ${browser} and turn on Allow notifications, and check that Focus is off.`;
+  if (/Windows/.test(agent)) return `Didn't see it? On Windows, open Settings → System → Notifications and turn them on for ${browser}, and check that Do Not Disturb is off.`;
+  return "Didn't see it? Check that your computer's own notification settings allow this browser, and that Do Not Disturb is off.";
+}
+
 /** Where to allow notifications again, for this kind of device. */
 function unblockHelp() {
   const platform = installPlatform();
@@ -103,7 +118,7 @@ function deviceRow(status: PushStatus) {
     case "unsupported":
       return { value: "Not supported", tone: "off" as Tone, help: "This browser can't show notifications. Chrome, Edge, Firefox or Safari can." };
     default:
-      if (status.permission === "granted") return { value: "Allowed", tone: "good" as Tone };
+      if (status.permission === "granted") return { value: "Allowed", tone: "good" as Tone, help: "This browser lets Inner Pause send notifications. The switch above decides whether we do." };
       if (status.permission === "denied") return { value: "Blocked", tone: "warn" as Tone, help: unblockHelp() };
       return { value: "Not asked yet", tone: "off" as Tone, help: "Your phone asks when you turn notifications on." };
   }
@@ -173,6 +188,13 @@ export function YouNotificationsScreen() {
     void run(field, () => changeNotificationSettings({ [field]: value }), true);
   };
 
+  // Saves as soon as it changes, like the other times (no Save button).
+  const savePracticeTime = (value: string) => {
+    setTime(value);
+    if (!/^\d{2}:\d{2}$/.test(value)) return;
+    void run("time", () => changeReminder({ reminderTime: value }), true);
+  };
+
   const runTest = async () => {
     setBusy("test");
     setNotice({ ok: true, text: "Connecting to this browser's notification service. The first time can take up to half a minute." });
@@ -203,13 +225,13 @@ export function YouNotificationsScreen() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.95rem] font-semibold">Notifications</span>
                     <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
-                      {on ? "On for this device. Choose which ones below." : "Off. Turn on to choose which ones you get."}
+                      {on ? "On for this device. Choose which ones below." : "Off: nothing is sent to this device. Turn on to choose which ones you get."}
                     </span>
                   </span>
                   <ToggleSwitch checked={on} onChange={toggleMain} label="Notifications" disabled={busy === "main" || (!on && !canSwitch)} />
                 </div>
                 <div className="border-t" style={{ borderColor: "var(--ds-border)" }}>
-                  <StatusRow label="This phone or browser" value={device.value} tone={device.tone} help={device.help} />
+                  <StatusRow label="Browser permission" value={device.value} tone={device.tone} help={on && status.permission === "granted" ? undefined : device.help} />
                 </div>
                 {blocked ? (
                   <p className="border-t py-2.5 text-[0.8rem]" style={{ borderColor: "var(--ds-border)", color: "var(--ds-text-secondary)" }}>
@@ -276,19 +298,10 @@ export function YouNotificationsScreen() {
                             id="reminder-time"
                             type="time"
                             value={time}
-                            onChange={(event) => setTime(event.target.value)}
+                            onChange={(event) => savePracticeTime(event.target.value)}
                             className="min-h-11 rounded-[var(--ds-radius-sm)] border px-3 text-sm"
                             style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}
                           />
-                          <button
-                            type="button"
-                            onClick={() => run("time", () => changeReminder({ reminderTime: time }))}
-                            disabled={busy === "time" || !time || time === enrollment.reminderTime}
-                            className="ds-tap min-h-11 rounded-full px-4 text-sm font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
-                            style={{ background: "var(--ds-accent)", color: "var(--ds-accent-on)" }}
-                          >
-                            {busy === "time" ? "Saving…" : "Save"}
-                          </button>
                         </div>
                       ) : (
                         <p className="mt-1.5 text-[0.76rem]" style={{ color: "var(--ds-text-muted)" }}>
@@ -340,6 +353,9 @@ export function YouNotificationsScreen() {
                   >
                     {busy === "test" ? "Sending…" : "Send a test notification"}
                   </button>
+                  <p className="mt-2 px-1 text-[0.76rem] leading-5" style={{ color: "var(--ds-text-secondary)" }}>
+                    {notShowingHelp()}
+                  </p>
                 </div>
               </div>
             </section>
