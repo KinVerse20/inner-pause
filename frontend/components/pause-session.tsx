@@ -95,6 +95,12 @@ function withChosenLength(record: PauseRecord): PauseRecord {
   return withPlayFor(record, canPlayLonger() ? chosen : 600);
 }
 
+// Until it's stopped, the lock screen still needs an end: iPhones refuse
+// "no end" (WebKit bug 259642) and then show the looping clip's own time.
+// A long one, so the time played is right and the bar hardly moves.
+const OPEN_LOCK_SCREEN_SECONDS = 12 * 3600;
+const openDuration = (position: number) => OPEN_LOCK_SCREEN_SECONDS * (Math.floor(position / OPEN_LOCK_SCREEN_SECONDS) + 1);
+
 function soundFadeOutSeconds(record: PauseRecord) {
   if (isOpen(record)) return 0;
   const seconds = record.outcomeId === "sleep" ? SLEEP_FADE_OUT_SECONDS : SOUND_FADE_OUT_SECONDS;
@@ -176,6 +182,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   const [aacFailed, setAacFailed] = useState(false);
   const [renderFailed, setRenderFailed] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
+  // Play was pressed on the lock screen and hasn't started yet.
+  const wantsPlayRef = useRef(false);
   // Ignore the audio element's own pause event while we swap sources, so a
   // sound change never stops the Pause clock.
   const switchingRef = useRef(false);
@@ -355,6 +363,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     setAacFailed(false);
     setRenderFailed(false);
     setSavedOnly(false);
+    wantsPlayRef.current = false;
   }, []);
 
   const load = useCallback(
@@ -753,6 +762,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     }
     const audio = audioRef.current;
     if (!audio) return;
+    wantsPlayRef.current = false;
     if (isPlaying) {
       audio.pause();
       return;
@@ -775,6 +785,48 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       .then(() => setAudioError(false))
       .catch(() => playFailed(audio, src));
   }, [tunedSound, playFailed]);
+
+  // Play on the lock screen or headphones. An iPhone may refuse it, or have
+  // dropped the file, after another app used the sound: load the file again,
+  // and if that's refused too, play as soon as the app is open.
+  const playFromControls = useCallback(() => {
+    const { phase: now, soundUrl: url, finished: done } = live.current;
+    if (done || (now !== "playing" && now !== "transition")) return;
+    const audio = audioRef.current;
+    if (!url || !audio) {
+      setPlaying(true);
+      return;
+    }
+    if (!audio.getAttribute("src")) audio.src = url;
+    audio.loop = true;
+    const src = audio.src;
+    const at = audio.currentTime;
+    const started = () => {
+      wantsPlayRef.current = false;
+      setAudioError(false);
+      setPlaying(true);
+    };
+    wantsPlayRef.current = true;
+    tunedSound.fadeIn(SOUND_RESUME_FADE_SECONDS);
+    if (document.visibilityState === "visible") tunedSound.resume();
+    audio
+      .play()
+      .then(started)
+      .catch(() => {
+        if (!wantsPlayRef.current || audio.src !== src) return;
+        audio.load();
+        audio.currentTime = at;
+        return audio.play().then(started);
+      })
+      .catch(() => setPlaying(false));
+  }, [tunedSound]);
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === "visible" && wantsPlayRef.current) playFromControls();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [playFromControls]);
 
   const restart = useCallback(() => {
     const current = live.current.record;
@@ -905,14 +957,17 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
         ],
       });
     }
-    const play = () => {
-      if (!live.current.playing) togglePlayback();
-    };
+    // The audio element itself says whether it's playing: after another app
+    // (YouTube, a call) took the sound, the phone may have frozen the page
+    // before our own state caught up.
     const pause = () => {
-      if (live.current.playing) togglePlayback();
+      wantsPlayRef.current = false;
+      const audio = audioRef.current;
+      if (audio && !audio.paused) audio.pause();
+      else setPlaying(false);
     };
     try {
-      media.setActionHandler("play", play);
+      media.setActionHandler("play", playFromControls);
       media.setActionHandler("pause", pause);
     } catch {}
     return () => {
@@ -921,7 +976,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
         media.setActionHandler("pause", null);
       } catch {}
     };
-  }, [record, finished, togglePlayback, stops, stopIndex]);
+  }, [record, finished, playFromControls, stops, stopIndex]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !record || finished) return;
@@ -939,12 +994,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (typeof media.setPositionState !== "function") return;
     const duration = Math.max(1, totalSeconds(record));
     try {
-      // No end: shown as live, without a time bar that would lie.
-      if (duration === Infinity) {
-        media.setPositionState({ duration });
-        return;
-      }
-      media.setPositionState({ duration, position: Math.min(duration, Math.max(0, live.current.elapsed)), playbackRate: 1 });
+      const position = Math.min(duration, Math.max(0, live.current.elapsed));
+      media.setPositionState({ duration: duration === Infinity ? openDuration(position) : duration, position, playbackRate: 1 });
     } catch {}
   }, [record, finished, playing, positionStep]);
 
