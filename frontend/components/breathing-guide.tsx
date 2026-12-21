@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { IconFeather } from "@/components/pause-icons";
 import { BREATH_IN_SECONDS, BREATH_OUT_SECONDS, breathCountAt, type BreathCount } from "@/lib/breath-count";
@@ -25,24 +25,39 @@ export function breathVisual(journey: JourneySegment[], elapsed: number, playing
 // The breathing exercise (a button under Play): instead of the guide's
 // lines, a plain count, 4 seconds in and 6 out, round after round. It runs
 // on its own clock while the Pause plays, and starts again from "Breathe in"
-// whenever it's turned on or the Pause resumes.
-/** The count right now, or null when the exercise isn't running. */
-export function useBreathCount(running: boolean): BreathCount | null {
+// whenever it's turned on or the Pause resumes. Minimising the player and
+// opening it again carries on where it was (kept here, outside the screen).
+let kept: { pauseId: string; startedAt: number; elapsedAt: number } | null = null;
+
+/** The count right now, or null when the exercise isn't running. `elapsed`: the Pause clock, to tell a pause in between. */
+export function useBreathCount(running: boolean, pauseId: string, elapsed: number): BreathCount | null {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
+  const elapsedRef = useRef(elapsed);
+  const ranRef = useRef(false);
+  useEffect(() => {
+    elapsedRef.current = elapsed;
+  });
 
   useEffect(() => {
     if (!running) {
+      // Turned off or paused here (not a screen just opening): start afresh next time.
+      if (ranRef.current) kept = null;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStartedAt(null);
       return;
     }
+    ranRef.current = true;
     const start = Date.now();
-    setStartedAt(start);
+    // Same Pause, played on all along while the screen was closed (its clock
+    // moved as far as the real one): carry on. Paused meanwhile: start again.
+    const carryOn = kept !== null && kept.pauseId === pauseId && Math.abs((start - kept.startedAt) / 1000 - (elapsedRef.current - kept.elapsedAt)) < 3;
+    if (!carryOn) kept = { pauseId, startedAt: start, elapsedAt: elapsedRef.current };
+    setStartedAt(kept!.startedAt);
     setNow(start);
     const timer = window.setInterval(() => setNow(Date.now()), 200);
     return () => window.clearInterval(timer);
-  }, [running]);
+  }, [running, pauseId]);
 
   if (!running || startedAt === null) return null;
   return breathCountAt(Math.max(0, now - startedAt) / 1000);
