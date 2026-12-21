@@ -15,7 +15,7 @@ import { getCard, getCardSound } from "@/lib/content-store";
 import type { PauseCategoryId } from "@/lib/pause-categories";
 import { getPreferences } from "@/lib/preferences-store";
 import { SHORT_PLAY_SECONDS, splitEvenly, type Timing } from "@/lib/play-for";
-import { findBuiltInSound, playableSound, soundUrlFor, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
+import { DEFAULT_BUILT_IN_SOUND, findBuiltInSound, playableSound, soundUrlFor, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 import {
   GENERIC_GUIDANCE_LINES,
   buildGroundPlaybackCues,
@@ -116,13 +116,12 @@ export interface PauseDefinition {
 
 // The user's default built-in sound, for a Pause whose card has none.
 function builtInSoundFields(): Pick<PauseDefinition, "builtInSoundId" | "ambientSoundUrl"> {
-  const sound = findBuiltInSound(getPreferences().defaultSound) ?? findBuiltInSound("rain")!;
+  const sound = findBuiltInSound(getPreferences().defaultSound) ?? findBuiltInSound(DEFAULT_BUILT_IN_SOUND)!;
   return { builtInSoundId: sound.id, ambientSoundUrl: soundUrlFor(sound, null) ?? undefined };
 }
 
-// Several centres play the library sound with the frequency beneath it as
-// an undertone that moves from centre to centre. The tuned recordings carry
-// one frequency in the file, so a tuned choice plays Rain instead.
+// Several centres: the sound moves from centre to centre, a file for each
+// centre's frequency (the tuned recordings too).
 function plainSoundFields(): Pick<PauseDefinition, "builtInSoundId" | "ambientSoundUrl"> {
   const sound = playableSound(getPreferences().defaultSound, null, true);
   return { builtInSoundId: sound.id, ambientSoundUrl: soundUrlFor(sound, null) ?? undefined };
@@ -130,7 +129,7 @@ function plainSoundFields(): Pick<PauseDefinition, "builtInSoundId" | "ambientSo
 
 /** The sound a Pause for these feelings will start with (Tell's "Your Pause" screen). */
 export function feelingsPauseSound(stopCount: number): BuiltInSoundId {
-  return (stopCount > 1 ? plainSoundFields().builtInSoundId : builtInSoundFields().builtInSoundId) ?? "rain";
+  return (stopCount > 1 ? plainSoundFields().builtInSoundId : builtInSoundFields().builtInSoundId) ?? DEFAULT_BUILT_IN_SOUND;
 }
 
 // docs/PRODUCT_FLOW.md §7: Right Now = 10 minutes, uses Arrive by default.

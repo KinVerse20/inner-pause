@@ -80,7 +80,7 @@ export function PausePlayerScreen() {
     setBreathingExercise(next);
     updatePreferences({ breathingExercise: next });
   };
-  const breathCount = useBreathCount(breathingExercise && session.phase === "playing" && session.playing);
+  const breathCount = useBreathCount(breathingExercise && session.phase === "playing" && session.playing, session.record?.id ?? "", session.elapsed);
   const [moment, setMoment] = useState<MomentRecord | null>(null);
 
   // No free version (docs/COMMERCIAL_PLAN.md C2): a Pause needs an account,
@@ -423,6 +423,8 @@ ${text}` : text });
 
   // Until it's stopped there's no end to fill towards: the ring shows this chakra's turn, if there are several.
   const open = isOpen(record);
+  // Ended before its time: say how long it really played, not the planned length.
+  const endedEarly = elapsed < totalSeconds(record) - 5;
   const progress =
     phase === "checkin" || phase === "closing"
       ? 1
@@ -730,7 +732,7 @@ ${text}` : text });
                 </h1>
                 <p className="inline-flex items-center gap-1.5 text-sm" style={{ color: "var(--ds-on-navy-muted)" }}>
                   <IconCheck className="h-4 w-4" />
-                  {open || long ? `You listened for ${elapsed < 60 ? "less than 1 min" : lengthLabel(elapsed)}` : `${Math.max(1, Math.round(record.durationSeconds / 60))} minute Pause`}
+                  {open || long || endedEarly ? `You listened for ${elapsed < 60 ? "less than 1 min" : lengthLabel(elapsed)}` : `${Math.max(1, Math.round(record.durationSeconds / 60))} minute Pause`}
                 </p>
               </div>
               <div className="w-full space-y-3">

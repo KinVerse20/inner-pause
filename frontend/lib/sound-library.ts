@@ -87,12 +87,14 @@ export function plainMixUrl(sound: BuiltInSound | undefined): string | null {
 const MIXES = "/audio/mixes-v2";
 
 /**
- * Whether a sound can play in a Pause at `frequencyHz` (or with several
- * centres): a tuned recording needs one recording at its one frequency.
+ * Whether a sound can play in a Pause at `frequencyHz`: a tuned recording
+ * needs a file at that frequency. With several centres and no one frequency
+ * given, it fits: every centre's frequency has its own file (one file per
+ * centre, swapped without a gap since 21 Dec 2026).
  */
 export function soundFits(sound: BuiltInSound, frequencyHz: number | null, severalFrequencies: boolean) {
   if (!sound.tunedFile) return true;
-  return !severalFrequencies && hasTunedRecording(frequencyHz);
+  return frequencyHz === null ? severalFrequencies : hasTunedRecording(frequencyHz);
 }
 
 // Every sound carries only the Pause's frequency: the Deep ambient and
@@ -110,16 +112,19 @@ export const BUILT_IN_SOUNDS: BuiltInSound[] = [
   { id: "frequency-only", group: "frequency", label: "Frequency only", copy: "Only the frequency, no music", url: null, generated: "tone" },
 ];
 
-export const DEFAULT_BUILT_IN_SOUND: BuiltInSoundId = "rain";
+// What a new user starts with, until they choose another (founder, 21 Dec 2026).
+export const DEFAULT_BUILT_IN_SOUND: BuiltInSoundId = "deep-ambient";
+// What plays when the chosen sound has no file for a frequency (one set by hand in Admin).
+const FALLBACK_SOUND: BuiltInSoundId = "rain";
 
 /**
  * The sound that actually plays for a choice: a tuned recording that has no
- * file at this Pause's frequency (or a Pause with several centres) plays
- * Rain instead, with the frequency beneath it, rather than a near frequency.
+ * file at this Pause's frequency plays Rain instead, with the frequency
+ * beneath it, rather than a near frequency.
  */
 export function playableSound(id: string | null | undefined, frequencyHz: number | null, severalFrequencies: boolean): BuiltInSound {
   const chosen = findBuiltInSound(id) ?? findBuiltInSound(DEFAULT_BUILT_IN_SOUND)!;
-  return soundFits(chosen, frequencyHz, severalFrequencies) ? chosen : findBuiltInSound(DEFAULT_BUILT_IN_SOUND)!;
+  return soundFits(chosen, frequencyHz, severalFrequencies) ? chosen : findBuiltInSound(FALLBACK_SOUND)!;
 }
 
 // Sounds taken out of the library (27 Nov), and what plays in their place
