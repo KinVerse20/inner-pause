@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { usePathname } from "next/navigation";
 
 import type { PauseStop } from "@inner-pause/shared";
@@ -13,7 +13,7 @@ import { DEFAULT_PLAY_FOR, isOpen, playForSlot, stillFits, stopNow, totalSeconds
 import { settlePracticeDays } from "@/lib/programme-storage";
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { isWebmUrl, markAacUnplayable, playableRenderUrl, webmUrl } from "@/lib/render-format";
-import { findBuiltInSound, generatedGain, mixUrlFor, plainMixUrl, playableSound, undertoneGain, type BuiltInSound, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
+import { BUILT_IN_SOUNDS, findBuiltInSound, generatedGain, mixUrlFor, plainMixUrl, playableSound, soundFits, undertoneGain, type BuiltInSound, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 import type { ToneSetting } from "@/components/sound-sheet";
 import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
 import { useTunedSound } from "@/lib/use-tuned-sound";
@@ -55,6 +55,47 @@ const STOP_CROSSFADE_SECONDS = 4;
 // A sound file that fails to download is tried once more on its own after
 // this long, so a brief signal drop doesn't leave the Pause silent.
 const AUTO_RETRY_MS = 1500;
+
+// Moving to another file (the next centre, another sound): it loads in a
+// second, spare player while the one playing carries on, and only then do
+// they swap, so there's never a silent gap. Where the phone lets the app set
+// the volume (Android, computers) the two blend over this long; an iPhone
+// doesn't, so there it's a clean switch.
+const SWAP_BLEND_SECONDS = 2.5;
+// The next centre's file waits ready in the spare player this long before its turn.
+const NEXT_STOP_READY_SECONDS = 15;
+// The other files are fetched this long after the sound starts.
+const PREFETCH_AFTER_MS = 4000;
+
+/** The phone's data saver is on: fetch nothing ahead. */
+function saveData() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return Boolean(connection?.saveData);
+}
+
+let volumeWorks: boolean | null = null;
+/** False on an iPhone, where a web app's music always plays at full volume. */
+function canSetVolume() {
+  if (volumeWorks === null) {
+    try {
+      const probe = new Audio();
+      probe.volume = 0.5;
+      volumeWorks = Math.abs(probe.volume - 0.5) < 0.01;
+    } catch {
+      volumeWorks = false;
+    }
+  }
+  return volumeWorks;
+}
+
+/** done: the new file plays. failed: refused (the old one plays on). error: it won't load. replaced: a newer swap took over. */
+type SwapResult = "done" | "failed" | "error" | "replaced";
+
+function setVolume(audio: HTMLAudioElement, level: number) {
+  try {
+    audio.volume = Math.min(1, Math.max(0, level));
+  } catch {}
+}
 
 /** A failed download stays failed: play() alone never fetches the file
  * again (Safari and Chrome both). Load it afresh, from the same point. */
@@ -165,7 +206,21 @@ export function usePauseSession() {
 }
 
 export function PauseSessionProvider({ children }: { children: ReactNode }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
+  // The player sounding now. Two players take turns (SWAP_BLEND_SECONDS):
+  // this one, and the spare one the next file loads in.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playersRef = useRef<[HTMLAudioElement | null, HTMLAudioElement | null]>([null, null]);
+  const spareOf = (audio: HTMLAudioElement | null) => {
+    const [first, second] = playersRef.current;
+    return audio === first ? second : first;
+  };
+  const firstPlayer = useCallback((element: HTMLAudioElement | null) => {
+    playersRef.current[0] = element;
+    if (element && !audioRef.current) audioRef.current = element;
+  }, []);
+  const secondPlayer = useCallback((element: HTMLAudioElement | null) => {
+    playersRef.current[1] = element;
+  }, []);
   const [record, setRecord] = useState<PauseRecord | null>(null);
   const [phase, setPhase] = useState<SessionPhase>("transition");
   const [elapsed, setElapsed] = useState(0);
@@ -189,8 +244,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   const switchingRef = useRef(false);
   // The first tap unlocks sound for Safari (lib/audio-unlock.ts); its silent
   // sample must not count as the Pause playing or pausing.
-  const unlockingRef = useRef(false);
-  const elementUnlockedRef = useRef(false);
+  const unlockingRef = useRef(0);
+  const unlockedPlayersRef = useRef(new WeakSet<HTMLAudioElement>());
   // The source already retried once on its own after a failed download.
   const autoRetriedRef = useRef("");
   // A play() that failed: say so and stop the Pause clock, so the screen
@@ -202,30 +257,35 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     setPlaying(false);
   }, []);
   useEffect(() => {
+    // Both players: the spare one starts the next file later, maybe with
+    // the phone locked, so it needs the tap too.
     const unlock = () => {
       unlockSharedAudio();
-      const audio = audioRef.current;
-      if (elementUnlockedRef.current || !audio || unlockingRef.current) return;
-      // Already playing a Pause: it was started by a tap, so it's unlocked.
-      if (!audio.paused) {
-        elementUnlockedRef.current = true;
-        return;
+      if (unlockingRef.current) return;
+      const unlocked = unlockedPlayersRef.current;
+      for (const audio of playersRef.current) {
+        if (!audio || unlocked.has(audio)) continue;
+        // Already playing: it was started by a tap, so it's unlocked.
+        if (!audio.paused) {
+          unlocked.add(audio);
+          continue;
+        }
+        if (audio.getAttribute("src")) continue;
+        const silent = silentClipUrl();
+        unlockingRef.current += 1;
+        audio.src = silent;
+        audio
+          .play()
+          .then(() => {
+            unlocked.add(audio);
+            if (audio.src === silent) audio.pause();
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (audio.src === silent) audio.removeAttribute("src");
+            unlockingRef.current -= 1;
+          });
       }
-      if (audio.getAttribute("src")) return;
-      const silent = silentClipUrl();
-      unlockingRef.current = true;
-      audio.src = silent;
-      audio
-        .play()
-        .then(() => {
-          elementUnlockedRef.current = true;
-          if (audio.src === silent) audio.pause();
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (audio.src === silent) audio.removeAttribute("src");
-          unlockingRef.current = false;
-        });
     };
     for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock, { capture: true, passive: true });
     return () => {
@@ -302,10 +362,92 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     trimDb: renderedUrl ? 0 : (record?.ambientGainDb ?? 0),
   });
 
+  // Another file, without a gap: it loads and starts in the spare player
+  // while the one playing carries on, then the two swap (blended where the
+  // phone allows). If it won't start (no signal, or a locked phone refuses),
+  // the old one simply plays on. A newer swap replaces one still loading.
+  const swapRef = useRef<{ url: string; id: number; result: Promise<SwapResult> } | null>(null);
+  const swapIdRef = useRef(0);
+  const blendTimerRef = useRef<number | undefined>(undefined);
+  const blendingRef = useRef(false);
+  const settleBlend = useCallback(() => {
+    window.clearInterval(blendTimerRef.current);
+    if (!blendingRef.current) return;
+    blendingRef.current = false;
+    tunedSound.applyToElement();
+  }, [tunedSound]);
+  /** Stops whatever the spare player is doing: a swap still loading, or the old file fading out. */
+  const stopSpare = useCallback(() => {
+    swapIdRef.current += 1;
+    swapRef.current = null;
+    settleBlend();
+    const spare = spareOf(audioRef.current);
+    if (spare && !spare.paused) spare.pause();
+  }, [settleBlend]);
+  const swapTo = useCallback(
+    (url: string): Promise<SwapResult> => {
+      const wanted = new URL(url, window.location.href).href;
+      if (swapRef.current?.url === wanted) return swapRef.current.result;
+      const from = audioRef.current;
+      const to = spareOf(from);
+      if (!from || !to) return Promise.resolve("failed");
+      stopSpare();
+      const id = swapIdRef.current;
+      // The next centre may already be waiting in it, loaded.
+      if (to.src !== wanted) to.src = wanted;
+      to.loop = true;
+      try {
+        to.currentTime = 0;
+      } catch {}
+      to.muted = from.muted;
+      const level = from.volume;
+      const blend = canSetVolume() && !from.paused;
+      setVolume(to, blend ? 0 : level);
+      const result = to
+        .play()
+        .then((): SwapResult => {
+          if (id !== swapIdRef.current) return "replaced";
+          swapRef.current = null;
+          audioRef.current = to;
+          setPlaying(true);
+          if (!blend) {
+            from.pause();
+            tunedSound.applyToElement();
+            return "done";
+          }
+          blendingRef.current = true;
+          const startedAt = performance.now();
+          const step = () => {
+            const t = Math.min(1, (performance.now() - startedAt) / (SWAP_BLEND_SECONDS * 1000));
+            // Equal power: the loudness holds steady through the blend.
+            setVolume(to, level * Math.sin((t * Math.PI) / 2));
+            setVolume(from, level * Math.cos((t * Math.PI) / 2));
+            if (t < 1) return;
+            from.pause();
+            settleBlend();
+          };
+          step();
+          blendTimerRef.current = window.setInterval(step, 50);
+          return "done";
+        })
+        .catch((): SwapResult => {
+          if (id !== swapIdRef.current) return "replaced";
+          swapRef.current = null;
+          to.pause();
+          // Stopped meanwhile (a call, another app): the Pause shows it.
+          if (from === audioRef.current && from.paused) setPlaying(false);
+          return to.error ? "error" : "failed";
+        });
+      swapRef.current = { url: wanted, id, result };
+      return result;
+    },
+    [stopSpare, settleBlend, tunedSound],
+  );
+
   // Kept current for callbacks that outlive a render (timers, media keys).
-  const live = useRef({ record, phase, playing, soundUrl, elapsed, finished });
+  const live = useRef({ record, phase, playing, soundUrl, elapsed, finished, builtIn });
   useEffect(() => {
-    live.current = { record, phase, playing, soundUrl, elapsed, finished };
+    live.current = { record, phase, playing, soundUrl, elapsed, finished, builtIn };
   });
 
   const musicIsPlain = useRef(builtIn);
@@ -334,6 +476,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
 
   const stopAudio = useCallback(
     (fadeSeconds: number) => {
+      stopSpare();
       const audio = audioRef.current;
       if (!audio || audio.paused) return;
       if (fadeSeconds <= 0) {
@@ -346,7 +489,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
         if (audio.src === src) audio.pause();
       }, fadeSeconds * 1000);
     },
-    [tunedSound],
+    [tunedSound, stopSpare],
   );
 
   const reset = useCallback(() => {
@@ -390,7 +533,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => {
     stopAudio(0);
-    audioRef.current?.removeAttribute("src");
+    for (const audio of playersRef.current) audio?.removeAttribute("src");
     reset();
     setRecord(null);
     live.current = { ...live.current, record: null, phase: "transition", playing: false, finished: false };
@@ -481,11 +624,13 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   // carries on (never silence) and the change is made once the screen or
   // the connection is back.
   const [retrySwitch, setRetrySwitch] = useState(0);
+  const inPlaceRef = useRef("");
   useEffect(() => {
     const audio = audioRef.current;
     if (phase !== "playing" || !audio) return;
     if (!soundUrl) {
       // The sound and the frequency both off.
+      stopSpare();
       if (builtIn && audio.getAttribute("src") && !audio.paused) {
         switchingRef.current = true;
         audio.pause();
@@ -501,6 +646,32 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (audio.src === wanted) return;
     const before = audio.getAttribute("src") ? audio.src : null;
     const wasPlaying = live.current.playing;
+    // A library sound while playing: through the spare player, no gap.
+    // If a locked phone wouldn't start the spare one, the file changes in
+    // the player already sounding instead (a short gap, as before).
+    if (builtIn && before && wasPlaying && !audio.paused && inPlaceRef.current !== wanted) {
+      let gone = false;
+      void swapTo(wanted).then((result) => {
+        if (gone || result === "done" || result === "replaced") {
+          if (result === "done") setAudioError(false);
+          return;
+        }
+        if (result === "error" && playSavedRef.current()) return;
+        if (result === "failed" && document.visibilityState === "hidden") {
+          inPlaceRef.current = wanted;
+          setRetrySwitch((count) => count + 1);
+          return;
+        }
+        // The old file plays on; try again once the screen or the signal is back.
+        const again = () => setRetrySwitch((count) => count + 1);
+        document.addEventListener("visibilitychange", again, { once: true });
+        window.addEventListener("online", again, { once: true });
+      });
+      return () => {
+        gone = true;
+      };
+    }
+    stopSpare();
     const at = audio.currentTime;
     switchingRef.current = true;
     const settle = () => {
@@ -542,25 +713,62 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
         settle();
         playFailed(audio, wanted);
       });
-  }, [phase, soundUrl, builtIn, tunedSound, playFailed, retrySwitch]);
+  }, [phase, soundUrl, builtIn, tunedSound, playFailed, retrySwitch, swapTo, stopSpare]);
 
-  // Several chakras: every file this Pause will play is fetched as it
-  // starts (the service worker keeps it), so each change is instant, with a
-  // weak signal or a locked phone too.
-  const upcoming = stops && builtIn && phase === "playing" ? stops.map((stop) => librarySoundUrl(builtInSound, stop.hz, reachableTone(tone, savedOnly), ambientOn)).join("|") : "";
+  // Fetched as a Pause starts (the service worker keeps them), so a change
+  // is near instant, with a weak signal or a locked phone too: first every
+  // file this Pause will play (each centre's, with several), then the other
+  // sounds you can switch to at the frequency playing now. Not those with
+  // the phone's data saver on.
+  const chosenSoundId = builtInSoundId ?? record?.builtInSoundId ?? null;
+  const upcoming =
+    builtIn && phase === "playing"
+      ? [
+          ...(stops ?? []).map((stop) => librarySoundUrl(builtInSound, stop.hz, reachableTone(tone, savedOnly), ambientOn)),
+          ...(saveData()
+            ? []
+            : BUILT_IN_SOUNDS.filter((sound) => sound.id !== builtInSound?.id && soundFits(sound, pauseHz, Boolean(stops))).map((sound) =>
+                librarySoundUrl(sound, pauseHz, reachableTone(frequencyOn || sound.generated ? undertone : "off", savedOnly), true),
+              )),
+        ].join("|")
+      : "";
   useEffect(() => {
     if (!upcoming) return;
     const cancel = new AbortController();
-    void (async () => {
-      for (const url of new Set(upcoming.split("|").filter(Boolean))) {
-        if (cancel.signal.aborted) return;
-        await fetch(url, { signal: cancel.signal })
-          .then((response) => response.arrayBuffer())
-          .catch(() => {});
-      }
-    })();
-    return () => cancel.abort();
+    // A moment after the sound starts, so it never slows its own start.
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        for (const url of new Set(upcoming.split("|").filter(Boolean))) {
+          if (cancel.signal.aborted) return;
+          await fetch(url, { signal: cancel.signal })
+            .then((response) => response.arrayBuffer())
+            .catch(() => {});
+        }
+      })();
+    }, PREFETCH_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+      cancel.abort();
+    };
   }, [upcoming]);
+
+  // The next centre's file waits loaded in the spare player before its turn,
+  // so the swap starts it at once.
+  const nextStop = stops && phase === "playing" && builtIn ? stops[(stopIndex + 1) % stops.length] : null;
+  const nextStopUrl =
+    nextStop && (stopIndex + 1 < (stops?.length ?? 0) || (record && isOpen(record)))
+      ? librarySoundUrl(playableSound(chosenSoundId, nextStop.hz, true), nextStop.hz, reachableTone(tone, savedOnly), ambientOn)
+      : null;
+  const nextStopSoon = Boolean(stopPlaying) && stopPlaying!.startsAt + stopPlaying!.seconds - elapsed <= NEXT_STOP_READY_SECONDS;
+  useEffect(() => {
+    if (!nextStopUrl || !nextStopSoon || swapRef.current || blendingRef.current) return;
+    const spare = spareOf(audioRef.current);
+    const wanted = new URL(nextStopUrl, window.location.href).href;
+    if (!spare || !spare.paused || spare.src === wanted) return;
+    spare.src = wanted;
+    spare.loop = true;
+    spare.load();
+  }, [nextStopUrl, nextStopSoon]);
 
   // A rendered file that can't play: carry on with the next one instead of
   // showing an error (the Opus version, then the original tuned live).
@@ -630,13 +838,14 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
 
   const endEarly = useCallback(() => {
     haptic("tap");
+    stopSpare();
     audioRef.current?.pause();
     window.clearTimeout(closingTimerRef.current);
     const { record: current, elapsed: at } = live.current;
     // Played until stopped: now its length is known.
     if (current && isOpen(current)) updatePauseRecord(current.id, { durationSeconds: Math.max(60, Math.round(at)) });
     setPhase("checkin");
-  }, []);
+  }, [stopSpare]);
 
   const choosePlayFor = useCallback(
     (playFor: PlayFor) => {
@@ -679,11 +888,12 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   // Natural completion: a brief quiet closing beat before the check-in.
   // Wherever you are in the app, the sound has already faded by now.
   const beginClosing = useCallback(() => {
+    stopSpare();
     audioRef.current?.pause();
     haptic("moment");
     setPhase("closing");
     closingTimerRef.current = window.setTimeout(() => setPhase("checkin"), CLOSING_BEAT_MS);
-  }, []);
+  }, [stopSpare]);
 
   // Time actually listened, saved to the Pause record (lib/listening.ts):
   // Journey shows it, and a Practice day counts by it.
@@ -707,7 +917,6 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (phase !== "playing" || !playing || !record) return;
     const total = totalSeconds(record);
-    const audio = audioRef.current;
     let last = Date.now();
     const tick = () => {
       const now = Date.now();
@@ -732,10 +941,11 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     const onTrack = () => {
       if (Date.now() - last > 1500) tick();
     };
-    audio?.addEventListener("timeupdate", onTrack);
+    const players = playersRef.current.filter((player): player is HTMLAudioElement => Boolean(player));
+    for (const player of players) player.addEventListener("timeupdate", onTrack);
     return () => {
       window.clearInterval(interval);
-      audio?.removeEventListener("timeupdate", onTrack);
+      for (const player of players) player.removeEventListener("timeupdate", onTrack);
       saveListening();
     };
   }, [phase, playing, record, beginClosing, saveListening]);
@@ -764,10 +974,12 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (!audio) return;
     wantsPlayRef.current = false;
     if (isPlaying) {
+      stopSpare();
       audio.pause();
       return;
     }
-    if (!audio.getAttribute("src")) {
+    // No file yet, or a sound chosen just before pausing that hadn't started.
+    if (!audio.getAttribute("src") || (live.current.builtIn && audio.src !== new URL(url, window.location.href).href)) {
       audio.src = url;
       audio.loop = true;
     } else reloadIfFailed(audio);
@@ -784,7 +996,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       .play()
       .then(() => setAudioError(false))
       .catch(() => playFailed(audio, src));
-  }, [tunedSound, playFailed]);
+  }, [tunedSound, playFailed, stopSpare]);
 
   // Play on the lock screen or headphones. An iPhone may refuse it, or have
   // dropped the file, after another app used the sound: load the file again,
@@ -797,7 +1009,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       setPlaying(true);
       return;
     }
-    if (!audio.getAttribute("src")) audio.src = url;
+    if (!audio.getAttribute("src") || (live.current.builtIn && audio.src !== new URL(url, window.location.href).href)) audio.src = url;
     audio.loop = true;
     const src = audio.src;
     const at = audio.currentTime;
@@ -875,8 +1087,9 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     const nextUrl = librarySoundUrl(next, pauseHz, reachableTone(frequencyOn || next.generated ? undertone : "off"), true);
     // Also while the sound plays ahead of the Pause: you choose by ear.
     if (!audio || (phase !== "playing" && audio.paused)) return;
-    switchingRef.current = true;
     if (!nextUrl) {
+      stopSpare();
+      switchingRef.current = true;
       audio.pause();
       audio.removeAttribute("src");
       window.setTimeout(() => {
@@ -884,20 +1097,20 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       }, 0);
       return;
     }
-    audio.src = nextUrl;
-    audio.loop = true;
-    if (!playing) {
-      switchingRef.current = false;
+    // Paused: the new sound is simply ready for Play.
+    if (!playing || audio.paused || !audio.getAttribute("src")) {
+      stopSpare();
+      audio.src = nextUrl;
+      audio.loop = true;
+      if (playing) {
+        tunedSound.resume();
+        audio.play().catch(() => playFailed(audio, audio.src));
+      }
       return;
     }
-    tunedSound.resume();
-    tunedSound.fadeIn(SOUND_RESUME_FADE_SECONDS);
-    audio
-      .play()
-      .catch(() => playFailed(audio, new URL(nextUrl, window.location.href).href))
-      .finally(() => {
-        switchingRef.current = false;
-      });
+    // Started inside this tap, so a phone allows it. The old sound plays on
+    // until the new one is ready (the switch above follows it, and handles a refusal).
+    void swapTo(nextUrl);
   };
 
   // The Sound sheet's Tone: Off, or how present the frequency is. One
@@ -962,6 +1175,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     // before our own state caught up.
     const pause = () => {
       wantsPlayRef.current = false;
+      stopSpare();
       const audio = audioRef.current;
       if (audio && !audio.paused) audio.pause();
       else setPlaying(false);
@@ -976,7 +1190,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
         media.setActionHandler("pause", null);
       } catch {}
     };
-  }, [record, finished, playFromControls, stops, stopIndex]);
+  }, [record, finished, playFromControls, stops, stopIndex, stopSpare]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !record || finished) return;
@@ -998,6 +1212,17 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       media.setPositionState({ duration: duration === Infinity ? openDuration(position) : duration, position, playbackRate: 1 });
     } catch {}
   }, [record, finished, playing, positionStep]);
+
+  // Only the player sounding now speaks for the Pause.
+  const onPlayerPlay = (event: SyntheticEvent<HTMLAudioElement>) => {
+    if (event.currentTarget === audioRef.current && !unlockingRef.current) setPlaying(true);
+  };
+  const onPlayerPause = (event: SyntheticEvent<HTMLAudioElement>) => {
+    if (event.currentTarget === audioRef.current && !switchingRef.current && !unlockingRef.current && !swapRef.current) setPlaying(false);
+  };
+  const onPlayerError = (event: SyntheticEvent<HTMLAudioElement>) => {
+    if (event.currentTarget === audioRef.current) handleAudioError();
+  };
 
   const value: PauseSession = {
     record,
@@ -1039,21 +1264,12 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider value={value}>
       {children}
-      {/* One element for the whole app, so the sound outlives any screen.
+      {/* Two players for the whole app (one plays, the next file waits in
+          the other), so the sound outlives any screen.
           crossOrigin keeps the tuning graph working if sounds are served
           from a separate API origin; same-origin is unaffected. */}
-      <audio
-        ref={audioRef}
-        preload="auto"
-        crossOrigin="anonymous"
-        onPlay={() => {
-          if (!unlockingRef.current) setPlaying(true);
-        }}
-        onPause={() => {
-          if (!switchingRef.current && !unlockingRef.current) setPlaying(false);
-        }}
-        onError={handleAudioError}
-      />
+      <audio ref={firstPlayer} preload="auto" crossOrigin="anonymous" onPlay={onPlayerPlay} onPause={onPlayerPause} onError={onPlayerError} />
+      <audio ref={secondPlayer} preload="auto" crossOrigin="anonymous" onPlay={onPlayerPlay} onPause={onPlayerPause} onError={onPlayerError} />
     </SessionContext.Provider>
   );
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the ready-to-play sound files in public/audio/mixes.
+"""Makes the ready-to-play sound files in public/audio/mixes-v2.
 
 Each library sound already has the chakra's frequency inside it, at one
 strength, so the phone plays one ordinary audio file. Mixing live in the
@@ -41,7 +41,8 @@ NATURE = ["rain", "rainforest", "waves", "wind", "mindspace", "bilateral-calm"]
 TUNED = {"tuned-piano": "piano", "deep-ambient": "ambient"}
 TUNED_SECONDS = 300
 AUDIO = "public/audio"
-OUT = f"{AUDIO}/mixes"
+# A new folder when the files change, so no phone keeps an old copy (public/sw.js).
+OUT = f"{AUDIO}/mixes-v2"
 
 
 def decode(path):
@@ -85,18 +86,15 @@ def tone(hz, gain, binaural=False):
     t = np.arange(n) / n
     # Each wave fits the file a whole number of times (within 0.01 Hz), so it meets itself at the repeat.
     sin = lambda f: np.sin(2 * np.pi * round(f * n / SR) * t)
-    # Breathes about once every ten seconds, quietest where the file repeats.
-    breath = 0.75 - 0.25 * np.cos(2 * np.pi * 6 * t)
-    edge = int(1.5 * SR)
-    ramp = np.sin(np.linspace(0, np.pi / 2, edge)) ** 2
-    breath[:edge] *= ramp
-    breath[-edge:] *= ramp[::-1]
-    if binaural:  # the frequency left, 6 Hz above it right
+    # One steady level all the way through, the repeat included (founder,
+    # 21 Dec 2026: no swell, no wobble). 0.75 keeps the old average level.
+    steady = 0.75 * gain
+    if binaural:  # the frequency left, 6 Hz above it right: that pulse is the point of binaural
         sub = 0.2 * sin(hz / 2)
         left, right = 0.7 * sin(hz) + sub, 0.7 * sin(hz + 6) + sub
-    else:
-        left = right = 0.5 * sin(hz) + 0.5 * sin(hz + 0.4) + 0.35 * sin(hz / 2)
-    return np.stack([left, right], 1) * (breath * gain)[:, None]
+    else:  # one tone and its octave below, nothing slightly off it to beat against
+        left = right = 0.7 * sin(hz) + 0.35 * sin(hz / 2)
+    return np.stack([left, right], 1) * steady
 
 
 def encode(x, name, rate):

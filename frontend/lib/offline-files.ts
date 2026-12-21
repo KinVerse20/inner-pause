@@ -6,7 +6,7 @@
 
 export type OfflineStrength = "soft" | "balanced" | "clear";
 
-export const mixUrl = (name: string) => `/audio/mixes/${name}.m4a`;
+export const mixUrl = (name: string) => `/audio/mixes-v2/${name}.m4a`;
 
 /** The files (by name, from lib/sound-mix-sizes.json) kept for a strength. */
 export function offlineMixNames(sizes: Record<string, number>, strength: OfflineStrength): string[] {
@@ -19,7 +19,7 @@ export function offlineMixNames(sizes: Record<string, number>, strength: Offline
 /** Whether a stored file can go once `strength` is the one kept: another strength, or a recording the app no longer plays. */
 export function isSpareFile(pathname: string, strength: OfflineStrength): boolean {
   if (pathname.startsWith("/audio/chakras/")) return true;
-  const other = pathname.match(/^\/audio\/mixes\/.+_(soft|balanced|clear)\.m4a$/);
+  const other = pathname.match(/^\/audio\/mixes-v2\/.+_(soft|balanced|clear)\.m4a$/);
   return Boolean(other) && other![1] !== strength;
 }
 

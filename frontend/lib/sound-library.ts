@@ -66,7 +66,7 @@ export function soundUrlFor(sound: BuiltInSound | undefined, frequencyHz: number
 
 /**
  * What actually plays: one ready-made file with the frequency already in it
- * (public/audio/mixes, scripts/make-sound-mixes.py), so the phone plays an
+ * (public/audio/mixes-v2, scripts/make-sound-mixes.py), so the phone plays an
  * ordinary track and it carries on with the screen locked. Null when there
  * is none: a frequency set by hand in Admin, where the sound plays on its
  * own (plainMixUrl) and the tone is made live.
@@ -84,7 +84,7 @@ export function plainMixUrl(sound: BuiltInSound | undefined): string | null {
   return sound?.url ? `${MIXES}/${sound.id}_off.m4a` : null;
 }
 
-const MIXES = "/audio/mixes";
+const MIXES = "/audio/mixes-v2";
 
 /**
  * Whether a sound can play in a Pause at `frequencyHz` (or with several
