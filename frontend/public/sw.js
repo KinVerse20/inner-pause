@@ -58,6 +58,15 @@ self.addEventListener("install", (event) => {
   );
 });
 
+// Sound files from a retired folder (the ready-made mixes moved to
+// /audio/mixes-v2/ with a steady tone, 21 Dec 2026): nothing plays them now.
+const RETIRED_SOUNDS = ["/audio/mixes/"];
+const dropRetiredSounds = async () => {
+  const cache = await caches.open(AUDIO_CACHE);
+  const keys = await cache.keys();
+  await Promise.all(keys.filter((request) => RETIRED_SOUNDS.some((folder) => new URL(request.url).pathname.startsWith(folder))).map((request) => cache.delete(request)));
+};
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
@@ -69,6 +78,7 @@ self.addEventListener("activate", (event) => {
             .map((key) => caches.delete(key)),
         ),
       )
+      .then(dropRetiredSounds)
       .then(() => self.clients.claim()),
   );
 });

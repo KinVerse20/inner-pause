@@ -93,7 +93,7 @@ async function saveSounds(strength: OfflineStrength, signal: AbortSignal, onProg
       // no-store: this copy is the one that's kept, no need for a second in the browser's own cache.
       const response = await fetch(file.url, { signal, cache: "no-store" });
       // A card's own sound that's gone isn't worth stopping for.
-      if (!response.ok && file.url.startsWith("/audio/mixes/")) throw new Error(`${response.status}`);
+      if (!response.ok && file.url.startsWith("/audio/mixes-v2/")) throw new Error(`${response.status}`);
       if (response.ok) await cache.put(pathOf(file.url), response);
       signal.throwIfAborted();
       done += file.bytes;

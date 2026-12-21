@@ -17,14 +17,12 @@ const PEAK_GAIN = 0.05;
 const FADE_IN_SECONDS = 4;
 const FADE_OUT_SECONDS = 1.5;
 
-// A slow swell, roughly one breath every ten seconds, so the tone never
-// sits perfectly static (docs/DESIGN_SYSTEM.md §8's "breathing motion").
-const BREATH_HZ = 0.1;
-const BREATH_DEPTH = 0.25;
-
-// Two sines a fraction of a hertz apart beat very slowly against each
-// other, which reads as warmer and less clinical than one pure sine.
-const VOICE_DETUNE_HZ = 0.4;
+// One steady level (founder, 21 Dec 2026: no swell and no slow wobble),
+// as in the ready-made files (scripts/make-sound-mixes.py). 0.75 keeps the
+// old average level.
+const STEADY_LEVEL = 0.75;
+// The tone and its octave below; nothing slightly off it to beat against.
+const VOICE_LEVEL = 0.7;
 const SUB_OCTAVE_LEVEL = 0.35;
 
 // Binaural: the frequency in the left ear and BINAURAL_BEAT_HZ above it in
@@ -79,21 +77,14 @@ function buildGraph(binaural: boolean): ToneGraph | null {
   master.gain.value = 0;
   master.connect(ctx.destination);
 
-  const breath = ctx.createGain();
-  breath.gain.value = 1 - BREATH_DEPTH;
-  breath.connect(master);
-
-  const lfo = ctx.createOscillator();
-  lfo.frequency.value = BREATH_HZ;
-  const lfoDepth = ctx.createGain();
-  lfoDepth.gain.value = BREATH_DEPTH;
-  lfo.connect(lfoDepth).connect(breath.gain);
-  lfo.start();
+  const steady = ctx.createGain();
+  steady.gain.value = STEADY_LEVEL;
+  steady.connect(master);
 
   const buildBank = (level: number): ToneBank => {
     const gain = ctx.createGain();
     gain.gain.value = level;
-    gain.connect(breath);
+    gain.connect(steady);
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.connect(gain);
@@ -113,12 +104,12 @@ function buildGraph(binaural: boolean): ToneGraph | null {
     };
     const voices = binaural
       ? [addVoice(1, 0, 0.5, -1), addVoice(1, BINAURAL_BEAT_HZ, 0.5, 1), addVoice(0.5, 0, BINAURAL_SUB_LEVEL)]
-      : [addVoice(1, 0, 0.5), addVoice(1, VOICE_DETUNE_HZ, 0.5), addVoice(0.5, 0, SUB_OCTAVE_LEVEL)];
+      : [addVoice(1, 0, VOICE_LEVEL), addVoice(0.5, 0, SUB_OCTAVE_LEVEL)];
     return { gain, filter, voices };
   };
 
   const banks: [ToneBank, ToneBank] = [buildBank(1), buildBank(0)];
-  return { ctx, master, banks, active: 0, fresh: true, oscillators: [lfo, ...banks.flatMap((bank) => bank.voices.map((voice) => voice.osc))] };
+  return { ctx, master, banks, active: 0, fresh: true, oscillators: [...banks.flatMap((bank) => bank.voices.map((voice) => voice.osc))] };
 }
 
 function tuneBank(bank: ToneBank, frequencyHz: number, at: (param: AudioParam, value: number) => void) {
