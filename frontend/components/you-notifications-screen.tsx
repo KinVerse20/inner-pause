@@ -8,7 +8,7 @@ import { PauseShell } from "@/components/pause-shell";
 import { YouScreenHeader } from "@/components/settings-row";
 import { ToggleSwitch } from "@/components/toggle-switch";
 import { installPlatform, isStandalone } from "@/lib/install-prompt";
-import { DEFAULT_KINDS, NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notification-preferences";
+import { CALM_DAYS_OPTIONS, CALM_EARLIEST, CALM_LATEST, DEFAULT_KINDS, NOTIFICATION_KINDS, type CalmDays, type NotificationKind } from "@/lib/notification-preferences";
 import { findProgramme } from "@/lib/programme-data";
 import {
   changeNotificationSettings,
@@ -183,8 +183,14 @@ export function YouNotificationsScreen() {
     run("main", () => (next ? enableNotifications() : changeNotificationSettings({ enabled: false })), !next);
   const toggleKind = (kind: NotificationKind, next: boolean) =>
     run(kind, () => (kind === "practice" ? followPracticeNotificationsSetting(next) : changeNotificationSettings({ kinds: { [kind]: next } })), true);
+  const saveCalmDays = (value: CalmDays) => void run("calmDays", () => changeNotificationSettings({ calmDays: value }), true);
   const saveKindTime = (field: "gentleTime" | "eveningTime", value: string) => {
     if (!/^\d{2}:\d{2}$/.test(value)) return;
+    // Quiet hours: daily calm only between 7:00 am and 10:30 pm.
+    if (field === "gentleTime" && (value < CALM_EARLIEST || value > CALM_LATEST)) {
+      setNotice({ ok: false, text: "Daily calm can be between 7:00 am and 10:30 pm." });
+      return;
+    }
     void run(field, () => changeNotificationSettings({ [field]: value }), true);
   };
 
@@ -273,6 +279,32 @@ export function YouNotificationsScreen() {
                       </span>
                       <ToggleSwitch checked={kinds[kind.id]} onChange={(next) => toggleKind(kind.id, next)} label={kind.label} disabled={busy === kind.id} />
                     </div>
+                    {kind.id === "gentle" && kinds.gentle ? (
+                      <div className="mt-2 flex items-center gap-3">
+                        <span className="min-w-0 flex-1 text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
+                          How often
+                        </span>
+                        <div role="radiogroup" aria-label="How often" className="flex gap-1.5">
+                          {CALM_DAYS_OPTIONS.map((option) => {
+                            const chosen = (status.device!.calmDays ?? "daily") === option.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={chosen}
+                                disabled={busy === "calmDays"}
+                                onClick={() => !chosen && saveCalmDays(option.id)}
+                                className="ds-tap min-h-11 rounded-full px-3.5 text-[0.82rem] font-medium"
+                                style={chosen ? { background: "var(--ds-accent)", color: "var(--ds-accent-on)" } : { boxShadow: "inset 0 0 0 1px var(--ds-border)" }}
+                              >
+                                {option.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
                     {kind.time && kinds[kind.id] ? (
                       <div className="mt-2 flex items-center gap-3">
                         <label htmlFor={`time-${kind.id}`} className="min-w-0 flex-1 text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>
@@ -282,6 +314,8 @@ export function YouNotificationsScreen() {
                           id={`time-${kind.id}`}
                           type="time"
                           defaultValue={status.device![kind.time]}
+                          min={kind.id === "gentle" ? CALM_EARLIEST : undefined}
+                          max={kind.id === "gentle" ? CALM_LATEST : undefined}
                           onChange={(event) => saveKindTime(kind.time!, event.target.value)}
                           className="min-h-11 rounded-[var(--ds-radius-sm)] border px-3 text-sm"
                           style={{ borderColor: "var(--ds-border)", background: "var(--ds-bg)" }}

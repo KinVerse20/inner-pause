@@ -87,8 +87,8 @@ export function YouPreferencesScreen() {
             {VOICE_READY ? (
               <>
                 <PreferenceToggleRow
-                  label="Voice guidance"
-                  description="A soft voice speaks every 2 minutes, for the first 10 minutes"
+                  label="Guided voice"
+                  description="A soft voice reads the guide aloud, so you can keep your eyes closed"
                   checked={preferences.soundVoiceGuidanceEnabled}
                   onChange={(value) => set({ soundVoiceGuidanceEnabled: value })}
                 />

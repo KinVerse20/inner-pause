@@ -51,8 +51,8 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          Anyone can look around the app. Every new account gets one free Sleep Pause and one free Calm Pause, with no payment details asked; each
-          counts as used once it has played for 10 seconds. Every other Pause, and every Pause after those two, needs the Pass. One free trial per
+          Anyone can look around the app, and play one 5-minute Calm Pause without an account. Every new account gets any 2 Pauses free, with no payment details asked; each
+          counts as used once it has played for 10 seconds. Every Pause after those two needs the Pass. One free trial per
           person: a second account on the same device or email doesn&rsquo;t get another. Accounts made before 14 December 2026 keep the {TRIAL_DAYS}{" "}
           free days they were offered, starting with their first Pause.
         </li>

@@ -44,7 +44,7 @@ import { CENTRE_HEALING } from "@/lib/centre-healing";
 // and click id: sign up, then straight into the first Pause, free.
 
 const FEELINGS = ["Anxiety", "Overthinking", "Overwhelm", "Sadness", "Anger", "Loneliness", "Self-doubt", "Lack of purpose"];
-const PAUSE_SECONDS = 10 * 60;
+const PAUSE_SECONDS = 5 * 60;
 
 const CENTRE = Object.fromEntries(CHAKRA_GUIDE.map((centre) => [centre.id, centre]));
 
@@ -114,7 +114,7 @@ const FEATURES: Feature[] = [
     eyebrow: "The sound",
     title: "Just listen. The sound does the work",
     body: "Every Pause uses the frequency of one of the seven chakras. The screen tells you what it helps with.",
-    points: ["Ten sounds: rain, rainforest, ocean, wind, deep ambient, tuned piano and more", "Binaural, Mindspace and bilateral calm for headphones", "An optional breathing guide, if you'd like one"],
+    points: ["Music made for Inner Pause: deep ambient, singing bowls and piano", "Nature: rain, rainforest, ocean and wind", "An optional breathing guide, if you'd like one"],
     image: "/landing/step-2.webp",
     alt: "A Pause playing, showing the energy centre, its frequency and what it works on",
   },
@@ -138,12 +138,12 @@ const ALSO = [
 
 const FAQ = [
   { q: "What exactly is Inner Pause?", a: "An app that helps you feel calm. It plays calming music for how you feel, helps you before and after big events, has 14 day paths for things like confidence and focus, and keeps a private journal for you." },
-  { q: "How long does it take?", a: "You choose. A Pause can play for 10 minutes, 30 minutes, 1 hour or until you stop it. The free Pauses are 10 minutes. A Moment takes 3 to 7 minutes, and you can add 5 more. A Practice day is a 5 or 10 minute Pause plus one small task." },
+  { q: "How long does it take?", a: "You choose. A Pause can play for 10 minutes, 30 minutes, 1 hour or until you stop it. Before you sign up, a 5-minute Calm Pause is free. A Moment takes 3 to 7 minutes, and you can add 5 more. A Practice day is a 5 or 10 minute Pause plus one small task." },
   { q: "Can I use it as a journal?", a: "Yes. Write or speak whatever is on your mind, any time, in English or Hindi. You can just let it out and close the app, or get a Pause made for what you said. Your journal is private to you: nobody else reads it." },
   { q: "Do I need experience with meditation?", a: "No. Just press play and listen." },
-  { q: "Do I need headphones?", a: "Not for most sounds. Binaural, Mindspace and Bilateral calm need them. Everything sounds better with them." },
+  { q: "Do I need headphones?", a: "No. Every sound works on the phone speaker. Headphones make it feel closer." },
   { q: "What do the frequencies do?", a: "In old traditions, each of the seven chakras has its own frequency. For example, Root (396 Hz) is for fear and Third Eye (852 Hz) is for thinking too much. Every Pause uses one of them. Science is still studying this, so we do not promise results." },
-  { q: "What do I get free?", a: "Look around the whole app without an account. Create one and you get one Sleep Pause and one Calm Pause free. No card or payment details needed." },
+  { q: "What do I get free?", a: "Try a 5-minute Calm Pause now, without an account. Sign up for 2 more free, any Pauses you like. No card or payment details needed. After that, everything with the Pass at 50% off." },
   { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page, with nothing to download from an app store. If you like it, add it to your home screen and it opens like any other app: the steps for iPhone and Android are just above." },
   { q: "How does paying work?", a: "After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It does not renew on its own, so there is nothing to cancel." },
   { q: "Is it a replacement for therapy?", a: "No. Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist." },
@@ -237,6 +237,8 @@ export function WelcomeScreen() {
           </Reveal>
         </section>
 
+        <Testimonials />
+
         <Reveal>
           <div className="mx-auto max-w-[40rem]">
             <FeelingPicker startHref={startHref} />
@@ -288,6 +290,32 @@ export function WelcomeScreen() {
 }
 
 type Offer = ReturnType<typeof usePassOffer>;
+
+// What people say (founder, 23 Dec 2026): 3 slots, only real quotes from
+// people who used the app, with their permission (first name and city).
+// Never made up. Empty, the section doesn't show.
+const TESTIMONIALS: Array<{ quote: string; name: string; city: string }> = [];
+
+function Testimonials() {
+  if (TESTIMONIALS.length === 0) return null;
+  return (
+    <Reveal>
+      <section aria-labelledby="said-title" className="space-y-5">
+        <SectionHead id="said-title" eyebrow="From people who use it" title="What they say" center />
+        <ul className="grid gap-3 md:grid-cols-3">
+          {TESTIMONIALS.slice(0, 3).map((item) => (
+            <li key={item.name} className="ds-card px-5 py-5">
+              <blockquote className="text-[0.95rem] leading-6">“{item.quote}”</blockquote>
+              <p className="mt-3 text-[0.85rem] font-semibold" style={{ color: "var(--ds-text-secondary)" }}>
+                {item.name}, {item.city}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Reveal>
+  );
+}
 
 function engaged(from: string) {
   track("landing_engaged", { from });
@@ -463,7 +491,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-6 space-y-4">
       <SectionHead id="pricing-title" eyebrow="Simple pricing" title="One Pass. Everything inside.">
-        Start with one full Pause, free. If it helps, one payment opens all of Inner Pause for a year.
+        Try a 5-minute Calm Pause now. Sign up for 2 more free. Everything with the Pass at 50% off.
       </SectionHead>
       <div className="relative overflow-hidden rounded-[var(--ds-radius-lg)] px-6 py-7" style={{ background: "linear-gradient(160deg, #2b2766 0%, #1d1b4c 100%)", color: "var(--ds-on-navy)" }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -507,7 +535,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
       </div>
       <ol className="grid gap-3 sm:grid-cols-3">
         {[
-          ["Create an account", "One Sleep and one Calm Pause are free. No card needed."],
+          ["Create an account", "Any 2 Pauses are free. No card needed."],
           ["Decide if it helps", "Nothing to install. Add it to your home screen if you like it."],
           ["Pay once for the year", "By UPI, card or netbanking. It does not renew on its own."],
         ].map(([title, body], index) => (
@@ -533,7 +561,7 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
       <div className="relative mx-auto max-w-[26rem]">
         <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Feel better in the next few minutes.</h2>
         <p className="mt-3 text-[0.98rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
-          No app to download. Look around freely; with an account, one Sleep and one Calm Pause are free. Then {rupees(offer.priceInr)} for a whole year, if it helps.
+          No app to download. Try a 5-minute Calm Pause now. Sign up for 2 more free. Then {rupees(offer.priceInr)} for a whole year, if it helps.
         </p>
         <Link
           href={startHref}

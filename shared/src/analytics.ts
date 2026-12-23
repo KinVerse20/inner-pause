@@ -36,9 +36,12 @@ export const ANALYTICS_EVENTS = [
   "checkout_failed",
   "checkout_cancelled",
   "purchase",
+  "refund_requested", // asked for a refund (reason)
+  "refund_decided", // an admin refunded or declined it (status)
   // Notifications
   "notification_permission", // granted / denied / default
   "notifications_enabled", // the main switch turned on in Settings → Notifications
+  "daily_calm_on", // said yes to one calm line a day (first check-in ask)
   "notification_opened", // a reminder was tapped
   "notification_sent", // server: the push service accepted a reminder (kind)
   "notification_failed", // server: a reminder couldn't be sent (reason: gone / failed)

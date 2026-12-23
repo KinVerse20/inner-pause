@@ -7,7 +7,7 @@ import { IconCheck, IconChevronDown, IconVolumeOff, IconVolumeOn } from "@/compo
 import { BUILT_IN_SOUNDS, UNDERTONE_LEVELS, findBuiltInSound, soundFits, type BuiltInSoundId, type UndertoneLevel } from "@/lib/sound-library";
 
 // The player's Sound sheet. Two plain questions, nothing to learn:
-//   What you hear: six sounds as tiles, the rest under More.
+//   What you hear: six sounds as tiles (the music first), the rest under More.
 //   Tone: how present this Pause's frequency is, Off to Clear. For the
 //   sounds that are the frequency itself (Frequency only, Binaural): how
 //   loud, Soft to Clear.
@@ -16,7 +16,7 @@ import { BUILT_IN_SOUNDS, UNDERTONE_LEVELS, findBuiltInSound, soundFits, type Bu
 
 export type ToneSetting = "off" | UndertoneLevel;
 
-const MAIN: BuiltInSoundId[] = ["rain", "rainforest", "waves", "wind", "deep-ambient", "binaural-focus"];
+const MAIN: BuiltInSoundId[] = ["deep-ambient", "singing-bowls", "soft-piano", "rain", "rainforest", "waves"];
 const SHORT_NAME: Partial<Record<BuiltInSoundId, string>> = { waves: "Ocean", wind: "Wind" };
 
 const TONE_STOPS: Array<{ id: ToneSetting; label: string; bars: number }> = [
@@ -228,9 +228,7 @@ export function SoundSheet({
               </div>
               <p className="ds-caption mt-2" style={{ color: "var(--ds-on-navy-muted)" }}>
                 {generated
-                  ? currentId === "binaural-focus"
-                    ? "You hear a slightly different tone in each ear. Use headphones."
-                    : "Only the frequency, without music."
+                  ? "Only the frequency, without music."
                   : tone === "off"
                     ? "Only the sound you chose."
                     : "A soft tone under the sound."}
@@ -313,12 +311,20 @@ function SoundGlyph({ id }: { id: BuiltInSoundId }) {
           <path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
         </Glyph>
       );
-    case "binaural-focus":
+    case "singing-bowls":
       return (
         <Glyph>
-          <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
-          <rect x="3.5" y="14" width="4" height="6" rx="1.5" />
-          <rect x="16.5" y="14" width="4" height="6" rx="1.5" />
+          <path d="M4 11h16a8 7 0 0 1-16 0z" />
+          <path d="M9 21h6" />
+          <path d="M8 7c1-1.5 3-1.5 4 0s3 1.5 4 0" />
+        </Glyph>
+      );
+    case "soft-piano":
+      return (
+        <Glyph>
+          <rect x="3.5" y="5" width="17" height="14" rx="2" />
+          <path d="M8 5v8M12 5v8M16 5v8" />
+          <path d="M3.5 13h17" />
         </Glyph>
       );
     default:

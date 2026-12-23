@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { STAGES, buildJourney, journeyAt } from "../lib/breath-journey.ts";
+import { SPOKEN_BREATHS, STAGES, buildJourney, journeyAt, journeySchedule } from "../lib/breath-journey.ts";
 
 for (const minutes of [3, 5, 10]) {
   test(`a ${minutes} minute Pause is one unbroken journey through every stage, in order`, () => {
@@ -47,4 +47,27 @@ test("a moment in the Pause maps to its step", () => {
 test("our voice: no dashes in what it says", () => {
   const text = buildJourney(600).flatMap((segment) => ("text" in segment.step ? [segment.step.text] : [])).join(" ");
   assert.ok(!/[—–]/.test(text));
+});
+
+test("the guided voice says every line of the guide, as it appears", () => {
+  const journey = buildJourney(600, ["The Pause's own line."]);
+  const spoken = journeySchedule(journey);
+  const shown = journey.filter((segment) => segment.step.kind === "cue" || segment.step.kind === "reminder");
+  for (const segment of shown) assert.ok(spoken.some((line) => line.at === segment.start && line.text === segment.step.text), segment.step.text);
+  assert.equal(spoken[0].at, 0);
+  assert.equal(spoken.at(-1).text, "When you're ready, gently open your eyes.");
+});
+
+test("the guided voice counts the first breaths of each round, then leaves you to breathe", () => {
+  const journey = buildJourney(600);
+  const spoken = journeySchedule(journey);
+  const breaths = journey.filter((segment) => segment.step.kind === "in" || segment.step.kind === "out");
+  const spokenBreaths = spoken.filter((line) => line.text === "Breathe in" || line.text === "Breathe out");
+  assert.equal(spokenBreaths.length, breaths.filter((segment) => segment.step.breath <= SPOKEN_BREATHS).length);
+  assert.ok(spokenBreaths.length < breaths.length);
+});
+
+test("a longer Pause's guided start ends quiet: no 'open your eyes'", () => {
+  const spoken = journeySchedule(buildJourney(600, [], { staysResting: true }));
+  assert.ok(!spoken.some((line) => line.text === "When you're ready, gently open your eyes."));
 });

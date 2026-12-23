@@ -11,13 +11,11 @@ export type BuiltInSoundId =
   | "waves"
   | "wind"
   | "deep-ambient"
-  | "binaural-focus"
-  | "mindspace"
-  | "bilateral-calm"
-  | "tuned-piano"
+  | "singing-bowls"
+  | "soft-piano"
   | "frequency-only";
 
-export type SoundGroup = "nature" | "headphones" | "tuned" | "frequency";
+export type SoundGroup = "nature" | "music" | "tuned" | "frequency";
 
 export interface BuiltInSound {
   id: BuiltInSoundId;
@@ -34,7 +32,7 @@ export interface BuiltInSound {
    * in the recording, so no undertone is layered on top. Offered only when
    * the Pause's frequency is one of RECORDED_FREQUENCIES exactly.
    */
-  tunedFile?: "piano" | "ambient";
+  tunedFile?: "ambient";
   /**
    * Made in the app at the Pause's own frequency (lib/use-tone-layer.ts):
    * "tone" is the frequency on its own, "binaural" puts it in the left ear
@@ -105,10 +103,9 @@ export const BUILT_IN_SOUNDS: BuiltInSound[] = [
   { id: "waves", group: "nature", label: "Ocean waves", copy: "Slow waves at the sea", url: "/audio/sounds/waves.m4a" },
   { id: "wind", group: "nature", label: "Gentle wind", copy: "Soft wind", url: "/audio/sounds/wind.m4a" },
   { id: "deep-ambient", group: "tuned", label: "Deep ambient", copy: "Deep, slow music", url: null, tunedFile: "ambient" },
-  { id: "binaural-focus", group: "headphones", label: "Binaural", copy: "A slightly different tone in each ear", headphoneOnly: true, url: null, generated: "binaural" },
-  { id: "mindspace", group: "headphones", label: "Mindspace", copy: "Calm music that moves from ear to ear", headphoneOnly: true, url: "/audio/sounds/mindspace.m4a" },
-  { id: "bilateral-calm", group: "headphones", label: "Bilateral calm", copy: "Soft sound that moves from side to side", headphoneOnly: true, url: "/audio/sounds/bilateral-calm.m4a" },
-  { id: "tuned-piano", group: "tuned", label: "Piano, tuned", copy: "Slow, soft piano", url: null, tunedFile: "piano" },
+  // Made for Inner Pause from scratch (23 Dec 2026): free of anyone else's rights.
+  { id: "singing-bowls", group: "music", label: "Singing bowls", copy: "Soft bowls, ringing slowly", url: "/audio/sounds/singing-bowls.m4a" },
+  { id: "soft-piano", group: "music", label: "Piano", copy: "Slow, soft piano", url: "/audio/sounds/soft-piano.m4a" },
   { id: "frequency-only", group: "frequency", label: "Frequency only", copy: "Only the frequency, no music", url: null, generated: "tone" },
 ];
 
@@ -127,13 +124,18 @@ export function playableSound(id: string | null | undefined, frequencyHz: number
   return soundFits(chosen, frequencyHz, severalFrequencies) ? chosen : findBuiltInSound(FALLBACK_SOUND)!;
 }
 
-// Sounds taken out of the library (27 Nov), and what plays in their place
+// Sounds taken out of the library (27 Nov, 23 Dec), and what plays in their place
 // for a Pause, a Practice day or a preference that still names them.
 const RETIRED: Record<string, BuiltInSoundId> = {
   forest: "rainforest",
   "tuned-forest": "rainforest",
   "tuned-rain": "rain",
-  piano: "tuned-piano",
+  piano: "soft-piano",
+  // 23 Dec 2026: taken out; the Piano recording's source couldn't be confirmed.
+  "tuned-piano": "soft-piano",
+  "binaural-focus": "deep-ambient",
+  mindspace: "deep-ambient",
+  "bilateral-calm": "deep-ambient",
   bell: "rain",
   gong: "rain",
 };

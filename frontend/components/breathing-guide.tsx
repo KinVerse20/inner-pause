@@ -87,7 +87,8 @@ export function BreathCountdown({ count }: { count: BreathCount }) {
   );
 }
 
-export function BreathingGuide({ journey, elapsed, playing }: { journey: JourneySegment[]; elapsed: number; playing: boolean }) {
+/** `listening`: the guided voice reads it aloud, so the words step back and say eyes closed is fine. */
+export function BreathingGuide({ journey, elapsed, playing, listening = false }: { journey: JourneySegment[]; elapsed: number; playing: boolean; listening?: boolean }) {
   const now = journeyAt(journey, elapsed);
   const { step } = now;
   // A key per segment, so each new line settles in on its own.
@@ -113,7 +114,12 @@ export function BreathingGuide({ journey, elapsed, playing }: { journey: Journey
         </span>
       </div>
 
-      <div className="grid min-h-[4.5rem] place-items-center">
+      {listening && playing ? (
+        <p className="ds-caption" style={{ color: "var(--ds-on-navy-muted)" }}>
+          Close your eyes if you like. The voice will guide you.
+        </p>
+      ) : null}
+      <div className="grid min-h-[4.5rem] place-items-center transition-opacity duration-700" style={{ opacity: listening && playing ? 0.55 : 1 }}>
         {!playing ? (
           <p className="text-[0.95rem]" style={{ color: "var(--ds-on-navy-muted)" }}>
             Paused. Take your time.
@@ -140,7 +146,7 @@ export function BreathingGuide({ journey, elapsed, playing }: { journey: Journey
 // A gentle thought to hold, in its own place, so it never reads as the
 // guide telling you what to do. It keeps its space while empty, and fades
 // in and out instead of popping, so nothing on the screen jumps.
-export function ThoughtCard({ journey, elapsed, playing }: { journey: JourneySegment[]; elapsed: number; playing: boolean }) {
+export function ThoughtCard({ journey, elapsed, playing, listening = false }: { journey: JourneySegment[]; elapsed: number; playing: boolean; listening?: boolean }) {
   const { step } = journeyAt(journey, elapsed);
   const showing = playing && step.kind === "reminder";
   // The latest thought so far stays in place while it fades out.
@@ -156,7 +162,7 @@ export function ThoughtCard({ journey, elapsed, playing }: { journey: JourneySeg
     <div
       aria-hidden={!showing}
       className="grid w-full max-w-[20rem] transition-[grid-template-rows,opacity] duration-700 ease-out motion-reduce:transition-none"
-      style={{ gridTemplateRows: showing ? "1fr" : "0fr", opacity: showing ? 1 : 0 }}
+      style={{ gridTemplateRows: showing ? "1fr" : "0fr", opacity: showing ? (listening ? 0.55 : 1) : 0 }}
     >
       <div className="overflow-hidden">
         <figure

@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { IconCheck, IconLock } from "@/components/pause-icons";
-import { PLAY_FOR_OPTIONS, stillFits, type PlayFor } from "@/lib/play-for";
+import { isShortPlay, PLAY_FOR_OPTIONS, stillFits, type PlayFor } from "@/lib/play-for";
 import { canPlayLonger } from "@/lib/trial";
 
-// "Play for": 10 min, 30 min, 1 hour or until I stop (lib/play-for.ts).
+// "Play for": 5 min, 10 min, 30 min, 1 hour or until I stop (lib/play-for.ts).
 // On the screen before a Pause, and in a sheet while it plays. The longer
 // ones come with the Pass: without it they show a lock and say so.
 
@@ -19,7 +19,7 @@ export function PlayForChoice({ value, elapsed = 0, onChoose }: { value: PlayFor
       <div role="radiogroup" aria-label="Play for" className="grid grid-cols-2 gap-1.5">
         {PLAY_FOR_OPTIONS.map((option) => {
           const selected = value === option.id;
-          const locked = option.id !== 600 && !longer;
+          const locked = !isShortPlay(option.id) && !longer;
           const passed = !selected && !stillFits(option.id, elapsed);
           return (
             <button
@@ -33,7 +33,7 @@ export function PlayForChoice({ value, elapsed = 0, onChoose }: { value: PlayFor
                 setNeedsPass(locked);
                 if (!locked && !selected) onChoose(option.id);
               }}
-              className="ds-tap inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 text-[0.85rem] font-semibold disabled:opacity-40"
+              className={`ds-tap inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 text-[0.85rem] font-semibold disabled:opacity-40 ${option.id === "open" ? "col-span-2" : ""}`}
               style={{
                 background: selected ? "#C4B5FD" : "rgba(248,250,252,0.08)",
                 color: selected ? "#1D1B4C" : "var(--ds-on-navy)",

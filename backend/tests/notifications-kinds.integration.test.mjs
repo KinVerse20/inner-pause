@@ -36,7 +36,8 @@ test("main switch, kinds and planned Moments decide what is sent", { skip }, asy
     assert.equal(kindOn({}, "gentle"), false);
     assert.equal(kindOn({}, "practice"), true);
     assert.equal(kindOn({}, "pass"), true);
-    assert.equal(kindOn({ enabled: true }, "gentle"), true);
+    assert.equal(kindOn({ enabled: true }, "gentle"), false, "daily calm is asked for, never assumed");
+    assert.equal(kindOn({ enabled: true, kinds: { gentle: true } }, "gentle"), true);
     assert.equal(kindOn({ enabled: true }, "evening"), false, "evening check in is off until chosen");
     assert.equal(kindOn({ enabled: false, kinds: { gentle: true } }, "gentle"), false, "main switch off wins");
 
@@ -45,7 +46,18 @@ test("main switch, kinds and planned Moments decide what is sent", { skip }, asy
     assert.equal((await call("POST", "/api/practice/notifications/device", { subscription: sub, timezone: "Asia/Kolkata" })).status, 200);
     let status = await (await call("POST", "/api/practice/push-status", { endpoint: sub.endpoint })).json();
     assert.equal(status.device.enabled, true);
-    assert.deepEqual(status.device.kinds, { gentle: true, practice: true, moments: true, evening: false, pass: true });
+    assert.deepEqual(status.device.kinds, { gentle: false, practice: true, moments: true, evening: false, pass: true });
+    assert.equal(status.device.calmDays, "daily");
+
+    // Daily calm on, 3 a week, at a time inside quiet hours only.
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", { endpoint: sub.endpoint, kinds: { gentle: true }, calmDays: "3week", gentleTime: "08:15" })).status, 200);
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", { endpoint: sub.endpoint, gentleTime: "23:30" })).status, 400, "quiet hours");
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", { endpoint: sub.endpoint, gentleTime: "06:00" })).status, 400, "quiet hours");
+    assert.equal((await call("PATCH", "/api/practice/push-subscriptions", { endpoint: sub.endpoint, calmDays: "hourly" })).status, 400);
+    status = await (await call("POST", "/api/practice/push-status", { endpoint: sub.endpoint })).json();
+    assert.equal(status.device.kinds.gentle, true);
+    assert.equal(status.device.calmDays, "3week");
+    assert.equal(status.device.gentleTime, "08:15");
     assert.equal(status.reminder, null, "no Practice path yet");
 
     // One kind off, evening on at a new time.

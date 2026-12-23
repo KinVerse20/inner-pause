@@ -109,7 +109,7 @@ export function InviteScreen() {
               </div>
             )}
             <p className="mt-5 text-[0.8rem] leading-5" style={{ color: "#a8a3d1" }}>
-              After that you still have your free Sleep and Calm Pauses and everything you saved.
+              After that you still have everything you saved, and the Pass at 50% off.
             </p>
           </>
         ) : null}
@@ -148,9 +148,9 @@ export function InviteScreen() {
 }
 
 const NOT_THIS_TIME: Record<Exclude<ClaimStatus, "claimed">, { title: string; body: string }> = {
-  full: { title: "This invite is full", body: "All the places are taken. You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
-  ended: { title: "This invite has ended", body: "You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
-  unknown: { title: "This invite link isn't right", body: "Check the link you were sent. You can still try Inner Pause: your first Sleep and Calm Pauses are free." },
+  full: { title: "This invite is full", body: "All the places are taken. You can still try Inner Pause: try a 5-minute Calm Pause now, then sign up for 2 more free." },
+  ended: { title: "This invite has ended", body: "You can still try Inner Pause: try a 5-minute Calm Pause now, then sign up for 2 more free." },
+  unknown: { title: "This invite link isn't right", body: "Check the link you were sent. You can still try Inner Pause: try a 5-minute Calm Pause now, then sign up for 2 more free." },
   "already-used": { title: "You've already used an invite", body: "Each account can use one invite. Everything you saved is still here." },
   "has-pass": { title: "You already have the Pass", body: "Everything is already open for you, so you do not need this invite. You can send it to someone else." },
 };

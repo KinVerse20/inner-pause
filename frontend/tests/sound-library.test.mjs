@@ -19,14 +19,24 @@ test("a tuned choice with no recording at this frequency plays Rain", () => {
   assert.equal(playableSound("deep-ambient", 432, true).id, "rain", "several centres, one with no recording");
   assert.equal(playableSound("deep-ambient", 528, false).id, "deep-ambient");
   // Made in the app, so any frequency and several centres work.
-  assert.equal(playableSound("binaural-focus", 432, true).id, "binaural-focus");
   assert.equal(playableSound("frequency-only", 7.83, false).id, "frequency-only");
 });
 
-test("Deep ambient and Piano play in Pauses with several centres (a file for each)", () => {
+test("Deep ambient, Singing bowls and Piano play in Pauses with several centres", () => {
   assert.equal(playableSound("deep-ambient", 528, true).id, "deep-ambient");
   assert.equal(playableSound("deep-ambient", null, true).id, "deep-ambient");
-  assert.equal(playableSound("tuned-piano", 963, true).id, "tuned-piano");
+  assert.equal(playableSound("singing-bowls", 963, true).id, "singing-bowls");
+  assert.equal(playableSound("soft-piano", 432, false).id, "soft-piano");
+});
+
+test("the music list: Singing bowls and Piano in; Binaural, Mindspace and Bilateral calm out", () => {
+  const ids = BUILT_IN_SOUNDS.map((sound) => sound.id);
+  assert.ok(ids.includes("singing-bowls") && ids.includes("soft-piano"));
+  for (const gone of ["binaural-focus", "mindspace", "bilateral-calm", "tuned-piano"]) assert.ok(!ids.includes(gone), gone);
+  assert.equal(findBuiltInSound("binaural-focus")?.id, "deep-ambient");
+  assert.equal(findBuiltInSound("mindspace")?.id, "deep-ambient");
+  assert.equal(findBuiltInSound("bilateral-calm")?.id, "deep-ambient");
+  assert.equal(findBuiltInSound("tuned-piano")?.id, "soft-piano");
 });
 
 test("a new user starts with Deep ambient; Rain only stands in where it has no file", () => {
@@ -40,7 +50,7 @@ test("retired sounds play their replacement", () => {
   assert.equal(findBuiltInSound("forest")?.id, "rainforest");
   assert.equal(findBuiltInSound("tuned-forest")?.id, "rainforest");
   assert.equal(findBuiltInSound("tuned-rain")?.id, "rain");
-  assert.equal(findBuiltInSound("piano")?.id, "tuned-piano");
+  assert.equal(findBuiltInSound("piano")?.id, "soft-piano");
   assert.equal(findBuiltInSound("gong")?.id, "rain");
   assert.equal(findBuiltInSound("bell")?.id, "rain");
   assert.equal(findBuiltInSound("nonsense"), undefined);

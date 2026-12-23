@@ -20,6 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { JOURNEY_LINES } from "../lib/breath-journey";
 import { programmes } from "../lib/programme-data";
 import { PAUSE_LINES } from "../lib/session-content";
 import { normaliseLine, voiceKey } from "../lib/voice-key";
@@ -160,7 +161,7 @@ async function main() {
   const male = arg("male") ?? defaults[1];
 
   const practiceLines = programmes.flatMap((programme) => programme.days.map((day) => day.exercise));
-  const lines = [...new Set([...SHARED_SPOKEN_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
+  const lines = [...new Set([...SHARED_SPOKEN_LINES, ...JOURNEY_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
 
   // Same engine as last time: keep the clips already made for each voice.
   let previous: Partial<Voices> = {};

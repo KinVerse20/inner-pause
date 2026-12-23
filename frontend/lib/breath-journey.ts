@@ -200,3 +200,21 @@ export function journeyAt(journey: JourneySegment[], elapsedSeconds: number) {
   const segment = journey.find((item) => at >= item.start && at < item.end) ?? journey[journey.length - 1];
   return { ...segment, stageIndex: STAGES.findIndex((stage) => stage.id === segment.stage) };
 }
+
+/** The guided voice speaks the first this many breaths of each round, then lets you breathe on your own. */
+export const SPOKEN_BREATHS = 2;
+
+/**
+ * What the guided voice says, and when (founder, 23 Dec 2026): every line
+ * of the guide as it appears, and "Breathe in", "Breathe out" for the first
+ * breaths of each round, so the Pause can be followed with eyes closed.
+ */
+export function journeySchedule(journey: JourneySegment[]): Array<{ at: number; text: string }> {
+  const lines: Array<{ at: number; text: string }> = [];
+  for (const segment of journey) {
+    const { step } = segment;
+    if (step.kind === "cue" || step.kind === "reminder") lines.push({ at: segment.start, text: step.text });
+    else if ((step.kind === "in" || step.kind === "out") && step.breath <= SPOKEN_BREATHS) lines.push({ at: segment.start, text: BREATH_WORDS[step.kind] });
+  }
+  return lines;
+}

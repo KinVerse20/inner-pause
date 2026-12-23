@@ -41,7 +41,7 @@ test("only another strength, or a recording no longer played, is cleared", () =>
   assert.equal(isSpareFile("/audio/mixes-v2/rain_528_balanced.m4a", "clear"), true);
   assert.equal(isSpareFile("/audio/mixes-v2/rain_528_clear.m4a", "clear"), false);
   assert.equal(isSpareFile("/audio/mixes-v2/rain_off.m4a", "clear"), false);
-  assert.equal(isSpareFile("/audio/mixes-v2/tuned-piano_528.m4a", "clear"), false);
+  assert.equal(isSpareFile("/audio/mixes-v2/deep-ambient_528.m4a", "clear"), false);
   assert.equal(isSpareFile("/audio/chakras/528/piano_528Hz.mp3", "clear"), true);
   assert.equal(isSpareFile("/audio/voice/amy/02418db9.mp3", "clear"), false);
 });

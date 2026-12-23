@@ -14,11 +14,19 @@ import type { PauseDefinition } from "@/lib/pause-engine";
 
 export type PauseFeedback = "better" | "same" | "not-better";
 
+/** How they feel after a Pause, 1 to 5 (the check-in slider, since 23 Dec 2026). */
+export type Feeling = 1 | 2 | 3 | 4 | 5;
+
+/** The three answers patterns read, from the slider: 4-5 better, 3 the same, 1-2 not better. */
+export const feedbackOfFeeling = (feeling: Feeling): PauseFeedback => (feeling >= 4 ? "better" : feeling === 3 ? "same" : "not-better");
+
 export interface PauseRecord extends PauseDefinition, Listening {
   id: string;
   startedAt: string;
   completedAt?: string;
   feedback?: PauseFeedback;
+  /** The slider's answer; older check-ins have only `feedback`. */
+  feeling?: Feeling;
 }
 
 const STORAGE_KEY = "inner-pause:pause-records";
@@ -70,10 +78,10 @@ export function getPauseRecord(id: string): PauseRecord | undefined {
   return readRecords().find((record) => record.id === id);
 }
 
-export function completePauseRecord(id: string, feedback?: PauseFeedback) {
+export function completePauseRecord(id: string, feedback?: PauseFeedback, feeling?: Feeling) {
   const records = readRecords();
   const updated = records.map((record) =>
-    record.id === id ? { ...record, completedAt: new Date().toISOString(), feedback } : record,
+    record.id === id ? { ...record, completedAt: new Date().toISOString(), feedback, ...(feeling ? { feeling } : {}) } : record,
   );
   writeRecords(updated);
 }

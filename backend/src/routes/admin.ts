@@ -21,7 +21,9 @@ import {
 import { readJsonObject, stringField } from "../http";
 import { mailerConfigured, sendMail } from "../mailer";
 import { getDb, usersCollection, type UserDocument } from "../mongo";
-import { extendPass, passStateOf } from "../pass-store";
+import { endPass, extendPass, passStateOf, razorpayConfigured, refundPayment } from "../pass-store";
+import { emailDeclined, emailRefunded, publicRefund, refundsCollection, rupeesOf } from "../refund-store";
+import { recordServerEvent } from "../events-store";
 import { checkInviteInput, invitesCollection, publicInvite } from "../invite-store";
 import { DEFAULT_PASS_PRICE, checkPassPrice, passPrice, savePassPrice } from "../pass-price";
 import { adminInsightsRoutes } from "./admin-insights";
@@ -94,6 +96,59 @@ adminRoutes.put("/pricing", async (c) => {
   if (!checked.ok) return c.json({ error: checked.error }, 400);
   await savePassPrice(checked.value, c.get("adminEmail"));
   return c.json({ ...checked.value, defaults: DEFAULT_PASS_PRICE });
+});
+
+// Admin → Refunds (refund-store.ts): every request, newest first.
+adminRoutes.get("/refunds", async (c) => {
+  const requests = await (await refundsCollection()).find({}).sort({ createdAt: -1 }).limit(300).toArray();
+  return c.json({
+    requests: requests.map((request) => ({ ...publicRefund(request), userName: request.userName, userEmail: request.userEmail, paymentId: request.paymentId, decidedBy: request.decidedBy ?? null })),
+  });
+});
+
+// Refund in full through Razorpay, end the Pass, and tell the user. Only a
+// pending request; claimed first, so two taps can't refund twice.
+adminRoutes.post("/refunds/:id/refund", async (c) => {
+  const id = c.req.param("id");
+  if (!ObjectId.isValid(id)) return c.json(notFound, 404);
+  if (!razorpayConfigured()) return c.json({ error: "Razorpay isn't set up here, so nothing can be refunded." }, 503);
+  const refunds = await refundsCollection();
+  const by = c.get("adminEmail");
+  const claimed = await refunds.findOneAndUpdate({ _id: new ObjectId(id), status: "pending" }, { $set: { status: "refunded", decidedAt: new Date(), decidedBy: by } }, { returnDocument: "after" });
+  if (!claimed) return c.json({ error: "This request was already decided." }, 409);
+  try {
+    const refundId = await refundPayment(claimed.paymentId, claimed.amount, { refundRequest: id });
+    await refunds.updateOne({ _id: claimed._id }, { $set: { razorpayRefundId: refundId } });
+  } catch (error) {
+    // Put it back, so it can be tried again.
+    await refunds.updateOne({ _id: claimed._id }, { $set: { status: "pending" }, $unset: { decidedAt: "", decidedBy: "" } });
+    return c.json({ error: error instanceof Error ? error.message : "Razorpay couldn't refund it." }, 502);
+  }
+  if (claimed.userId && ObjectId.isValid(claimed.userId)) {
+    const userId = new ObjectId(claimed.userId);
+    await endPass(userId);
+    await recordServerEvent("refund_decided", { userId }, { status: "refunded", amount: claimed.amount / 100 });
+  }
+  emailRefunded(claimed);
+  return c.json({ request: publicRefund(claimed), message: `Refunded ${rupeesOf(claimed.amount)}. Their Pass has ended and they've been emailed.` });
+});
+
+adminRoutes.post("/refunds/:id/decline", async (c) => {
+  const id = c.req.param("id");
+  if (!ObjectId.isValid(id)) return c.json(notFound, 404);
+  const body = await readJsonObject(c);
+  const note = typeof body?.note === "string" ? body.note.trim().slice(0, MAX_ADMIN_NOTE_LENGTH) : "";
+  if (!note) return c.json({ error: "Write a reason the user will see." }, 400);
+  const refunds = await refundsCollection();
+  const declined = await refunds.findOneAndUpdate(
+    { _id: new ObjectId(id), status: "pending" },
+    { $set: { status: "declined", adminNote: note, decidedAt: new Date(), decidedBy: c.get("adminEmail") } },
+    { returnDocument: "after" },
+  );
+  if (!declined) return c.json({ error: "This request was already decided." }, 409);
+  if (declined.userId && ObjectId.isValid(declined.userId)) await recordServerEvent("refund_decided", { userId: new ObjectId(declined.userId) }, { status: "declined" });
+  emailDeclined(declined, note);
+  return c.json({ request: publicRefund(declined), message: "Declined. They've been emailed your reason." });
 });
 
 adminRoutes.get("/bugs", async (c) => {
@@ -191,7 +246,7 @@ adminRoutes.get("/users.csv", async (c) => {
       user.phone ?? "",
       user.whatsappOptIn ? "yes" : "no",
       day(user.createdAt),
-      pass.trial.kind === "days" ? "3 free days" : pass.trial.blocked ? "free Sleep + Calm (refused: had one)" : "free Sleep + Calm",
+      pass.trial.kind === "days" ? "3 free days" : pass.trial.blocked ? "2 free Pauses (refused: had one)" : "2 free Pauses",
       pass.trial.startedAt?.slice(0, 10) ?? "",
       (pass.trial.endsAt ?? pass.trial.completedAt)?.slice(0, 10) ?? "",
       pass.status === "active" ? (pass.lifetime ? "lifetime" : "active") : pass.status,

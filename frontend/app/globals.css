@@ -2267,3 +2267,47 @@ html {
     animation: none;
   }
 }
+
+/* The check-in's 1-5 feeling slider (pause-player-screen.tsx FeelingSlider). */
+.feeling-slider {
+  accent-color: #c4b5fd;
+  height: 2.75rem;
+  cursor: pointer;
+}
+
+/* Content scrolling under the raised Pause button fades out first, so the
+   button never sits on top of readable text (review, 23 Dec 2026). */
+.ds-nav::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100% 0;
+  height: 2.75rem;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--ds-bg) 15%, transparent);
+}
+
+/* Narrow phones (most Android traffic is about 360 px): the lavender glow
+   at the top right is smaller and fainter, so it never sits on the
+   heading's last words or the top-right tile. */
+@media (max-width: 400px) {
+  .app-glow,
+  .app-glow--sunrise {
+    background:
+      radial-gradient(42% 30% at 100% 0%, color-mix(in srgb, var(--ds-accent-secondary) 12%, transparent) 0%, transparent 70%),
+      radial-gradient(60% 45% at 0% 2%, color-mix(in srgb, #f3c7a0 30%, transparent) 0%, transparent 72%);
+  }
+  :root[data-theme="dark"] .app-glow,
+  :root[data-theme="dark"] .app-glow--sunrise {
+    background:
+      radial-gradient(42% 30% at 100% 0%, color-mix(in srgb, #7c6aed 16%, transparent) 0%, transparent 70%),
+      radial-gradient(60% 45% at 0% 2%, color-mix(in srgb, #4338ca 26%, transparent) 0%, transparent 72%);
+  }
+}
+@media (max-width: 400px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-glow,
+  :root:not([data-theme="light"]) .app-glow--sunrise {
+    background:
+      radial-gradient(42% 30% at 100% 0%, color-mix(in srgb, #7c6aed 16%, transparent) 0%, transparent 70%),
+      radial-gradient(60% 45% at 0% 2%, color-mix(in srgb, #4338ca 26%, transparent) 0%, transparent 72%);
+  }
+}

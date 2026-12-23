@@ -9,7 +9,7 @@ import { track } from "@/lib/analytics";
 import { restWhileLocked, silentClipUrl, UNLOCK_EVENTS, unlockSharedAudio } from "@/lib/audio-unlock";
 import { haptic } from "@/lib/haptics";
 import { getPauseRecord, recordListening, updatePauseRecord, type PauseRecord } from "@/lib/pause-storage";
-import { DEFAULT_PLAY_FOR, isOpen, playForSlot, stillFits, stopNow, totalSeconds, withPlayFor, type PlayFor } from "@/lib/play-for";
+import { DEFAULT_PLAY_FOR, isOpen, isShortPlay, playForSlot, stillFits, stopNow, totalSeconds, withPlayFor, type PlayFor } from "@/lib/play-for";
 import { settlePracticeDays } from "@/lib/programme-storage";
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { isWebmUrl, markAacUnplayable, playableRenderUrl, webmUrl } from "@/lib/render-format";
@@ -18,7 +18,9 @@ import type { ToneSetting } from "@/components/sound-sheet";
 import { parseFrequencyHz, useToneLayer } from "@/lib/use-tone-layer";
 import { useTunedSound } from "@/lib/use-tuned-sound";
 import { canPlayLonger, countFreePause, freeKindOf, freePauseCounted, isFreePause } from "@/lib/trial";
-import { FREE_PAUSE_COUNT_SECONDS } from "@inner-pause/shared";
+import { FREE_PAUSE_COUNT_SECONDS, GUEST_PAUSE_SECONDS } from "@inner-pause/shared";
+import { getAccount } from "@/lib/account-store";
+import { countGuestPause } from "@/lib/guest-pause";
 import { brandIcons } from "@/lib/brand-assets";
 
 // The running Pause, for the whole app. It lives in the root layout, so the
@@ -133,7 +135,9 @@ function withChosenLength(record: PauseRecord): PauseRecord {
   const slot = playForSlot(record);
   if (!slot || record.completedAt) return record;
   const chosen = record.playFor ?? getPreferences().playFor?.[slot] ?? DEFAULT_PLAY_FOR[slot];
-  return withPlayFor(record, canPlayLonger() ? chosen : 600);
+  // Signed out, the guest Calm Pause is 5 minutes (lib/guest-pause.ts).
+  if (!getAccount()) return withPlayFor(record, GUEST_PAUSE_SECONDS);
+  return withPlayFor(record, canPlayLonger() || isShortPlay(chosen) ? chosen : 600);
 }
 
 // Until it's stopped, the lock screen still needs an end: iPhones refuse
@@ -539,29 +543,38 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     live.current = { ...live.current, record: null, phase: "transition", playing: false, finished: false };
   }, [reset, stopAudio]);
 
-  // The funnel (lib/analytics.ts): each Pause once when it starts playing,
-  // and once when it reaches the check in. Which kind, never what was said.
+  // The funnel (lib/analytics.ts): each Pause once it has really played
+  // (10 seconds, the free-Pause rule, so opening one and leaving isn't
+  // counted), and once when it reaches the check in. Which kind, never
+  // what was said.
   const trackedRef = useRef<{ started: string | null; completed: string | null }>({ started: null, completed: null });
+  const playedEnough = elapsed >= FREE_PAUSE_COUNT_SECONDS;
   useEffect(() => {
     if (!record) return;
     const props = { kind: record.pauseType, centres: record.blocks?.length ?? 1, card: record.cardId ?? null };
-    if (phase === "playing" && trackedRef.current.started !== record.id) {
+    if (phase === "playing" && playedEnough && trackedRef.current.started !== record.id) {
       trackedRef.current.started = record.id;
       track("pause_started", props);
     }
-    if (phase === "checkin" && trackedRef.current.completed !== record.id) {
+    if (phase === "checkin" && trackedRef.current.started === record.id && trackedRef.current.completed !== record.id) {
       trackedRef.current.completed = record.id;
       track("pause_completed", props);
     }
-  }, [phase, record]);
+  }, [phase, record, playedEnough]);
 
-  // A free Sleep or Calm Pause is used once it has played 10 seconds
-  // (founder, 16 Dec 2026); it can still be finished. The server records it
+  // A free Pause is used once it has played 10 seconds (founder, 16 Dec
+  // 2026); it can still be finished. The server records it
   // (lib/trial.ts).
   const countedRef = useRef<string | null>(null);
   const pastCount = elapsed >= FREE_PAUSE_COUNT_SECONDS;
   useEffect(() => {
     if (!record || !pastCount || phase !== "playing" || countedRef.current === record.id) return;
+    // Signed out: the guest Calm Pause is used on this device (lib/guest-pause.ts).
+    if (!getAccount()) {
+      countedRef.current = record.id;
+      countGuestPause(record.id);
+      return;
+    }
     const kind = freeKindOf(record);
     if (!kind || !isFreePause(record) || freePauseCounted(record)) return;
     countedRef.current = record.id;
@@ -852,7 +865,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       const { record: current, elapsed: at, phase: now } = live.current;
       const slot = current ? playForSlot(current) : null;
       if (!current || !slot || (now !== "transition" && now !== "playing")) return;
-      if (playFor !== 600 && !canPlayLonger()) return;
+      if (!isShortPlay(playFor) && !canPlayLonger()) return;
+      if (!getAccount() && playFor !== GUEST_PAUSE_SECONDS) return;
       if (!stillFits(playFor, at)) return;
       haptic("tap");
       updatePreferences({ playFor: { ...getPreferences().playFor, [slot]: playFor } });
@@ -1241,7 +1255,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     stopIndex,
     stopStartsAt: stopPlaying?.startsAt ?? 0,
     stopSeconds: stopPlaying?.seconds ?? 0,
-    canChooseLength: Boolean(record && playForSlot(record)),
+    canChooseLength: Boolean(record && playForSlot(record) && getAccount()),
     choosePlayFor,
     pauseHz,
     targetHz,

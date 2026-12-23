@@ -188,7 +188,7 @@ test("the ends soon email goes 7 days and 1 day before, once each", { skip }, as
 
 const HOUR = 60 * 60 * 1000;
 
-test("new accounts: one free Sleep and one free Calm Pause, each used once it has played 10 seconds", { skip }, async () => {
+test("new accounts: any 2 free Pauses, each used once it has played 10 seconds", { skip }, async () => {
   const { users, store, make, closeMongo } = await setup();
   try {
     const id = await make();
@@ -198,43 +198,37 @@ test("new accounts: one free Sleep and one free Calm Pause, each used once it ha
     assert.equal(store.trialOpen(fresh.trial), true);
 
     const t0 = new Date();
-    const start = (pauseId, kind, at = t0) => store.startTrial(id, pauseId, "device-aaaaaaaa", at, kind);
+    // `kind` from the app is ignored since 23 Dec: the server picks the slot.
+    const start = (pauseId, at = t0, kind = null) => store.startTrial(id, pauseId, "device-aaaaaaaa", at, kind);
+    const count = (pauseId) => store.completeFreePause(id, pauseId);
 
-    // Anything but Sleep and Calm needs the Pass.
-    let result = await start("focus-1", null);
-    assert.equal(result.allowed, false);
-    assert.equal(result.reason, "not-free");
-    result = await start("focus-1", "focus");
-    assert.equal(result.reason, "not-free");
-
-    // Sleep: any Sleep Pause until one has played 10 seconds.
-    result = await start("sleep-a", "sleep");
+    // Any Pause takes the first slot; a second, before the first counts, takes the other.
+    let result = await start("focus-1", t0, "focus");
     assert.equal(result.allowed, true);
-    assert.equal(result.pass.trial.free.sleep.pauseId, "sleep-a");
-    result = await start("sleep-b", "sleep", new Date(t0.getTime() + 60_000));
-    assert.equal(result.allowed, true, "swapped before it counted");
-    let pass = await store.countFreePause(id, "sleep", "sleep-a");
-    assert.equal(pass.trial.free.sleep.countedAt, null, "only the current free Sleep Pause counts");
-    pass = await store.countFreePause(id, "sleep", "sleep-b");
+    assert.equal(result.pass.trial.free.sleep.pauseId, "focus-1");
+    result = await start("reset-1");
+    assert.equal(result.allowed, true);
+    assert.equal(result.pass.trial.free.calm.pauseId, "reset-1");
+    let pass = await count("focus-1");
     assert.ok(pass.trial.free.sleep.countedAt);
-    assert.equal(store.trialOpen(pass.trial), true, "Calm is still free");
+    assert.equal(pass.trial.free.calm.countedAt, null);
+    assert.equal(store.trialOpen(pass.trial), true, "one is still free");
 
-    // The counted one may be finished (same Pause, within 24 hours); no other Sleep Pause.
-    assert.equal((await start("sleep-b", "sleep", new Date(t0.getTime() + 2 * HOUR))).allowed, true);
-    result = await start("sleep-c", "sleep");
-    assert.equal(result.allowed, false);
-    assert.equal(result.reason, "used");
-    assert.equal((await start("sleep-b", "sleep", new Date(t0.getTime() + 25 * HOUR))).allowed, false);
+    // The counted one may be finished (same Pause, within 24 hours).
+    assert.equal((await start("focus-1", new Date(t0.getTime() + 2 * HOUR))).allowed, true);
+    assert.equal((await start("focus-1", new Date(t0.getTime() + 25 * HOUR))).allowed, false);
 
-    // Calm, then both are used.
-    assert.equal((await start("calm-a", "calm")).allowed, true);
-    pass = await store.countFreePause(id, "calm", "calm-a");
+    // Not counted yet, the second slot goes to whichever Pause plays next.
+    result = await start("practice-1");
+    assert.equal(result.allowed, true);
+    assert.equal(result.pass.trial.free.calm.pauseId, "practice-1", "swapped before it counted");
+    pass = await count("reset-1");
+    assert.equal(pass.trial.free.calm.countedAt, null, "only the current one counts");
+    pass = await count("practice-1");
     assert.ok(pass.trial.completedAt);
     assert.equal(store.trialOpen(pass.trial), false);
-    result = await start("calm-b", "calm");
-    assert.equal(result.reason, "used");
-    result = await start("focus-2", null);
-    assert.equal(result.reason, "used", "with the trial over, the Pass is the answer for everything");
+    result = await start("calm-b");
+    assert.equal(result.reason, "used", "with both used, the Pass is the answer for everything");
 
     // Before 16 Dec: one free Pause listened to the end means both are used.
     const legacy = await make({ freePause: { pauseId: "old", startedAt: t0, attempts: 1, completedAt: t0 } });
@@ -256,13 +250,18 @@ test("a free Pause can't be counted twice or claimed twice by parallel requests"
   const { users, store, make, closeMongo } = await setup();
   try {
     const id = await make();
-    await Promise.all(["a", "b", "c", "d"].map((p) => store.startTrial(id, p, "device-race-01", new Date(), p < "c" ? "sleep" : "calm")));
+    // Four at once: never more than the two slots, each held by one Pause.
+    await Promise.all(["a", "b", "c", "d"].map((p) => store.startTrial(id, p, "device-race-01", new Date(), null)));
     const kinds = (await users.findOne({ _id: id })).freeKinds;
-    assert.ok(kinds.sleep && kinds.calm);
+    assert.ok(kinds.sleep, "a slot is held");
     assert.equal(await (await import("../src/mongo.ts")).getDb().then((db) => db.collection("free_pause_claims").countDocuments({ userId: id })), 1, "one claim");
-    const pauseId = kinds.sleep.pauseId;
-    await Promise.all([store.countFreePause(id, "sleep", pauseId), store.countFreePause(id, "sleep", pauseId)]);
-    const after = await store.startTrial(id, pauseId === "a" ? "b" : "a", "device-race-01", new Date(), "sleep");
+    await Promise.all([store.countFreePause(id, "sleep", kinds.sleep.pauseId), store.countFreePause(id, "sleep", kinds.sleep.pauseId)]);
+    // The second, also from two requests at once: one of them gets it, then it's counted once.
+    const pair = await Promise.all(["e", "f"].map((p) => store.startTrial(id, p, "device-race-01", new Date(), null)));
+    assert.ok(pair.some((r) => r.allowed));
+    const calm = (await users.findOne({ _id: id })).freeKinds.calm;
+    await Promise.all([store.countFreePause(id, "calm", calm.pauseId), store.countFreePause(id, "calm", calm.pauseId)]);
+    const after = await store.startTrial(id, "g", "device-race-01", new Date(), null);
     assert.equal(after.reason, "used");
   } finally {
     await closeMongo();

@@ -19,6 +19,8 @@ import { createPauseRecord } from "@/lib/pause-storage";
 import { EXPAND, expandName, markPageTransition } from "@/lib/view-transition";
 import { usePauseMarks } from "@/lib/trial";
 import { PauseMarkBadge } from "@/components/pause-mark-badge";
+import { StreakCard } from "@/components/streak-card";
+import { HomeOffer, useTileLength } from "@/components/home-offer";
 
 // The server render (and the first client paint) use the six shipped cards
 // so hydration matches; the admin-managed list from the content store is
@@ -38,6 +40,7 @@ export function PauseHomeScreen() {
   // On the trial: Sleep and Calm say Free, the rest show greyed with a lock
   // (they open the Pass from the player).
   const markOf = usePauseMarks();
+  const lengthOf = useTileLength();
 
   useEffect(() => {
     const load = () => setCards(getVisibleCards());
@@ -75,6 +78,7 @@ export function PauseHomeScreen() {
               <p className="mt-2 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
                 Choose a Pause to feel better.
               </p>
+              <HomeOffer />
             </div>
           </header>
         </StaggerItem>
@@ -91,7 +95,7 @@ export function PauseHomeScreen() {
                   disabled={startingId !== null && !isStarting}
                   aria-busy={isStarting || undefined}
                   onClick={() => handleRightNow(card)}
-                  aria-label={mark === "locked" ? `${card.label}, in the Pass` : mark === "free" ? `${card.label}, free` : undefined}
+                  aria-label={`${card.label}, ${lengthOf(card.id)}${mark === "locked" ? ", with the Pass" : mark === "free" ? ", free" : ""}`}
                   data-mark={mark ?? undefined}
                   className="ds-card ds-card-lift ds-tap outcome-tile relative flex min-h-[7.6rem] flex-col items-center justify-center gap-1.5 px-1.5 py-3.5 text-center"
                   style={{
@@ -120,11 +124,18 @@ export function PauseHomeScreen() {
                       {isStarting ? "Starting" : card.subtitle}
                     </span>
                   ) : null}
+                  <span className="text-[0.7rem] font-semibold leading-tight" style={{ color: "var(--ds-text-muted)" }} aria-hidden="true">
+                    {lengthOf(card.id)}
+                  </span>
                 </button>
                 </ViewTransition>
               );
             })}
           </section>
+        </StaggerItem>
+
+        <StaggerItem>
+          <StreakCard />
         </StaggerItem>
 
         <StaggerItem>

@@ -58,9 +58,17 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Sound files from a retired folder (the ready-made mixes moved to
-// /audio/mixes-v2/ with a steady tone, 21 Dec 2026): nothing plays them now.
-const RETIRED_SOUNDS = ["/audio/mixes/"];
+// Sound files nothing plays now: the old mixes folder (moved to
+// /audio/mixes-v2/ with a steady tone, 21 Dec 2026), and Binaural,
+// Mindspace, Bilateral calm and the tuned Piano (taken out 23 Dec 2026).
+const RETIRED_SOUNDS = [
+  "/audio/mixes/",
+  "/audio/mixes-v2/binaural-focus_",
+  "/audio/mixes-v2/mindspace_",
+  "/audio/mixes-v2/bilateral-calm_",
+  "/audio/mixes-v2/tuned-piano_",
+  ...[396, 417, 528, 639, 741, 852, 963].map((hz) => `/audio/chakras/${hz}/piano_`),
+];
 const dropRetiredSounds = async () => {
   const cache = await caches.open(AUDIO_CACHE);
   const keys = await cache.keys();
@@ -273,7 +281,7 @@ self.addEventListener("notificationclick", (event) => {
   // removes the mark from the address at once.
   const target = new URL(event.notification.data?.url || "/practice", self.location.origin);
   target.searchParams.set("from", "notification");
-  target.searchParams.set("kind", (event.notification.tag || "").startsWith("practice-") ? "practice" : event.notification.tag === "innerpause-test" ? "test" : "other");
+  target.searchParams.set("kind", (event.notification.tag || "").startsWith("practice-") ? "practice" : (event.notification.tag || "").startsWith("calm-") ? "calm" : event.notification.tag === "innerpause-test" ? "test" : "other");
   const destination = target.href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {

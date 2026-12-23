@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useState, ViewTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { FREE_PAUSE_KINDS, freeKindPlayable, TRIAL_DAYS, type FreePauseKind } from "@inner-pause/shared";
+import { TRIAL_DAYS } from "@inner-pause/shared";
+import { guestPauseUsed } from "@/lib/guest-pause";
 
+import { StreakLine } from "@/components/streak-card";
 import { BreathCountdown, BreathingGuide, breathVisual, countVisual, ThoughtCard, useBreathCount } from "@/components/breathing-guide";
 import { HelplineCard } from "@/components/helpline-card";
+import { DailyCalmAsk } from "@/components/daily-calm-ask";
 import { getPreferences, updatePreferences } from "@/lib/preferences-store";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { BeforePauseHelps, NowHealing } from "@/components/pause-helps";
@@ -23,12 +26,12 @@ import { createTellEntry, linkTellEntryToMoment, linkTellEntryToPause, NOT_ROUTE
 import { createMomentRecord, listMomentRecords, updateMomentRecord, type MomentRecord } from "@/lib/moment-storage";
 import { computeInitialReturnToMeState } from "@/lib/return-to-me";
 import { resumeAt } from "@/lib/listening";
-import { completePauseRecord, createPauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, type PauseFeedback } from "@/lib/pause-storage";
+import { getAccount } from "@/lib/account-store";
+import { completePauseRecord, createPauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, feedbackOfFeeling, type Feeling, type PauseFeedback } from "@/lib/pause-storage";
 import { MOMENT_EXTRA_SECONDS } from "@/lib/big-moment-engine";
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
-import { buildJourney } from "@/lib/breath-journey";
+import { buildJourney, journeySchedule } from "@/lib/breath-journey";
 import { useVoiceGuidance, VOICE_READY, type VoiceGender } from "@/lib/voice-guidance";
-import { buildLongVoiceSchedule, buildVoiceSchedule, ownLines } from "@/lib/voice-schedule";
 import { isOpen, lengthLabel, PLAY_FOR_OPTIONS, SHORT_PLAY_SECONDS, totalSeconds } from "@/lib/play-for";
 import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
@@ -180,9 +183,9 @@ export function PausePlayerScreen() {
   const builtInSound = builtIn ? findBuiltInSound(session.builtInSoundId ?? record?.builtInSoundId) : undefined;
 
   // The guided journey (lib/breath-journey.ts): the Pause's own words are
-  // what it says while resting, so there's one voice, not two. Spoken as
-  // well as shown, with the voice saying only a few of them: a welcome, a
-  // line every 2 minutes, a goodbye (lib/voice-schedule.ts).
+  // what it says while resting, so there's one voice, not two. With the
+  // guided voice on, a soft voice reads each line as it appears, and the
+  // written lines step back, so it can be followed with eyes closed.
   // A longer Pause is guided for its first 10 minutes, then left to the music.
   const cues = record?.playbackCues;
   const long = Boolean(record && session.canChooseLength && totalSeconds(record) > SHORT_PLAY_SECONDS);
@@ -191,7 +194,7 @@ export function PausePlayerScreen() {
     () => (cues ? buildJourney(guidedSeconds, cues.slice(0, -1).map((cue) => cue.lines[0]).filter(Boolean), { staysResting: long }) : []),
     [cues, guidedSeconds, long],
   );
-  const voiceSchedule = useMemo(() => (cues ? (long ? buildLongVoiceSchedule(guidedSeconds, ownLines(cues)) : buildVoiceSchedule(guidedSeconds, ownLines(cues))) : []), [cues, guidedSeconds, long]);
+  const voiceSchedule = useMemo(() => journeySchedule(journey), [journey]);
   const [voiceOn, setVoiceOn] = useState(true);
   const [voiceGender, setVoiceGender] = useState<VoiceGender>("female");
   useEffect(() => {
@@ -294,11 +297,16 @@ ${text}` : text });
     router.replace(`/pause/player?session=${next.id}`);
   };
 
-  const handleTopChoice = (feedback: PauseFeedback) => {
+  const handleTopChoice = (feedback: PauseFeedback, feeling?: Feeling) => {
     if (!record) return;
     haptic("success");
     saveNote();
-    completePauseRecord(record.id, feedback);
+    completePauseRecord(record.id, feedback, feeling);
+    // Signed out (the guest Calm Pause): on to sign up, for two more free.
+    if (!getAccount()) {
+      finalizeAndLeave(feedback === "better" ? "Good to hear that." : "Thank you for telling us.", "/auth?mode=signup&from=guest&redirectTo=%2F");
+      return;
+    }
     // The last free Pause of the trial: on to what comes next (install,
     // then the Pass).
     if (freePauseId === record.id && freeTrialUsedUp()) {
@@ -335,6 +343,10 @@ ${text}` : text });
     saveNote();
     completePauseRecord(record.id, undefined);
     session.finish();
+    if (!getAccount()) {
+      leaveTo("/auth?mode=signup&from=guest&redirectTo=%2F");
+      return;
+    }
     leaveTo(freePauseId === record.id && freeTrialUsedUp() ? "/first-pause-done" : (record.returnTo ?? "/"));
   };
 
@@ -405,7 +417,7 @@ ${text}` : text });
   if (locked) {
     return (
       <PlayerFrame from={from}>
-        <TrialGate need={locked} reason={refusal} kind={freeKindOf(getPauseRecord(sessionId ?? ""))} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
+        <TrialGate need={locked} reason={refusal} sessionId={sessionId ?? ""} onBack={() => leaveTo(session.backTo)} onPass={() => leaveTo("/profile/pass")} />
       </PlayerFrame>
     );
   }
@@ -474,7 +486,7 @@ ${text}` : text });
           {stops && phase !== "checkin" ? <StopDots stops={stops} current={session.stopIndex} /> : null}
           {freePauseId === record.id && phase !== "checkin" ? (
             <p className="ds-caption mt-1 font-semibold" style={{ color: "#C4B5FD" }}>
-              Your free {freeKindOf(record) === "sleep" ? "Sleep" : "Calm"} Pause
+              {getAccount() ? `Free Pause ${freeKindOf(record) === "calm" ? 2 : 1} of 2` : "Your free 5-minute Pause"}
             </p>
           ) : null}
         </div>
@@ -573,7 +585,7 @@ ${text}` : text });
             </div>
           </div>
 
-          {breathCount ? <BreathCountdown count={breathCount} /> : <BreathingGuide journey={journey} elapsed={elapsed} playing={playing} />}
+          {breathCount ? <BreathCountdown count={breathCount} /> : <BreathingGuide journey={journey} elapsed={elapsed} playing={playing} listening={VOICE_READY && voiceOn && !muted} />}
 
           <p className="ds-caption ds-num" style={{ color: "var(--ds-on-navy-muted)" }}>
             {open ? `${formatTime(elapsed)} · plays until you stop` : `${formatTime(elapsed)} · ${formatTime(Math.max(0, record.durationSeconds - elapsed))} left`}
@@ -653,8 +665,8 @@ ${text}` : text });
               {breathingExercise ? "Back to the guide" : "Breathing exercise · 4 in, 6 out"}
             </PillButton>
             {VOICE_READY && !breathingExercise ? (
-              <PillButton onClick={toggleVoice} pressed={voiceOn} label={voiceOn ? "Voice guidance on. Tap to turn it off" : "Voice guidance off. Tap to turn it on"}>
-                {voiceOn ? "Voice on" : "Voice off"}
+              <PillButton onClick={toggleVoice} pressed={voiceOn} label={voiceOn ? "Guided voice on. Tap to turn it off" : "Guided voice off. Tap to turn it on"}>
+                {voiceOn ? "Guided voice on" : "Guided voice off"}
               </PillButton>
             ) : null}
             {VOICE_READY && !breathingExercise && voiceOn ? (
@@ -684,7 +696,7 @@ ${text}` : text });
 
           {/* No gap of its own: the thought card folds away between thoughts. */}
           <div className="-mt-5 flex w-full justify-center">
-            <ThoughtCard journey={journey} elapsed={elapsed} playing={playing && !breathCount} />
+            <ThoughtCard journey={journey} elapsed={elapsed} playing={playing && !breathCount} listening={VOICE_READY && voiceOn && !muted} />
           </div>
 
           <WhyThisPausePanel
@@ -734,16 +746,10 @@ ${text}` : text });
                   <IconCheck className="h-4 w-4" />
                   {open || long || endedEarly ? `You listened for ${elapsed < 60 ? "less than 1 min" : lengthLabel(elapsed)}` : `${Math.max(1, Math.round(record.durationSeconds / 60))} minute Pause`}
                 </p>
+                <StreakLine />
               </div>
               <div className="w-full space-y-3">
-                <p className="text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>
-                  How do you feel now?
-                </p>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <CheckinButton label="Better" onClick={() => handleTopChoice("better")} />
-                  <CheckinButton label="Same" onClick={() => handleTopChoice("same")} />
-                  <CheckinButton label="Not better" onClick={() => handleTopChoice("not-better")} />
-                </div>
+                <FeelingSlider onDone={(feeling) => handleTopChoice(feedbackOfFeeling(feeling), feeling)} />
               </div>
               {momentMode ? (
                 <button
@@ -795,6 +801,7 @@ ${text}` : text });
               >
                 Skip for now
               </button>
+              {!momentMode ? <DailyCalmAsk /> : null}
             </div>
           ) : checkinStage === "same-options" ? (
             <div className="ds-settle w-full max-w-[20rem] space-y-4">
@@ -948,15 +955,12 @@ function TrialConfirm({ onStart, onBack }: { onStart: () => Promise<boolean>; on
 function TrialGate({
   need,
   reason,
-  kind,
   sessionId,
   onBack,
   onPass,
 }: {
   need: Exclude<PauseAccess, "ok">;
   reason?: TrialRefusal;
-  /** The Pause's free kind (Sleep, Calm), or null for one that needs the Pass. */
-  kind: FreePauseKind | null;
   sessionId: string;
   onBack: () => void;
   onPass: () => void;
@@ -964,8 +968,6 @@ function TrialGate({
   const offer = usePassOffer();
   const trial = getTrial();
   const days = trial.kind === "days";
-  const stillFree = FREE_PAUSE_KINDS.filter((item) => freeKindPlayable(trial, item));
-  const kindName = (item: FreePauseKind) => (item === "sleep" ? "Sleep" : "Calm");
   const router = useRouter();
   useEffect(() => {
     if (need === "pass") track("trial_ended_gate");
@@ -984,9 +986,9 @@ function TrialGate({
         <HarmonyFormVisual playing={false} dark className="ds-breathe w-[min(44vw,11rem)] opacity-80" />
         {need === "sign-in" ? (
           <>
-            <h1 className="mt-8 text-xl font-semibold">{kind ? `Your ${kindName(kind)} Pause is free` : "Sign in to play this Pause"}</h1>
+            <h1 className="mt-8 text-xl font-semibold">Sign up for 2 free Pauses</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              Create an account to begin. A new account gets one Sleep and one Calm Pause free, and everything you save stays in it.
+              {guestPauseUsed() ? "You’ve heard your free Calm Pause. " : ""}A new account gets any 2 Pauses free, and everything you save stays in it.
             </p>
             <NavyButton onClick={signIn} className="mt-8 px-8">
               Create account to begin
@@ -994,18 +996,14 @@ function TrialGate({
           </>
         ) : (
           <>
-            <h1 className="mt-8 text-xl font-semibold">{!days && stillFree.length && !kind ? "This Pause is in the Pass" : "Want to continue?"}</h1>
+            <h1 className="mt-8 text-xl font-semibold">Want to continue?</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
               {days
                 ? `Your ${TRIAL_DAYS} free days are over.`
                 : reason === "device" || reason === "email"
                   ? "A free trial was already used on this device or email."
-                  : kind && !stillFree.includes(kind)
-                    ? `You’ve had your free ${kindName(kind)} Pause.${stillFree.length ? ` Your free ${stillFree.map(kindName).join(" and ")} Pause is still waiting on Home.` : ""}`
-                    : stillFree.length
-                      ? `The trial includes one ${stillFree.map(kindName).join(" and one ")} Pause.`
-                      : "You’ve had your free Sleep and Calm Pauses."}{" "}
-              The Inner Pause Pass opens every Pause for a year.
+                  : "You’ve had your 2 free Pauses."}{" "}
+              The Inner Pause Pass opens every Pause for a year{offer.priceInr < offer.listPriceInr ? `, now at ${Math.round((1 - offer.priceInr / offer.listPriceInr) * 100)}% off` : ""}.
             </p>
             <p className="mt-4 text-base">
               {offer.priceInr < offer.listPriceInr ? (
@@ -1028,6 +1026,57 @@ function TrialGate({
         )}
         <button type="button" onClick={onBack} className="ds-tap mt-3 min-h-11 px-4 text-sm font-medium underline underline-offset-4" style={{ color: "var(--ds-on-navy-muted)" }}>
           Not now
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const FEELING_WORDS: Record<Feeling, string> = { 1: "Worse", 2: "A little low", 3: "About the same", 4: "A little better", 5: "Much better" };
+
+/** The check-in: how they feel now, 1 to 5 on a slider, then Done. */
+function FeelingSlider({ onDone }: { onDone: (feeling: Feeling) => void }) {
+  const [feeling, setFeeling] = useState<Feeling>(3);
+  return (
+    <div className="w-full">
+      <label htmlFor="feeling" className="block text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>
+        How do you feel now?
+      </label>
+      <p className="mt-3 text-[1.6rem] font-semibold leading-none" aria-hidden="true">
+        {feeling}
+        <span className="text-base font-medium" style={{ color: "var(--ds-on-navy-muted)" }}>
+          {" "}/ 5
+        </span>
+      </p>
+      <p className="mt-1 text-sm font-medium" style={{ color: "#C4B5FD" }} aria-hidden="true">
+        {FEELING_WORDS[feeling]}
+      </p>
+      <input
+        id="feeling"
+        type="range"
+        min={1}
+        max={5}
+        step={1}
+        value={feeling}
+        aria-valuetext={`${feeling} of 5, ${FEELING_WORDS[feeling]}`}
+        onChange={(event) => {
+          haptic("tap");
+          setFeeling(Number(event.target.value) as Feeling);
+        }}
+        className="feeling-slider mt-4 w-full"
+      />
+      <div className="mt-1 flex justify-between text-xs" style={{ color: "var(--ds-on-navy-muted)" }} aria-hidden="true">
+        <span>1 · Worse</span>
+        <span>5 · Much better</span>
+      </div>
+      <div className="mt-5">
+        <button
+          type="button"
+          onClick={() => onDone(feeling)}
+          className="ds-tap min-h-12 w-full rounded-full px-4 text-sm font-semibold"
+          style={{ background: "#C4B5FD", color: "#1D1B4C" }}
+        >
+          Done
         </button>
       </div>
     </div>

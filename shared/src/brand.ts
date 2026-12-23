@@ -27,7 +27,12 @@ export const PASS_DURATION_DAYS = 365;
  * promised: TRIAL_DAYS days of everything from their first Pause.
  */
 export const TRIAL_DAYS = 3;
-/** The trial (16 Dec 2026): one Sleep and one Calm Pause, each counted once it has played this long. */
+/**
+ * The trial: two free Pauses, each counted once it has played this long.
+ * From 16 Dec 2026 they were one Sleep and one Calm; since 23 Dec they're
+ * any two Pauses. The two slots keep their first names ("sleep" is the
+ * first, "calm" the second), so accounts that used one keep it used.
+ */
 export const FREE_PAUSE_KINDS = ["sleep", "calm"] as const;
 export type FreePauseKind = (typeof FREE_PAUSE_KINDS)[number];
 export const FREE_PAUSES = FREE_PAUSE_KINDS.length;
@@ -86,6 +91,24 @@ export function freeKindPlayable(trial: TrialState, kind: FreePauseKind, pauseId
   if (!state?.countedAt) return true;
   return state.pauseId === pauseId && Date.parse(state.startedAt) + FREE_PAUSE_RETRY_HOURS * 60 * 60 * 1000 > now;
 }
+
+/**
+ * Which free slot a Pause would use: the one it already holds, else an
+ * unused one, else one started but not counted yet (it's swapped for this
+ * Pause). Null when both are counted, or the trial isn't the free-Pause kind.
+ */
+export function freeSlotFor(trial: TrialState, pauseId: string | null = null): FreePauseKind | null {
+  if (trial.kind !== "pause" || trial.blocked || (trial.completedAt && !trial.free)) return null;
+  const free = trial.free ?? {};
+  if (pauseId) {
+    const held = FREE_PAUSE_KINDS.find((kind) => free[kind]?.pauseId === pauseId);
+    if (held) return held;
+  }
+  return FREE_PAUSE_KINDS.find((kind) => !free[kind]) ?? FREE_PAUSE_KINDS.find((kind) => !free[kind]?.countedAt) ?? null;
+}
+
+/** Signed out, only a 5-minute Calm Pause plays (once on a device), to hear it before signing up. */
+export const GUEST_PAUSE_SECONDS = 300;
 
 /** A signed-in user's Pass, as the server reports it. */
 export interface PassState {

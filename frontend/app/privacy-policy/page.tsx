@@ -61,7 +61,7 @@ const sections: LegalSection[] = [
           of this runs; you can change your answer any time in You → Data &amp; Privacy.
         </li>
         <li>
-          <strong>Your free Pauses</strong>: every new account gets one free Sleep and one free Calm Pause. So that it&apos;s one per person, we keep a scrambled
+          <strong>Your free Pauses</strong>: every new account gets any 2 Pauses free. So that it&apos;s one per person, we keep a scrambled
           (hashed) form of your email address and a random id for your device. Neither can be turned back into your email or device.
         </li>
         <li>

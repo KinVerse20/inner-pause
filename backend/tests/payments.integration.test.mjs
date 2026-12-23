@@ -32,6 +32,13 @@ async function standInRazorpay() {
         response.end(JSON.stringify({ id: `order_test${count}`, amount: order.amount, currency: order.currency }));
         return;
       }
+      const refund = request.method === "POST" && request.url?.match(/^\/v1\/payments\/([^/]+)\/refund$/);
+      if (refund) {
+        const ok = refund[1] !== "pay_fail";
+        response.writeHead(ok ? 200 : 400, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(ok ? { id: `rfnd_${refund[1]}`, amount: JSON.parse(body).amount } : { error: { description: "The payment can't be refunded." } }));
+        return;
+      }
       response.writeHead(404).end();
     });
   });
@@ -52,7 +59,7 @@ async function setup() {
   const { createSessionToken } = await import("../src/auth/session.ts");
   const { createApp } = await import("../src/app.ts");
   const db = await getDb();
-  for (const name of ["users", "pass_orders", "bug_reports", "pass_grants", "admin_changes", "free_pause_claims", "auth_handoffs", "settings"]) await db.collection(name).deleteMany({});
+  for (const name of ["users", "pass_orders", "bug_reports", "pass_grants", "admin_changes", "free_pause_claims", "auth_handoffs", "settings", "refund_requests"]) await db.collection(name).deleteMany({});
   const users = await usersCollection();
   const make = async (email) => {
     const { insertedId } = await users.insertOne({ email, passwordHash: "x", fullName: email.split("@")[0], phone: "", createdAt: new Date(), updatedAt: new Date() });
@@ -144,30 +151,26 @@ test("the trial through the API: older accounts get 3 days from the first Pause,
   }
 });
 
-test("the free Pauses through the API: Sleep and Calm once each, counted at 10 seconds, then 402", { skip }, async () => {
+test("the free Pauses through the API: any 2 Pauses, counted at 10 seconds, then 402", { skip }, async () => {
   const { app, make, done } = await setup();
   try {
     const user = await make("free@example.com");
-    const start = (pauseId, kind, deviceId = "device-api-0001") => app.request("/api/pass/trial", json(user.cookie, { pauseId, kind, deviceId }));
-    const count = (pauseId, kind) => app.request("/api/pass/trial/count", json(user.cookie, { pauseId, kind }));
-    const focus = await start("focus-1", "focus");
-    assert.equal(focus.status, 402);
-    assert.equal((await focus.json()).reason, "not-free");
-
-    const first = await start("sleep-1", "sleep");
+    const start = (pauseId, kind = null, deviceId = "device-api-0001") => app.request("/api/pass/trial", json(user.cookie, { pauseId, kind, deviceId }));
+    const count = (pauseId, kind = "anything") => app.request("/api/pass/trial/count", json(user.cookie, { pauseId, kind }));
+    // Any Pause is one of the two (what an older app sends as kind is ignored).
+    const first = await start("focus-1", "focus");
     assert.equal(first.status, 200);
     const { pass } = await first.json();
-    assert.equal(pass.trial.free.sleep.pauseId, "sleep-1");
-    assert.equal((await count("sleep-1", "sleep")).status, 200);
-    assert.equal((await start("sleep-1", "sleep")).status, 200, "the same Pause, to finish it");
-    const second = await start("sleep-2", "sleep");
-    assert.equal(second.status, 402);
-    assert.equal((await second.json()).reason, "used");
+    assert.equal(pass.trial.free.sleep.pauseId, "focus-1");
+    assert.equal((await count("focus-1")).status, 200);
+    assert.equal((await start("focus-1")).status, 200, "the same Pause, to finish it");
 
-    assert.equal((await start("calm-1", "calm")).status, 200);
-    const counted = await count("calm-1", "calm");
+    assert.equal((await start("practice-1", "sleep")).status, 200, "the second free one");
+    const counted = await count("practice-1", "calm");
     assert.ok((await counted.json()).pass.trial.completedAt);
-    assert.equal((await count("calm-1", "nope")).status, 400);
+    const third = await start("reset-1");
+    assert.equal(third.status, 402);
+    assert.equal((await third.json()).reason, "used");
 
     // Signed out: 401. A second account on the same device: refused.
     assert.equal((await app.request("/api/pass/trial", json("", { pauseId: "x", kind: "calm" }))).status, 401);
@@ -395,6 +398,74 @@ test("admin pricing: only an admin changes it, it's checked, and orders use it",
 
     // Back to the launch offer for the other tests.
     assert.equal((await put(admin.cookie, { priceInr: 1000, listPriceInr: 2000 })).status, 200);
+  } finally {
+    await done();
+  }
+});
+
+test("refunds: ask within 14 days with a reason, the admin refunds through Razorpay (once) or declines", { skip }, async () => {
+  const { app, db, users, make, done } = await setup();
+  try {
+    const founder = await make("founder@example.com");
+    const asha = await make("refund-asha@example.com");
+    const get = (cookie) => app.request("/api/pass/refund", { headers: { Cookie: cookie } });
+    const ask = (cookie, body) => app.request("/api/pass/refund", json(cookie, body));
+
+    // Nothing paid: no refund to ask for.
+    assert.equal((await (await get(asha.cookie)).json()).payment, null);
+    assert.equal((await ask(asha.cookie, { reason: "didnt-help" })).status, 404);
+
+    const paidAt = new Date(Date.now() - 3 * DAY);
+    await db.collection("pass_orders").insertOne({ _id: "order_r1", userId: asha.id.toString(), amount: 100000, currency: "INR", status: "paid", paymentId: "pay_r1", createdAt: paidAt, paidAt });
+    await users.updateOne({ _id: asha.id }, { $set: { passExpiresAt: new Date(Date.now() + 360 * DAY) } });
+    let info = await (await get(asha.cookie)).json();
+    assert.equal(info.eligible, true);
+    assert.equal(info.days, 14);
+    assert.ok(info.reasons.length >= 4);
+    assert.equal(JSON.stringify(info).includes("founder@"), false, "who it goes to is never shown");
+
+    assert.equal((await ask(asha.cookie, { reason: "nope" })).status, 400);
+    assert.equal((await ask(asha.cookie, { reason: "other" })).status, 400, "Something else needs a few words");
+    const asked = await Promise.all([ask(asha.cookie, { reason: "didnt-help", details: "Not for me" }), ask(asha.cookie, { reason: "didnt-help", details: "Not for me" })]);
+    assert.deepEqual(asked.map((r) => r.status).sort(), [201, 409], "one request per payment");
+    info = await (await get(asha.cookie)).json();
+    assert.equal(info.eligible, false);
+    assert.equal(info.request.status, "pending");
+
+    // Admin only.
+    assert.equal((await app.request("/api/admin/refunds", { headers: { Cookie: asha.cookie } })).status, 404);
+    const list = await (await app.request("/api/admin/refunds", { headers: { Cookie: founder.cookie } })).json();
+    assert.equal(list.requests.length, 1);
+    assert.equal(list.requests[0].details, "Not for me");
+    const id = list.requests[0].id;
+    assert.equal((await app.request(`/api/admin/refunds/${id}/decline`, json(founder.cookie, {}))).status, 400, "a reason for the user");
+
+    // Refund: twice at once still pays once; the Pass ends.
+    const refunds = await Promise.all([1, 2].map(() => app.request(`/api/admin/refunds/${id}/refund`, json(founder.cookie, {}))));
+    assert.deepEqual(refunds.map((r) => r.status).sort(), [200, 409]);
+    const saved = await db.collection("refund_requests").findOne({});
+    assert.equal(saved.status, "refunded");
+    assert.equal(saved.razorpayRefundId, "rfnd_pay_r1");
+    assert.ok((await users.findOne({ _id: asha.id })).passExpiresAt.getTime() <= Date.now());
+    assert.equal((await (await get(asha.cookie)).json()).request.status, "refunded");
+
+    // Razorpay refuses: the request stays waiting, to try again.
+    const ravi = await make("refund-ravi@example.com");
+    await db.collection("pass_orders").insertOne({ _id: "order_r2", userId: ravi.id.toString(), amount: 100000, currency: "INR", status: "paid", paymentId: "pay_fail", createdAt: paidAt, paidAt });
+    assert.equal((await ask(ravi.cookie, { reason: "too-expensive" })).status, 201);
+    const raviId = (await db.collection("refund_requests").findOne({ paymentId: "pay_fail" }))._id.toString();
+    assert.equal((await app.request(`/api/admin/refunds/${raviId}/refund`, json(founder.cookie, {}))).status, 502);
+    assert.equal((await db.collection("refund_requests").findOne({ paymentId: "pay_fail" })).status, "pending");
+    const declined = await app.request(`/api/admin/refunds/${raviId}/decline`, json(founder.cookie, { note: "Please write to us." }));
+    assert.equal(declined.status, 200);
+    assert.equal((await (await get(ravi.cookie)).json()).request.note, "Please write to us.");
+
+    // After 14 days: not eligible.
+    const old = await make("refund-old@example.com");
+    const longAgo = new Date(Date.now() - 15 * DAY);
+    await db.collection("pass_orders").insertOne({ _id: "order_r3", userId: old.id.toString(), amount: 100000, currency: "INR", status: "paid", paymentId: "pay_r3", createdAt: longAgo, paidAt: longAgo });
+    assert.equal((await (await get(old.cookie)).json()).eligible, false);
+    assert.equal((await ask(old.cookie, { reason: "didnt-help" })).status, 409);
   } finally {
     await done();
   }
