@@ -67,6 +67,8 @@ const RETIRED_SOUNDS = [
   "/audio/mixes-v2/mindspace_",
   "/audio/mixes-v2/bilateral-calm_",
   "/audio/mixes-v2/tuned-piano_",
+  // The old male voice (Matthew), replaced by a calmer one (Gregory), 23 Dec 2026.
+  "/audio/voice/matthew/",
   ...[396, 417, 528, 639, 741, 852, 963].map((hz) => `/audio/chakras/${hz}/piano_`),
 ];
 const dropRetiredSounds = async () => {

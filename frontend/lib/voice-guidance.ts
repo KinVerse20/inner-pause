@@ -9,7 +9,7 @@ import { LATE_SECONDS, lateAllowed, lineDue, type SpokenLine } from "@/lib/voice
 
 // The guided voice (founder, 23 Dec 2026): a soft voice reads the guide
 // aloud as it appears (journeySchedule in lib/breath-journey.ts), so a Pause
-// can be followed with eyes closed. A female (Amy) or male (Matthew) voice,
+// can be followed with eyes closed. A female (Amy) or male (Gregory) voice,
 // on or off, from the player or Preferences. Clips are made ahead
 // (scripts/make-voice-guidance.ts) and played by a player of their own, an
 // ordinary audio element, so the voice carries on with the phone locked

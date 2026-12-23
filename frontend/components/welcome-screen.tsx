@@ -96,7 +96,7 @@ const FEATURES: Feature[] = [
     eyebrow: "Moments",
     title: "Help for big moments",
     body: "Before, during and after the big moments in life, let out what's going on, then take a Pause made for exactly that moment.",
-    points: ["A box to write or say what you're feeling, kept in your journal", "Coming up (5 minutes): an interview, an exam, a big decision, with a reminder before it", "Happening now (3 minutes): an argument, a racing mind, anger rising", "Just happened (7 minutes): a fight, a mistake, hard news. Need longer? Add 5 more minutes"],
+    points: ["A box to write or say what you're feeling, kept in your journal", "Coming up (5 minutes): an interview, an exam, a big decision, with a reminder before it", "Happening now (3 minutes): an argument, a racing mind, anger rising", "Just happened (7 minutes): a fight, a mistake, hard news"],
     image: "/landing/app-moments.webp",
     alt: "The Moments screen: Coming up, Happening now and Just happened",
   },

@@ -27,8 +27,7 @@ import { createMomentRecord, listMomentRecords, updateMomentRecord, type MomentR
 import { computeInitialReturnToMeState } from "@/lib/return-to-me";
 import { resumeAt } from "@/lib/listening";
 import { getAccount } from "@/lib/account-store";
-import { completePauseRecord, createPauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, feedbackOfFeeling, type Feeling, type PauseFeedback } from "@/lib/pause-storage";
-import { MOMENT_EXTRA_SECONDS } from "@/lib/big-moment-engine";
+import { completePauseRecord, getPauseRecord, getPreviousCompletedPauseRecord, feedbackOfFeeling, type Feeling, type PauseFeedback } from "@/lib/pause-storage";
 import { findBuiltInSound, UNDERTONE_LEVELS } from "@/lib/sound-library";
 import { buildJourney, journeySchedule } from "@/lib/breath-journey";
 import { useVoiceGuidance, VOICE_READY, type VoiceGender } from "@/lib/voice-guidance";
@@ -280,21 +279,6 @@ ${text}` : text });
     setCheckinStage("acknowledged");
     session.finish();
     window.setTimeout(() => leaveTo(destination), 1400);
-  };
-
-  // A Moment that needs longer: the same Pause again, 5 more minutes, at once.
-  // This one counts as done; the new one starts fresh with its own clock.
-  const keepGoing = () => {
-    if (!record) return;
-    haptic("moment");
-    saveNote();
-    completePauseRecord(record.id);
-    session.finish();
-    const { id, startedAt, completedAt, feedback, listenedSeconds, listenedByDay, positionSeconds, ...definition } = record;
-    void [id, startedAt, completedAt, feedback, listenedSeconds, listenedByDay, positionSeconds];
-    const next = createPauseRecord({ ...definition, durationSeconds: MOMENT_EXTRA_SECONDS });
-    markPageTransition("hold");
-    router.replace(`/pause/player?session=${next.id}`);
   };
 
   const handleTopChoice = (feedback: PauseFeedback, feeling?: Feeling) => {
@@ -751,16 +735,6 @@ ${text}` : text });
               <div className="w-full space-y-3">
                 <FeelingSlider onDone={(feeling) => handleTopChoice(feedbackOfFeeling(feeling), feeling)} />
               </div>
-              {momentMode ? (
-                <button
-                  type="button"
-                  onClick={keepGoing}
-                  className="ds-tap inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold"
-                  style={{ background: "rgba(196,181,253,0.14)", color: "#DDD6FE", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.28)" }}
-                >
-                  5 more minutes
-                </button>
-              ) : null}
               {noteOpen ? (
                 <label className="ds-settle block w-full text-left">
                   <span className="ds-caption" style={{ color: "var(--ds-on-navy-muted)" }}>

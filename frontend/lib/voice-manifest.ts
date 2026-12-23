@@ -162,7 +162,7 @@ export const VOICE_GUIDANCE: { engine: string; female: VoiceSet; male: VoiceSet 
     ]
   },
   "male": {
-    "voice": "Matthew",
+    "voice": "Gregory",
     "keys": [
       "02418db9",
       "055461c8",

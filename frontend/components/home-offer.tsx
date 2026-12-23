@@ -1,13 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-import { getAccount } from "@/lib/account-store";
 import { haptic } from "@/lib/haptics";
 import { ACCOUNT_OFFER, OFFER_LINE } from "@/lib/offer";
-import { DEFAULT_PLAY_FOR, lengthLabel, type PlayFor } from "@/lib/play-for";
-import { getPreferences, subscribePreferences } from "@/lib/preferences-store";
 import { useAppAccess, usePauseMarks } from "@/lib/trial";
 
 // Home, under the question: the one offer (lib/offer.ts), said the same way
@@ -34,21 +30,4 @@ export function HomeOffer() {
       )}
     </p>
   );
-}
-
-/** How long each Home tile plays: 5 minutes signed out, else the length last chosen (5 minutes at first). */
-export function useTileLength(): (cardId: string) => string {
-  const [chosen, setChosen] = useState<{ sleep: PlayFor; other: PlayFor; signedOut: boolean }>({ sleep: DEFAULT_PLAY_FOR.sleep, other: DEFAULT_PLAY_FOR.other, signedOut: false });
-  useEffect(() => {
-    const read = () => {
-      const playFor = getPreferences().playFor ?? {};
-      setChosen({ sleep: playFor.sleep ?? DEFAULT_PLAY_FOR.sleep, other: playFor.other ?? DEFAULT_PLAY_FOR.other, signedOut: !getAccount() });
-    };
-    read();
-    return subscribePreferences(read);
-  }, []);
-  return (cardId) => {
-    const playFor = chosen.signedOut ? 300 : cardId === "sleep" ? chosen.sleep : chosen.other;
-    return playFor === "open" ? "Until you stop" : lengthLabel(playFor);
-  };
 }
