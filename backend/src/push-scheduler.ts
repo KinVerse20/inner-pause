@@ -9,6 +9,7 @@ import {
   deactivateSubscription,
   listActiveSubscriptions,
   listActiveSubscriptionsFor,
+  recordCalmLine,
   releaseDaily,
   releaseReminder,
 } from "./push-store";
@@ -17,7 +18,10 @@ import {
   DEFAULT_GENTLE_TIME,
   dueLocalDate,
   eveningMessage,
-  gentleMessage,
+  calmDayDue,
+  calmLineIndex,
+  calmMessage,
+  isCalmTime,
   kindOn,
   MOMENT_LEAD_MINUTES,
   passEndingMessage,
@@ -120,15 +124,21 @@ export async function sendDueReminders(now = new Date()) {
       }
     }
 
-    // The gentle daily Pause reminder, and the evening check in.
+    // Daily calm (stored as "gentle"), and the evening check in.
     for (const kind of ["gentle", "evening"] as const) {
       if (!kindOn(subscription, kind)) continue;
       const time = kind === "gentle" ? (subscription.gentleTime ?? DEFAULT_GENTLE_TIME) : (subscription.eveningTime ?? DEFAULT_EVENING_TIME);
+      // Quiet hours: daily calm never goes out before 07:00 or after 22:30, whatever an older setting says.
+      if (kind === "gentle" && !isCalmTime(time)) continue;
       const localDate = dueLocalDate({ reminderTime: time, timezone: subscription.timezone, lastSentLocalDate: subscription.sentOn?.[kind] }, now);
-      if (!localDate || !(await claimDaily(subscription.endpoint, kind, localDate))) continue;
-      const result = await deliver(subscription, kind, kind === "gentle" ? gentleMessage(localDate) : eveningMessage(localDate));
+      if (!localDate) continue;
+      if (kind === "gentle" && !calmDayDue(subscription.calmDays, localDate)) continue;
+      if (!(await claimDaily(subscription.endpoint, kind, localDate))) continue;
+      const line = kind === "gentle" ? calmLineIndex(localDate, subscription.calmSent) : -1;
+      const result = await deliver(subscription, kind, kind === "gentle" ? calmMessage(localDate, line) : eveningMessage(localDate));
       count(result);
       if (result === "failed") await releaseDaily(subscription.endpoint, kind, localDate);
+      if (result === "sent" && kind === "gentle") await recordCalmLine(subscription.endpoint, line, localDate);
     }
 
     // Moments planned in Coming up: 15 minutes before, while it's still ahead.

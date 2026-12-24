@@ -28,6 +28,7 @@ export function AuthScreen() {
   const routeMessage = searchParams.get("message");
   // Entry's "I have an account" opens straight on sign-in.
   const startMode = searchParams.get("mode");
+  const fromGuest = searchParams.get("from") === "guest";
   const [mode, setMode] = useState<"login" | "signup" | "forgot" | "verify">(startMode === "login" ? "login" : startMode === "verify" ? "verify" : "signup");
   // The form shows straight away: one tap fewer between the ad and the Pause.
   const [providers, setProviders] = useState<Providers>({ google: null, apple: null });
@@ -176,7 +177,9 @@ export function AuthScreen() {
       ? "We will send a link to your email to set a new password."
       : mode === "login"
         ? "Sign in to continue."
-        : "One Sleep and one Calm Pause are free. No card needed.";
+        : fromGuest
+          ? "You’ve heard your free Calm Pause. Sign up for 2 more free, any Pauses you like. No card needed."
+          : "Sign up and any 2 Pauses are free. No card needed.";
 
   return (
     <div

@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { isOpen, lengthLabel, playForSlot, splitEvenly, stillFits, stopNow, totalSeconds, withPlayFor } from "../lib/play-for.ts";
+import { isOpen, isShortPlay, lengthLabel, playForSlot, splitEvenly, stillFits, stopNow, totalSeconds, withPlayFor } from "../lib/play-for.ts";
 
 const stops = (n) => Array.from({ length: n }, (_, i) => ({ chakraId: `c${i}`, hz: 100 + i, feelings: [], seconds: 1 }));
 const pause = (n) => ({ durationSeconds: 600, blocks: stops(n) });
 const sum = (blocks) => blocks.reduce((total, block) => total + block.seconds, 0);
 
 test("a timed Pause is shared evenly, to the second", () => {
-  for (const total of [600, 1800, 3600]) {
+  for (const total of [300, 600, 1800, 3600]) {
     for (const n of [1, 2, 3, 4, 7]) {
       const timed = withPlayFor(pause(n), total);
       assert.equal(sum(timed.blocks), total);
@@ -80,4 +80,17 @@ test("what can be chosen", () => {
   assert.equal(lengthLabel(600), "10 min");
   assert.equal(lengthLabel(3600), "1 hr");
   assert.equal(lengthLabel(29100), "8 hr 5 min");
+});
+
+test("5 minutes: three chakras get 100 seconds each, free without the Pass", () => {
+  const five = withPlayFor(pause(3), 300);
+  assert.equal(five.durationSeconds, 300);
+  assert.deepEqual(five.blocks.map((b) => b.seconds), [100, 100, 100]);
+  assert.equal(totalSeconds(five), 300);
+  assert.deepEqual([300, 600, 1800, 3600, "open"].map(isShortPlay), [true, true, false, false, false]);
+  assert.equal(stillFits(300, 200), true);
+  assert.equal(stillFits(300, 250), false);
+  // Changed to 5 minutes after 2 minutes: the time left is shared by the one playing and those to come.
+  const later = withPlayFor(withPlayFor(pause(3), 600), 300, 120);
+  assert.equal(sum(later.blocks), 300);
 });

@@ -4,6 +4,7 @@ import { adminEmails } from "./admin/admins";
 import {
   FREE_PAUSE_KINDS,
   FREE_PAUSE_RETRY_HOURS,
+  freeSlotFor,
   PASS_DURATION_DAYS,
   TRIAL_DAYS,
   trialIsOpen,
@@ -278,16 +279,15 @@ export async function startTrial(
 export type FreePauseRefusal = "used" | "device" | "email" | "attempts" | "verify-email" | "not-free";
 
 /**
- * Starts (or restarts) a free Pause (16 Dec 2026): one Sleep and one Calm
- * Pause, each used once it has played FREE_PAUSE_COUNT_SECONDS
- * (countFreePause). Every step is a single conditional update, so two taps,
+ * Starts (or restarts) a free Pause: any two Pauses (23 Dec 2026; one
+ * Sleep and one Calm from 16 Dec), each used once it has played
+ * FREE_PAUSE_COUNT_SECONDS (countFreePause). Every step is a single conditional update, so two taps,
  * tabs or devices at once can't both get past the limit.
  *
- * - Any other Pause: refused ("not-free"), it needs the Pass.
  * - The first free start claims the trial for this account (unless this
  *   device or this email, minus dots and +tags, already had one on another
  *   account): then it's refused for good.
- * - Before it's counted, any Pause of that kind may be the free one.
+ * - Before a slot is counted, another Pause may take it (freeSlotFor).
  * - Once counted, only that Pause may carry on, within FREE_PAUSE_RETRY_HOURS
  *   (a closed tab, a phone call), to finish it.
  */
@@ -296,7 +296,7 @@ async function startFreePause(
   pauseIdInput: string,
   deviceId: string,
   now: Date,
-  kind: FreePauseKind | null,
+  requested: FreePauseKind | null,
 ): Promise<{ pass: PassState; allowed: boolean; reason?: FreePauseRefusal }> {
   const users = await usersCollection();
   const pauseId = pauseIdInput || "unnamed";
@@ -307,7 +307,10 @@ async function startFreePause(
 
   const legacy = user.freePause;
   if (legacy?.blocked) return answer(false, legacy.blocked);
-  if (!kind || !FREE_PAUSE_KINDS.includes(kind)) return answer(false, trialOpen(trialOf(user)) ? "not-free" : "used");
+  // Any two Pauses since 23 Dec: the server picks the slot (`requested` is what older apps send, ignored).
+  void requested;
+  const kind = freeSlotFor(trialOf(user), pauseId);
+  if (!kind) return answer(false, "used");
   if (legacy?.completedAt && !user.freeKinds?.[kind]) return answer(false, "used");
 
   // The first free Pause on this account: one trial per device and email.
@@ -336,7 +339,7 @@ async function startFreePause(
   }
   // Counted in the meantime (another tab): decide again on what it saved.
   const fresh = await users.findOne({ _id: user._id });
-  return fresh ? startFreePause(fresh, pauseIdInput, deviceId, now, kind) : answer(false, "used");
+  return fresh ? startFreePause(fresh, pauseIdInput, deviceId, now, requested) : answer(false, "used");
 }
 
 /**
@@ -364,4 +367,36 @@ export async function completeFreePause(userId: ObjectId, pauseIdInput: string, 
   if (!user) return null;
   const kind = FREE_PAUSE_KINDS.find((item) => user.freeKinds?.[item]?.pauseId === (pauseIdInput || "unnamed"));
   return kind ? countFreePause(userId, kind, pauseIdInput, now) : passStateOf(user);
+}
+
+/** A user's most recent paid Pass order (for a refund), or null. */
+export async function latestPaidOrder(userId: string) {
+  return (await ordersCollection()).find({ userId, status: "paid" }).sort({ paidAt: -1 }).limit(1).next();
+}
+
+/** A paid order by its Razorpay id. */
+export async function findPassOrder(orderId: string) {
+  return (await ordersCollection()).findOne({ _id: orderId });
+}
+
+/**
+ * Refunds a payment in full through Razorpay. Returns Razorpay's refund id.
+ * Needs the live (or test) keys; throws with Razorpay's reason otherwise.
+ */
+export async function refundPayment(paymentId: string, amountPaise: number, notes: Record<string, string> = {}) {
+  const credentials = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
+  const response = await fetch(`${apiBase()}/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${credentials}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ amount: amountPaise, speed: "normal", notes }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const body = (await response.json().catch(() => ({}))) as { id?: string; error?: { description?: string } };
+  if (!response.ok || !body.id) throw new Error(body.error?.description ?? `Razorpay couldn't refund it (HTTP ${response.status}).`);
+  return body.id;
+}
+
+/** Ends a user's Pass now (after a refund). */
+export async function endPass(userId: ObjectId, now = new Date()) {
+  await (await usersCollection()).updateOne({ _id: userId }, { $set: { passExpiresAt: now, updatedAt: now }, $unset: { passLifetime: "" } });
 }

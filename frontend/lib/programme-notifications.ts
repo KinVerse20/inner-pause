@@ -3,7 +3,7 @@
 import { track } from "@/lib/analytics";
 import { apiFetch } from "@/lib/api";
 import { inAppBrowser, installPlatform, iosVersion, isStandalone } from "@/lib/install-prompt";
-import type { NotificationKind } from "@/lib/notification-preferences";
+import type { CalmDays, NotificationKind } from "@/lib/notification-preferences";
 import { activeProgramme, readProgrammeState, writeProgrammeState } from "@/lib/programme-storage";
 
 // Daily Practice reminders by web push (Kinverse's feature, on our backend:
@@ -304,6 +304,8 @@ export interface DeviceSettings {
   kinds: Record<NotificationKind, boolean>;
   gentleTime: string;
   eveningTime: string;
+  /** Daily calm: every day or 3 a week. */
+  calmDays: CalmDays;
   details: boolean;
   plannedMoments: PlannedMomentReminder[];
 }
@@ -475,6 +477,7 @@ export async function changeNotificationSettings(changes: {
   kinds?: Partial<Record<NotificationKind, boolean>>;
   gentleTime?: string;
   eveningTime?: string;
+  calmDays?: CalmDays;
 }): Promise<SettingsResult> {
   const subscription = await currentSubscription();
   if (!subscription) return { ok: false, message: 'Turn on notifications on this device first.' };
@@ -485,6 +488,10 @@ export async function changeNotificationSettings(changes: {
       body: JSON.stringify({ endpoint: subscription.endpoint, timezone: deviceTimeZone(), ...changes }),
     });
     if (response.status === 404) return { ok: false, message: 'Turn on notifications on this device first.' };
+    if (response.status === 400) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, message: payload.error ?? 'That didn’t save. Please try again.' };
+    }
     if (!response.ok) throw new Error('save');
     return { ok: true, message: 'Saved.' };
   } catch {

@@ -205,7 +205,7 @@ export function GuideScreen() {
           <Section id="guide-pass" title="Your trial and the Pass">
             <div className="ds-card px-4 py-4">
               <p className="text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-                You can look around the whole app for free. With a new account you get one Sleep and one Calm Pause free. You do not need a card. After that, the Inner Pause Pass opens everything for one year
+                You can look around the whole app for free. You can play a 5-minute Calm Pause without an account. With a new account you get any 2 Pauses free. You do not need a card. After that, the Inner Pause Pass opens everything for one year
                 {offer.priceInr < offer.listPriceInr ? (
                   <>
                     {" "}for <s>{rupees(offer.listPriceInr)}</s> <span className="font-semibold" style={{ color: "var(--ds-text)" }}>{rupees(offer.priceInr)}</span>.

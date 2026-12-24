@@ -29,16 +29,16 @@ const sections: LegalSection[] = [
     heading: "Refunds",
     body: (
       <>
-        <p>We refund your payment in full if:</p>
+        <p>
+          <strong>Full refund within 14 days, no questions asked.</strong> If the Pass isn&apos;t for you, ask within 14 days of paying
+          and we refund the whole amount. Your Pass ends when the refund is made; everything you saved stays in your account.
+        </p>
+        <p>After 14 days we still refund you in full if:</p>
         <ul>
           <li>you were charged more than once for the same purchase;</li>
           <li>you were charged but the Pass wasn&apos;t added to your account, and we can&apos;t fix it;</li>
           <li>a problem on our side stops the Pass features from working, and we can&apos;t fix it within 7 days of you telling us.</li>
         </ul>
-        <p>
-          Otherwise, because the Pass starts straight away, payments aren&apos;t refundable once it&apos;s active, except where the law
-          requires a refund.
-        </p>
       </>
     ),
   },
@@ -46,8 +46,9 @@ const sections: LegalSection[] = [
     heading: "How to ask for a refund",
     body: (
       <p>
-        Write to <SupportEmail /> within 7 days of your payment, with your account email and the payment reference from your Razorpay
-        receipt. We reply within 3 working days.
+        In the app, open You, then Inner Pause Pass, and tap <strong>Ask for a refund</strong>. Choose a reason, add a few words if you
+        like, and send it. We email you when we get it and again when it&apos;s done, usually within 2 working days. You can also write
+        to <SupportEmail /> with your account email.
       </p>
     ),
   },

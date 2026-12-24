@@ -181,7 +181,7 @@ function steps(): Step[] {
               ? `You can play every Pause${until ? ` until ${formatPassDate(new Date(until))}` : ""}. Nothing to pay now.`
               : days
                 ? `Everything is free for ${TRIAL_DAYS} days. The days start when you play your first Pause.`
-                : "Make an account and get 1 Sleep Pause and 1 Calm Pause for free. No payment needed."}
+                : "Try a 5-minute Calm Pause now. Sign up for 2 more free, any Pauses you like. No payment needed."}
           </p>
           {open ? null : (
             <p className="mt-3">

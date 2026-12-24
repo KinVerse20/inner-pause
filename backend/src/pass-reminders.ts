@@ -72,7 +72,7 @@ export async function sendPassReminders(now = new Date(), appUrl = process.env.A
             "",
             `The full access from your invite ends ${when}. We hope the Pauses have helped.`,
             "",
-            "After that you still have your free Sleep and Calm Pauses, if you haven't used them yet. To keep everything open, you can get the Pass here: " + link,
+            "After that you still have your 2 free Pauses, if you haven't used them yet. To keep everything open, you can get the Pass here: " + link,
             "",
             "Your journal and everything you've saved stay with your account either way.",
             "",

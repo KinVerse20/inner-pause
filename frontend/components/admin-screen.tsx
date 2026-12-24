@@ -13,6 +13,7 @@ import { AdminAdvertising } from "@/components/admin-advertising";
 import { AdminAnalytics } from "@/components/admin-analytics";
 import { AdminUserAccount } from "@/components/admin-user-account";
 import { AdminInvites } from "@/components/admin-invites";
+import { AdminRefunds } from "@/components/admin-refunds";
 import { IconBug, IconChart, IconChevronRight, IconMail, IconPerson, IconSliders, IconTicket } from "@/components/pause-icons";
 
 // /admin (docs/COMMERCIAL_PLAN.md C7): the founder's tools. A first page
@@ -100,7 +101,7 @@ function trialLine(trial: PassState["trial"]) {
   return Date.parse(trial.endsAt) > Date.now() ? `on trial until ${formatPassDate(new Date(trial.endsAt))}` : `trial ended ${formatPassDate(new Date(trial.endsAt))}`;
 }
 
-type Section = "users" | "bugs" | "invites" | "pricing" | "numbers" | "ads";
+type Section = "users" | "bugs" | "refunds" | "invites" | "pricing" | "numbers" | "ads";
 
 interface SectionInfo {
   id: Section;
@@ -119,6 +120,7 @@ const GROUPS: Array<{ title: string; sections: SectionInfo[] }> = [
     sections: [
       { id: "users", title: "Users", description: "Find someone, give Pass time, fix an account", Icon: IconPerson, tone: "var(--ds-accent)" },
       { id: "bugs", title: "Bug reports", description: "A valid report gives a month of Pass", Icon: IconBug, tone: "var(--ds-outcome-release)" },
+      { id: "refunds", title: "Refunds", description: "Requests within 14 days: refund or decline", Icon: IconTicket, tone: "var(--ds-outcome-reset)" },
       { id: "invites", title: "Invites", description: "Links that give a few days free, and who used them", Icon: IconMail, tone: "var(--ds-outcome-calm)" },
     ],
   },
@@ -138,6 +140,7 @@ const SECTIONS = GROUPS.flatMap((group) => group.sections);
 
 interface Glance {
   newBugs: number | null;
+  waitingRefunds: number | null;
   price: { priceInr: number; listPriceInr: number } | null;
   users: number | null;
   newUsers: number | null;
@@ -208,7 +211,7 @@ export function AdminScreen() {
                 </div>
               </div>
             </header>
-            {opened.id === "users" ? <Users /> : opened.id === "bugs" ? <BugReports /> : opened.id === "invites" ? <AdminInvites /> : opened.id === "pricing" ? <AdminPricing /> : opened.id === "numbers" ? <AdminAnalytics /> : <AdminAdvertising />}
+            {opened.id === "users" ? <Users /> : opened.id === "bugs" ? <BugReports /> : opened.id === "refunds" ? <AdminRefunds /> : opened.id === "invites" ? <AdminInvites /> : opened.id === "pricing" ? <AdminPricing /> : opened.id === "numbers" ? <AdminAnalytics /> : <AdminAdvertising />}
           </>
         ) : (
           <AdminHome onOpen={open} />
@@ -233,7 +236,7 @@ function SectionIcon({ section, small = false }: { section: SectionInfo; small?:
 
 /** Admin's first page: a few numbers at a glance, then one card per tool. */
 function AdminHome({ onOpen }: { onOpen: (section: Section) => void }) {
-  const [glance, setGlance] = useState<Glance>({ newBugs: null, price: null, users: null, newUsers: null, paid: null, adsOn: null });
+  const [glance, setGlance] = useState<Glance>({ newBugs: null, waitingRefunds: null, price: null, users: null, newUsers: null, paid: null, adsOn: null });
 
   useEffect(() => {
     let live = true;
@@ -245,11 +248,13 @@ function AdminHome({ onOpen }: { onOpen: (section: Section) => void }) {
       getJson<{ priceInr: number; listPriceInr: number }>("/api/admin/pricing"),
       getJson<{ overview: Array<{ id: string; value: number | null }> }>(`/api/admin/analytics?from=${day(from)}&to=${day(today)}`),
       getJson<{ settings: { enabled: boolean } }>("/api/admin/advertising"),
-    ]).then(([bugs, price, report, ads]) => {
+      getJson<{ requests: Array<{ status: string }> }>("/api/admin/refunds"),
+    ]).then(([bugs, price, report, ads, refunds]) => {
       if (!live) return;
       const metric = (id: string) => report?.overview.find((item) => item.id === id)?.value ?? null;
       setGlance({
         newBugs: bugs ? bugs.reports.length : null,
+        waitingRefunds: refunds ? refunds.requests.filter((request) => request.status === "pending").length : null,
         price,
         users: metric("total_users"),
         newUsers: metric("new_registrations"),
@@ -265,6 +270,7 @@ function AdminHome({ onOpen }: { onOpen: (section: Section) => void }) {
   const status: Record<Section, string | null> = {
     users: glance.users === null ? null : `${glance.users.toLocaleString("en-IN")} accounts`,
     bugs: glance.newBugs === null ? null : glance.newBugs === 0 ? "All reviewed" : `${glance.newBugs} new`,
+    refunds: glance.waitingRefunds === null ? null : glance.waitingRefunds === 0 ? "None waiting" : `${glance.waitingRefunds} waiting`,
     invites: null,
     pricing: glance.price ? `${rupees(glance.price.priceInr)}${glance.price.priceInr < glance.price.listPriceInr ? ` · MRP ${rupees(glance.price.listPriceInr)}` : ""}` : null,
     numbers: null,
@@ -312,7 +318,7 @@ function AdminHome({ onOpen }: { onOpen: (section: Section) => void }) {
                       <span
                         className="rounded-full px-2 py-0.5 text-[0.72rem] font-semibold"
                         style={
-                          section.id === "bugs" && glance.newBugs
+                          (section.id === "bugs" && glance.newBugs) || (section.id === "refunds" && glance.waitingRefunds)
                             ? { background: "var(--ds-accent)", color: "var(--ds-accent-on)" }
                             : { background: "var(--ds-surface-raised)", color: "var(--ds-text-secondary)", boxShadow: "inset 0 0 0 1px var(--ds-border)" }
                         }

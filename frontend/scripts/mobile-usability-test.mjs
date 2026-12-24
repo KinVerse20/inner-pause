@@ -215,12 +215,15 @@ const inspect = (page) =>
     };
     const lowContrast = [];
     const seen = new Set();
+    // With a sheet open, the page behind sits under its backdrop: only the sheet is read.
+    const openDialog = [...document.querySelectorAll("[role='dialog']")].find((dialog) => visible(dialog));
     const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = textWalker.nextNode(); node; node = textWalker.nextNode()) {
       const element = node.parentElement;
       if (!node.textContent.trim() || !element || seen.has(element) || !visible(element)) continue;
       seen.add(element);
       if (element.closest("[disabled], [aria-disabled='true'], input::placeholder, [data-dev], [aria-label^='Dev']")) continue;
+      if (openDialog && !openDialog.contains(element)) continue;
       const style = getComputedStyle(element);
       const colour = parse(style.color);
       const found = backdrops(element);
@@ -352,18 +355,18 @@ async function flows(browser, theme) {
     await page.waitForTimeout(500);
     await checkScreen(page, `${theme} sound sheet`);
     await shot(page, `${theme}-flow-sound-sheet`);
-    // The six sounds on top; Binaural and Frequency only have Soft, Balanced and Clear, no Off.
+    // The six sounds on top: Deep ambient, Singing bowls, Piano, Rain, Rainforest, Ocean.
     const sheet = page.getByRole("dialog");
-    for (const name of ["Rain", "Rainforest", "Ocean", "Wind", "Deep ambient", "Binaural"]) {
+    for (const name of ["Deep ambient", "Singing bowls", "Piano", "Rain", "Rainforest", "Ocean"]) {
       check(await sheet.getByRole("radio", { name, exact: true }).isVisible(), `${theme} sound sheet: "${name}" not on top`);
     }
-    for (const name of ["Forest", "Piano", "Gong"]) {
+    for (const name of ["Forest", "Gong", "Binaural", "Mindspace", "Bilateral calm", "Piano, tuned"]) {
       check((await sheet.getByRole("radio", { name, exact: true }).count()) === 0, `${theme} sound sheet: "${name}" still offered`);
     }
-    await sheet.getByRole("radio", { name: "Binaural", exact: true }).click();
-    check((await sheet.getByRole("radio", { name: "Off", exact: true }).count()) === 0, `${theme} Binaural: Off offered`);
+    await sheet.getByRole("radio", { name: "Singing bowls", exact: true }).click();
+    check((await sheet.getByRole("radio", { name: "Off", exact: true }).count()) === 1, `${theme} Singing bowls: no Off`);
     await page.waitForTimeout(1200);
-    await checkScreen(page, `${theme} sound sheet Binaural`);
+    await checkScreen(page, `${theme} sound sheet Singing bowls`);
     await sheet.getByRole("radio", { name: "Rain", exact: true }).click();
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByRole("button", { name: "Keep playing and go back" }).click();
@@ -380,7 +383,7 @@ async function flows(browser, theme) {
     await page.waitForTimeout(600);
     await expect(page, "How do you feel now?", "check in");
     await checkScreen(page, `${theme} check in`);
-    await page.getByRole("button", { name: "Better", exact: true }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.waitForTimeout(2200);
     check(!(await page.locator(".mini-player").count()), `${theme} mini player: still there after the check in`);
   });
@@ -465,7 +468,7 @@ async function flows(browser, theme) {
     await page.waitForURL(/pause\/player/);
     await page.waitForTimeout(6500);
     await page.getByRole("button", { name: "End Pause" }).click();
-    await page.getByRole("button", { name: "Better", exact: true }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.waitForTimeout(2200);
     await page.goto(`${BASE}/journey`, { waitUntil: "networkidle" });
     await settle(page);
@@ -489,22 +492,16 @@ async function flows(browser, theme) {
       });
     });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    // Home: Sleep and Calm say Free, the rest show a lock.
+    // Home: any 2 Pauses are free (23 Dec 2026), so every tile says Free and none shows a lock.
     await page.locator('[data-mark="free"]').first().waitFor({ timeout: 8000 }).catch(() => {});
-    check((await page.locator('[data-mark="free"]').count()) === 2, `${theme} Home: Sleep and Calm not marked free`);
-    check((await page.locator('[data-mark="locked"]').count()) >= 1, `${theme} Home: no Pause shows the lock`);
+    check((await page.locator('[data-mark="free"]').count()) >= 6, `${theme} Home: the Pauses not marked free`);
+    check((await page.locator('[data-mark="locked"]').count()) === 0, `${theme} Home: a Pause shows the lock on the trial`);
+    await expect(page, "Any 2 Pauses are free", "Home offer line");
     await shot(page, `${theme}-flow-trial-home`);
-    // The all-centres Pause is in the Pass: no server call, the Pass gate.
-    await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
-    await page.waitForURL(/pause\/player/);
-    await page.getByText("This Pause is in the Pass").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "This Pause is in the Pass", "a Pass-only Pause on the trial");
-    check(counted === 0, `${theme} a Pass-only Pause asked the server`);
-    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: /^Calm/ }).click();
     await page.waitForURL(/pause\/player/);
-    await page.getByText("Your free Calm Pause").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "Your free Calm Pause", "the free Pause says so");
+    await page.getByText("Free Pause 2 of 2").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "Free Pause 2 of 2", "the free Pause says so");
     await checkScreen(page, `${theme} free Pause`);
     await page.getByRole("button", { name: /ready/i }).click({ timeout: 10000 });
     await page.getByRole("button", { name: /^(Pause|Play)$/ }).first().waitFor({ timeout: 10000 }).catch(() => {});
@@ -518,8 +515,8 @@ async function flows(browser, theme) {
     await page.getByRole("button", { name: "Start the Pause for Overall Wellbeing" }).click();
     await page.waitForURL(/pause\/player/);
     await settle(page);
-    await page.getByText("Sign in to play this Pause").first().waitFor({ timeout: 8000 }).catch(() => {});
-    await expect(page, "Sign in to play this Pause", "signed out trial gate");
+    await page.getByText("Sign up for 2 free Pauses").first().waitFor({ timeout: 8000 }).catch(() => {});
+    await expect(page, "Sign up for 2 free Pauses", "signed out trial gate");
     await checkScreen(page, `${theme} trial gate signed out`);
     // Signed in with the free Pause used, as the server would report it.
     const used = new Date(Date.now() - 86400000).toISOString();
@@ -530,7 +527,7 @@ async function flows(browser, theme) {
     await settle(page);
     await page.getByText("Want to continue?").first().waitFor({ timeout: 8000 }).catch(() => {});
     await expect(page, "Want to continue?", "trial used gate");
-    await expect(page, "had your free Sleep and Calm Pauses", "trial used gate says why");
+    await expect(page, "had your 2 free Pauses", "trial used gate says why");
     await checkScreen(page, `${theme} trial used gate`);
     // Everything else waits for the Pass too: Tell, and writing in the journal.
     await page.goto(`${BASE}/tell`, { waitUntil: "networkidle" });
@@ -591,8 +588,9 @@ async function flows(browser, theme) {
     await settle(page);
     await expect(page, "Music for all seven chakras", "all centres arrival");
     await checkScreen(page, `${theme} all centres arrival`);
-    const until = page.getByRole("radio", { name: "Until I stop" });
-    check((await until.getAttribute("aria-checked")) === "true", `${theme} Wellbeing doesn't start as "Until I stop"`);
+    // 5 minutes is the default for every Pause (23 Dec 2026); this walk then plays it until stopped.
+    check((await page.getByRole("radio", { name: "5 min" }).getAttribute("aria-checked")) === "true", `${theme} Wellbeing doesn't start at 5 min`);
+    await page.getByRole("radio", { name: "Until I stop" }).click();
     await page.getByRole("button", { name: /ready/i }).click();
     await page.waitForTimeout(6000);
     await expect(page, "plays until you stop", "open Pause clock");

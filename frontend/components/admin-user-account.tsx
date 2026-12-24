@@ -78,7 +78,7 @@ function standing(account: Account) {
 function trialLine(trial: PassState["trial"]) {
   if (trial.kind === "pause") {
     if (trial.blocked) return "free trial refused (had one on this device or email)";
-    if (trial.completedAt) return `free Sleep + Calm used ${formatPassDate(new Date(trial.completedAt))}`;
+    if (trial.completedAt) return `2 free Pauses used ${formatPassDate(new Date(trial.completedAt))}`;
     const used = (["sleep", "calm"] as const).filter((kind) => trial.free?.[kind]?.countedAt);
     return used.length ? `free ${used.join(" used, ")} used` : trial.startedAt ? "free Pause started, not counted yet" : "free Pauses not used";
   }
@@ -259,9 +259,9 @@ export function AdminUserAccount({ userId, onBack }: { userId: string; onBack: (
                 ? `Used: listened to the end ${stamp(account.pass.trial.completedAt)}.`
                 : account.pass.trial.startedAt
                   ? `Started ${stamp(account.pass.trial.startedAt)}, not finished yet. ${account.pass.trial.attemptsLeft} swap(s) left.`
-                  : "Not used yet: one Sleep and one Calm Pause are free."}
+                  : "Not used yet: any 2 Pauses are free."}
           </p>
-          <Action quiet disabled={busy || !account.pass.trial.startedAt} onClick={() => void change({ resetTrial: true }, "Their free Pauses are given back: one Sleep and one Calm Pause are free again.")}>
+          <Action quiet disabled={busy || !account.pass.trial.startedAt} onClick={() => void change({ resetTrial: true }, "Their free Pauses are given back: any 2 Pauses are free again.")}>
             Give the free Pauses back
           </Action>
         </Card>

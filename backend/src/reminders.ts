@@ -1,3 +1,5 @@
+import { CALM_LINES } from "./calm-lines";
+
 // Practice reminders: when one is due, and what it says. Pure, so it's
 // tested without a database or a push service (tests/reminders.test.mjs).
 // The sender that uses this lives in push-scheduler.ts.
@@ -124,9 +126,10 @@ export function testMessage() {
 export const NOTIFICATION_KINDS = ["gentle", "practice", "moments", "evening", "pass"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
-/** What each kind is when the device hasn't chosen: the gentle reminder, Practice, Moments and the Pass on; the evening check in off. */
+/** What each kind is when the device hasn't chosen: Practice, Moments and the Pass on; daily calm and the evening check in off. */
 export const KIND_DEFAULTS: Record<NotificationKind, boolean> = {
-  gentle: true,
+  // Daily calm is asked for, never assumed (first check-in, or Settings).
+  gentle: false,
   practice: true,
   moments: true,
   evening: false,
@@ -166,19 +169,45 @@ export function kindsOf(device: DeviceSettings): Record<NotificationKind, boolea
   return Object.fromEntries(NOTIFICATION_KINDS.map((kind) => [kind, device.kinds?.[kind] ?? defaultFor(device, kind)])) as Record<NotificationKind, boolean>;
 }
 
-const pick = <T>(items: readonly T[], seed: string) => items[[...seed].reduce((sum, char) => sum + char.charCodeAt(0), 0) % items.length];
+/** Daily calm: every day, or Mon, Wed and Fri. */
+export const CALM_DAYS = ["daily", "3week"] as const;
+export type CalmDays = (typeof CALM_DAYS)[number];
+export const isCalmDays = (value: unknown): value is CalmDays => typeof value === "string" && (CALM_DAYS as readonly string[]).includes(value);
 
-const GENTLE_LINES = [
-  "A few quiet minutes for yourself? Your Pause is ready.",
-  "Time for a small Pause. Ten minutes, just for you.",
-  "However the day is going, a Pause can help you reset.",
-  "Breathe out. A Pause is here when you want it.",
-  "A little space in your day: your Pause is ready.",
-] as const;
+/** Quiet hours: daily calm only between 07:00 and 22:30 (22:00-22:30 is a before-sleep time). */
+export const CALM_EARLIEST = "07:00";
+export const CALM_LATEST = "22:30";
+export function isCalmTime(value: unknown) {
+  const minutes = parseReminderTime(value);
+  return minutes !== null && minutes >= parseReminderTime(CALM_EARLIEST)! && minutes <= parseReminderTime(CALM_LATEST)!;
+}
 
-/** The gentle daily Pause reminder. Names nothing personal, so it's the same with or without details. */
-export function gentleMessage(localDate: string) {
-  return { title: "Inner Pause", body: pick(GENTLE_LINES, localDate), tag: `gentle-${localDate}`, url: "/" };
+/** Whether daily calm goes out on this local date: every day, or Mon, Wed and Fri. */
+export function calmDayDue(days: CalmDays | undefined, localDate: string) {
+  if (days !== "3week") return true;
+  const weekday = new Date(`${localDate}T12:00:00Z`).getUTCDay();
+  return weekday === 1 || weekday === 3 || weekday === 5;
+}
+
+/** No line comes back to the same device within this many days. */
+export const CALM_REPEAT_DAYS = 60;
+
+/**
+ * The line for this device today: one it hasn't had in the last 60 days,
+ * picked from the date so it's the same if a send is retried.
+ */
+export function calmLineIndex(localDate: string, sent: Array<{ i: number; on: string }> = []) {
+  const cutoff = new Date(`${localDate}T00:00:00Z`).getTime() - CALM_REPEAT_DAYS * 24 * 60 * 60 * 1000;
+  const recent = new Set(sent.filter((item) => new Date(`${item.on}T00:00:00Z`).getTime() > cutoff).map((item) => item.i));
+  const free = CALM_LINES.map((_, index) => index).filter((index) => !recent.has(index));
+  const choices = free.length ? free : CALM_LINES.map((_, index) => index);
+  const seed = [...localDate].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 7) >>> 0;
+  return choices[seed % choices.length];
+}
+
+/** Daily calm: one quiet line, no button. A tap opens Home. Names nothing personal. */
+export function calmMessage(localDate: string, index: number) {
+  return { title: "Inner Pause", body: CALM_LINES[index] ?? CALM_LINES[0], tag: `calm-${localDate}`, url: "/" };
 }
 
 /** The evening check in: a minute with your journal before bed. */
@@ -197,7 +226,7 @@ export function passEndingMessage(daysLeft: number, endsOn: string, fromInvite =
   if (fromInvite) {
     return {
       title: "Your free access",
-      body: `Your invite's full access ends ${daysLeft <= 1 ? "tomorrow" : `in ${daysLeft} days`} (${endsOn}). Your free Sleep and Calm Pauses stay.`,
+      body: `Your invite's full access ends ${daysLeft <= 1 ? "tomorrow" : `in ${daysLeft} days`} (${endsOn}). Your 2 free Pauses stay, if you have not used them.`,
       tag: `pass-${endsOn}-${daysLeft}`,
       url: "/profile/pass",
     };

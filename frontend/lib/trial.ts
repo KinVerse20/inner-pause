@@ -1,16 +1,17 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { FREE_PAUSE_KINDS, freeKindPlayable, type FreePauseKind, type PassState } from "@inner-pause/shared";
+import { FREE_PAUSE_KINDS, freeKindPlayable, freeSlotFor, type FreePauseKind, type PassState } from "@inner-pause/shared";
 
 import { getAccount, subscribeAccount } from "@/lib/account-store";
+import { guestPauseOpen, subscribeGuestPause } from "@/lib/guest-pause";
 import { apiFetch } from "@/lib/api";
 import { getTrial, hasActivePass, setServerPass, subscribeEntitlements, trialOpen, trialStarted } from "@/lib/entitlements";
 
-// The trial (founder, 16 Dec 2026): anyone can look around the whole app,
-// but playing a Pause or writing needs an account. A new account gets one
-// Sleep and one Calm Pause free, each used once it has played 10 seconds;
-// every other Pause needs the Pass (shown, greyed, with a lock). Older
+// The trial (founder, 23 Dec 2026): anyone can look around the whole app.
+// Signed out, a 5-minute Calm Pause plays once (lib/guest-pause.ts), to hear
+// it before signing up. A new account gets any two Pauses free, each used
+// once it has played 10 seconds; then everything needs the Pass. Older
 // accounts keep their 3 free days from their first Pause. The server is the
 // one that decides (backend/src/pass-store.ts); this keeps the app showing
 // the right screen.
@@ -24,10 +25,15 @@ export interface PauseKindSource {
   outcomeId?: string;
 }
 
-/** The trial's kind for a Pause: the Home Sleep or Calm Pause, else null. */
+/** The free slot a Pause would use (any two Pauses, shared/src/brand.ts freeSlotFor), else null. */
 export function freeKindOf(pause: PauseKindSource | null | undefined): FreePauseKind | null {
-  if (!pause || pause.pauseType !== "right-now") return null;
-  return (FREE_PAUSE_KINDS as readonly string[]).includes(pause.outcomeId ?? "") ? (pause.outcomeId as FreePauseKind) : null;
+  if (!pause) return null;
+  return freeSlotFor(getTrial(), pause.id ?? null);
+}
+
+/** Signed out, the Pause that plays without an account: the Home Calm Pause. */
+export function isGuestPause(pause: PauseKindSource | null | undefined) {
+  return Boolean(pause && pause.pauseType === "right-now" && pause.outcomeId === "calm");
 }
 
 /**
@@ -38,7 +44,7 @@ export function freeKindOf(pause: PauseKindSource | null | undefined): FreePause
  */
 export function pauseAccess(pause?: PauseKindSource | null): PauseAccess {
   if (hasActivePass()) return "ok";
-  if (!getAccount()) return "sign-in";
+  if (!getAccount()) return pause && isGuestPause(pause) && guestPauseOpen(pause.id ?? null) ? "ok" : "sign-in";
   const trial = getTrial();
   if (trial.kind === "days" || pause === undefined) return trialOpen() ? "ok" : "pass";
   const kind = freeKindOf(pause);
@@ -58,9 +64,11 @@ export function appAccess(): PauseAccess {
 function subscribeAccess(callback: () => void) {
   const offPass = subscribeEntitlements(callback);
   const offAccount = subscribeAccount(callback);
+  const offGuest = subscribeGuestPause(callback);
   return () => {
     offPass();
     offAccount();
+    offGuest();
   };
 }
 
@@ -83,12 +91,12 @@ export function trialNotStarted() {
   return !hasActivePass() && Boolean(getAccount()) && getTrial().kind === "days" && !trialStarted();
 }
 
-/** A newer account without the Pass: every Pause asks the server first (the free Sleep and Calm). */
+/** A newer account without the Pass: every Pause asks the server first (the 2 free Pauses). */
 export function needsFreePauseCheck() {
   return !hasActivePass() && Boolean(getAccount()) && getTrial().kind === "pause";
 }
 
-/** This Pause is the account's free Sleep or Calm one (to say so in the player, and to count it at 10 seconds). */
+/** This Pause is one of the account's two free ones (to say so in the player, and to count it at 10 seconds). */
 export function isFreePause(pause: PauseKindSource | null | undefined) {
   if (!pause?.id || hasActivePass()) return false;
   const trial = getTrial();
@@ -110,8 +118,9 @@ export function freeTrialUsedUp() {
 
 /**
  * How a Pause shows before it's opened, for someone without the Pass:
- * "free" (Sleep and Calm while unused), "locked" (needs the Pass), or null
- * (nothing to mark). Signed out, Sleep and Calm show as free too.
+ * "free" (while a free Pause is left), "locked" (needs the Pass, or signed
+ * out, an account), or null (nothing to mark). Signed out, the Calm Pause
+ * shows as free until it's been heard.
  */
 export type PauseMark = "free" | "locked" | null;
 
@@ -119,8 +128,8 @@ function marksSnapshot() {
   if (hasActivePass()) return "pass";
   const trial = getTrial();
   if (getAccount() && trial.kind === "days") return trialOpen() ? "pass" : "closed";
-  const signedOut = !getAccount();
-  return FREE_PAUSE_KINDS.map((kind) => `${kind}:${signedOut || freeKindPlayable(trial, kind) ? 1 : 0}`).join(",");
+  if (!getAccount()) return guestPauseOpen() ? "guest" : "closed";
+  return FREE_PAUSE_KINDS.some((kind) => freeKindPlayable(trial, kind)) ? "free" : "closed";
 }
 
 const markers = new Map<string, (pause: PauseKindSource) => PauseMark>();
@@ -128,16 +137,14 @@ const markers = new Map<string, (pause: PauseKindSource) => PauseMark>();
 function markerFor(snapshot: string): (pause: PauseKindSource) => PauseMark {
   let marker = markers.get(snapshot);
   if (!marker) {
-    const open = new Set(snapshot.split(",").filter((item) => item.endsWith(":1")).map((item) => item.split(":")[0]));
     marker =
       snapshot === "pass"
         ? () => null
         : snapshot === "closed"
           ? () => "locked"
-          : (pause) => {
-              const kind = freeKindOf(pause);
-              return kind && open.has(kind) ? "free" : "locked";
-            };
+          : snapshot === "free"
+            ? () => "free"
+            : (pause) => (isGuestPause(pause) ? "free" : "locked");
     markers.set(snapshot, marker);
   }
   return marker;

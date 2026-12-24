@@ -21,6 +21,8 @@ import { ensureVapid, sendPush, vapidConfig } from "../push-scheduler";
 import {
   DEFAULT_EVENING_TIME,
   DEFAULT_GENTLE_TIME,
+  isCalmDays,
+  isCalmTime,
   isNotificationKind,
   isPracticePathId,
   isValidTimeZone,
@@ -118,7 +120,7 @@ function kindsField(value: unknown): Partial<Record<NotificationKind, boolean>> 
 
 /** The settings a request may change, checked; or what's wrong. */
 function settingsChanges(body: Record<string, unknown>) {
-  const changes: Partial<Pick<PushSubscriptionDocument, "enabled" | "gentleTime" | "eveningTime" | "details">> & { kinds?: Partial<Record<NotificationKind, boolean>> } = {};
+  const changes: Partial<Pick<PushSubscriptionDocument, "enabled" | "gentleTime" | "eveningTime" | "calmDays" | "details">> & { kinds?: Partial<Record<NotificationKind, boolean>> } = {};
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== "boolean") return { error: "Enabled must be true or false." } as const;
     changes.enabled = body.enabled;
@@ -129,7 +131,12 @@ function settingsChanges(body: Record<string, unknown>) {
   for (const field of ["gentleTime", "eveningTime"] as const) {
     if (body[field] === undefined) continue;
     if (parseReminderTime(body[field]) === null) return { error: "Times must look like 20:00." } as const;
+    if (field === "gentleTime" && !isCalmTime(body[field])) return { error: "Daily calm can be between 7:00 am and 10:30 pm." } as const;
     changes[field] = body[field] as string;
+  }
+  if (body.calmDays !== undefined) {
+    if (!isCalmDays(body.calmDays)) return { error: "Daily calm is daily or 3 a week." } as const;
+    changes.calmDays = body.calmDays;
   }
   if (body.details !== undefined) {
     if (typeof body.details !== "boolean") return { error: "Details must be true or false." } as const;
@@ -219,6 +226,7 @@ practiceRoutes.post("/push-status", async (c) => {
           kinds: kindsOf(found),
           gentleTime: found.gentleTime ?? DEFAULT_GENTLE_TIME,
           eveningTime: found.eveningTime ?? DEFAULT_EVENING_TIME,
+          calmDays: found.calmDays ?? "daily",
           details: found.details === true,
           plannedMoments: (found.plannedMoments ?? [])
             .filter((moment) => moment.at.getTime() > now)

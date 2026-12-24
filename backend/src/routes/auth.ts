@@ -26,6 +26,7 @@ import { checkVerificationCode, isEmailVerified, markEmailVerified, sendVerifica
 import type { UserDocument } from "../mongo";
 import { detachBugReportsFromUser } from "../bug-store";
 import { detachOrdersFromUser, passStateOf, type PassFields } from "../pass-store";
+import { refundsCollection } from "../refund-store";
 import { deleteAllEntries } from "../journal-store";
 import { removeSubscriptionsForUser } from "../push-store";
 import { clearEvents, countRecent, recordEvent } from "../rate-limit";
@@ -371,6 +372,7 @@ authRoutes.post("/delete-account", async (c) => {
   if (!verified) return c.json({ error: "Authentication required." }, 401);
   const userId = verified.record._id.toString();
   await detachOrdersFromUser(userId);
+  await (await refundsCollection()).updateMany({ userId }, { $set: { userId: null } });
   await detachBugReportsFromUser(userId);
   await removeSubscriptionsForUser(userId);
   await deleteAllEntries(userId);

@@ -112,6 +112,24 @@ test("due reminders are sent once, encrypted, and dead subscriptions retire", { 
 
     const nextDay = await sendDueReminders(new Date("2026-11-26T14:35:00Z"));
     assert.deepEqual(nextDay, { sent: 2, failed: 0 }, "a new local day sends again");
+
+    // Daily calm: one line at the chosen time, opens Home, remembered so it doesn't repeat.
+    const { saveDevice } = await import("../src/push-store.ts");
+    await saveDevice({ userId: "u2", endpoint: origin + "/calm", keys: subscriptionKeys, timezone: "Asia/Kolkata", enabled: true, kinds: { gentle: true, practice: false }, gentleTime: "20:00", calmDays: "3week" });
+    received.length = 0;
+    // 2026-11-28 is a Saturday: nothing on 3 a week.
+    await sendDueReminders(new Date("2026-11-28T14:31:00Z"));
+    assert.equal(received.filter((item) => item.path === "/calm").length, 0, "3 a week skips Saturday");
+    // 2026-11-30 is a Monday.
+    await sendDueReminders(new Date("2026-11-30T14:31:00Z"));
+    const calm = received.filter((item) => item.path === "/calm");
+    assert.equal(calm.length, 1);
+    const message = JSON.parse(decrypt(calm[0].body, receiver, authSecret));
+    assert.equal(message.tag, "calm-2026-11-30");
+    assert.equal(message.url, "/");
+    assert.equal(Object.keys(message).sort().join(","), "body,tag,title,url", "no buttons");
+    const stored = (await listActiveSubscriptions()).find((item) => item.endpoint.endsWith("/calm"));
+    assert.deepEqual(stored.calmSent.map((item) => item.on), ["2026-11-30"]);
   } finally {
     server.close();
     await db.collection("push_subscriptions").deleteMany({});

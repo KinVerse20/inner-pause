@@ -8,6 +8,7 @@
 // preference stores). The legacy pre-locked-docs onboarding/profile model
 // (lib/mvp-storage.ts's "chakra-healing-mvp" key) is intentionally out of
 // scope — Entry/Onboarding/Auth cleanup is a separate future pass.
+import { FREE_PAUSE_COUNT_SECONDS } from "@inner-pause/shared";
 import { listMomentRecords, type MomentRecord } from "@/lib/moment-storage";
 import { listPatterns, type PatternRecord } from "@/lib/pattern-storage";
 import { listPauseRecords, type PauseRecord } from "@/lib/pause-storage";
@@ -103,7 +104,9 @@ export function getDataSummary(): DataSummary {
     practiceSessionCount:
       readProgrammeState().enrollments.reduce((sum, enrollment) => sum + enrollment.completions.length, 0) +
       readLegacyPractice(LEGACY_PRACTICE_KEYS.sessions).length,
-    pauseCount: listPauseRecords().length,
+    // Only Pauses that really played: 10 seconds, the same rule as the free
+    // Pauses (opening one and leaving isn't a Pause taken).
+    pauseCount: listPauseRecords().filter((record) => (record.listenedSeconds ?? (record.completedAt ? FREE_PAUSE_COUNT_SECONDS : 0)) >= FREE_PAUSE_COUNT_SECONDS).length,
   };
 }
 

@@ -37,8 +37,14 @@ def samples(seconds):
 
 
 TARGET_LUFS = -20.0  # clearly louder than before (about -25), with room for the voice
-NATURE = ["rain", "rainforest", "waves", "wind", "mindspace", "bilateral-calm"]
-TUNED = {"tuned-piano": "piano", "deep-ambient": "ambient"}
+NATURE = ["rain", "rainforest", "waves", "wind"]
+# Music made for Inner Pause (23 Dec 2026), from scratch: each recording
+# loops whole (one cut, a long crossfade), so a chord or a bowl is never
+# cut short.
+MUSIC = {"singing-bowls": (84, 5), "soft-piano": (108, 6)}  # (loop seconds: 4 more than a multiple of 8, as samples() needs; crossfade seconds)
+TUNED = {"deep-ambient": "ambient"}
+# Only these names (comma separated), the rest left as they are: ONLY=singing-bowls,soft-piano
+ONLY = [name for name in os.environ.get("ONLY", "").split(",") if name]
 TUNED_SECONDS = 300
 AUDIO = "public/audio"
 # A new folder when the files change, so no phone keeps an old copy (public/sw.js).
@@ -81,8 +87,8 @@ def level(x, target=TARGET_LUFS):
     return x
 
 
-def tone(hz, gain, binaural=False):
-    n = samples(SECONDS)
+def tone(hz, gain, binaural=False, n=None):
+    n = n or samples(SECONDS)
     t = np.arange(n) / n
     # Each wave fits the file a whole number of times (within 0.01 Hz), so it meets itself at the repeat.
     sin = lambda f: np.sin(2 * np.pi * round(f * n / SR) * t)
@@ -111,21 +117,32 @@ def encode(x, name, rate):
 def main():
     os.makedirs(OUT, exist_ok=True)
     jobs = []
+    wanted = lambda name: not ONLY or name in ONLY
+    for name, (seconds, fade) in MUSIC.items():
+        if not wanted(name):
+            continue
+        base = level(circular(decode(f"{AUDIO}/sounds/{name}.m4a"), seconds, 1, fade))
+        n = len(base)
+        jobs.append((base, f"{name}_off", "128k"))
+        for hz in HZ:
+            for strength, gain in UNDER.items():
+                jobs.append((base + tone(hz, gain * LOUDER, n=n), f"{name}_{hz}_{strength}", "128k"))
     for name in NATURE:
+        if not wanted(name):
+            continue
         base = level(circular(decode(f"{AUDIO}/sounds/{name}.m4a"), SECONDS, 3, 2))
         jobs.append((base, f"{name}_off", "128k"))
         for hz in HZ:
             for strength, gain in UNDER.items():
                 jobs.append((base + tone(hz, gain * LOUDER), f"{name}_{hz}_{strength}", "128k"))
-    for hz in HZ:
+    for hz in HZ if wanted("frequency-only") else []:
         for strength, gain in ALONE.items():
             jobs.append((tone(hz, gain * LOUDER), f"frequency-only_{hz}_{strength}", "96k"))
-            jobs.append((tone(hz, gain * LOUDER, True), f"binaural-focus_{hz}_{strength}", "96k"))
     with ThreadPoolExecutor(6) as pool:
         for _ in pool.map(lambda job: encode(*job), jobs):
             pass
     for name, recording in TUNED.items():
-        for hz in HZ:
+        for hz in HZ if wanted(name) else []:
             x = circular(decode(f"{AUDIO}/chakras/{hz}/{recording}_{hz}Hz.mp3")[20 * SR :], TUNED_SECONDS, 1, 6)
             encode(level(x), f"{name}_{hz}", "96k")
     sizes = {f[:-4]: os.path.getsize(f"{OUT}/{f}") for f in sorted(os.listdir(OUT)) if f.endswith(".m4a")}

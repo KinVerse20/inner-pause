@@ -1,5 +1,5 @@
-// How long a Pause plays (founder, 18 Dec 2026): 10 minutes, 30 minutes,
-// an hour, or until you stop it. A timed Pause shares its length evenly
+// How long a Pause plays (founder, 18 Dec 2026; 5 minutes added 23 Dec):
+// 5 minutes, 10 minutes, 30 minutes, an hour, or until you stop it. A timed Pause shares its length evenly
 // between its chakras, each once. "Until I stop" gives each 5 minutes and
 // goes round again. Practice and Moments keep the length they're made for.
 //
@@ -7,9 +7,10 @@
 
 import type { PauseStop } from "@inner-pause/shared";
 
-export type PlayFor = 600 | 1800 | 3600 | "open";
+export type PlayFor = 300 | 600 | 1800 | 3600 | "open";
 
 export const PLAY_FOR_OPTIONS: Array<{ id: PlayFor; label: string }> = [
+  { id: 300, label: "5 min" },
   { id: 600, label: "10 min" },
   { id: 1800, label: "30 min" },
   { id: 3600, label: "1 hour" },
@@ -20,6 +21,9 @@ export const PLAY_FOR_OPTIONS: Array<{ id: PlayFor; label: string }> = [
 export const SHORT_PLAY_SECONDS = 600;
 /** Each chakra's turn when a Pause plays until it's stopped. */
 export const OPEN_STOP_SECONDS = 300;
+
+/** Lengths that play without the Pass (10 minutes or less). */
+export const isShortPlay = (playFor: PlayFor) => playFor !== "open" && playFor <= SHORT_PLAY_SECONDS;
 
 export interface Timing {
   durationSeconds: number;
@@ -32,7 +36,8 @@ export interface Timing {
 /** Which remembered choice a Pause uses. Null: its length is fixed. */
 export type PlayForSlot = "sleep" | "wellbeing" | "other";
 
-export const DEFAULT_PLAY_FOR: Record<PlayForSlot, PlayFor> = { sleep: "open", wellbeing: "open", other: 600 };
+/** 5 minutes for every Pause until they choose another length (founder, 23 Dec 2026). */
+export const DEFAULT_PLAY_FOR: Record<PlayForSlot, PlayFor> = { sleep: 300, wellbeing: 300, other: 300 };
 
 export function playForSlot(pause: { pauseType: string; outcomeId?: string; blocks?: unknown[] }): PlayForSlot | null {
   if (pause.pauseType === "center-pause") return (pause.blocks?.length ?? 0) > 1 ? "wellbeing" : null;

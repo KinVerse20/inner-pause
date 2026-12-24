@@ -16,9 +16,10 @@ import { haptic } from "@/lib/haptics";
 import { PaymentCancelledError, buyPass, getPassOffer, type PassOffer } from "@/lib/pass-client";
 import { formatPassDate, formatTrialEnd, getPassSummary, rupees, trialDaysLine, type PassSummary } from "@/lib/pass-summary";
 import { track } from "@/lib/analytics";
+import { RefundSection } from "@/components/refund-section";
 
 const PASS_INCLUDES = [
-  "Every Pause, for 10 minutes, 30 minutes, 1 hour or until you stop",
+  "Every Pause, for 5 minutes, 10 minutes, 30 minutes, 1 hour or until you stop",
   "All five Practice paths, every day of them",
   "Moments, Tell and your journal",
   "Everything new we add to the Pass",
@@ -139,8 +140,8 @@ export function YouPassScreen() {
                     ? `Your Pass ${summary?.endsAt ? `ended on ${formatPassDate(summary.endsAt)}` : "has ended"}. Nothing was deleted. Everything you saved is still here.`
                     : summary?.trialKind === "pause"
                       ? standing === "trial"
-                        ? "One Sleep and one Calm Pause are free. The Pass opens every Pause."
-                        : "You’ve had your free Sleep and Calm Pauses."
+                        ? "Any 2 Pauses are free. The Pass opens every Pause."
+                        : "You’ve had your 2 free Pauses."
                     : standing === "trial"
                       ? summary?.trialDaysLeft == null
                         ? `Your ${TRIAL_DAYS} free days start with your first Pause. Everything is open on these days.`
@@ -184,7 +185,7 @@ export function YouPassScreen() {
               </>
             )}
             <p className="text-center text-[0.75rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
-              Pay with UPI, card, netbanking or wallet. You pay once for the year. It does not renew on its own. By buying, you agree to the{" "}
+              Pay with UPI, card, netbanking or wallet. You pay once for the year. It does not renew on its own. Not for you? Full refund within 14 days. By buying, you agree to the{" "}
               <Link href="/terms" className="underline underline-offset-2">
                 Terms of Service
               </Link>{" "}
@@ -202,6 +203,8 @@ export function YouPassScreen() {
             {message.text}
           </p>
         ) : null}
+
+        {account ? <RefundSection /> : null}
 
         <section aria-labelledby="always-yours" className="rounded-[var(--ds-radius-lg)] px-5 py-4" style={{ background: "var(--ds-accent-soft)" }}>
           <h2 id="always-yours" className="ds-h3">

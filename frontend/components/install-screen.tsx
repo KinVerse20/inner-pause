@@ -66,7 +66,7 @@ export function InstallScreen() {
         </ul>
 
         <section className="ds-settle ds-card mt-6 px-5 py-4 text-center" style={{ animationDelay: "0.1s" }} aria-label="Price">
-          <p className="text-[0.95rem] font-semibold">One Sleep and one Calm Pause free</p>
+          <p className="text-[0.95rem] font-semibold">Try a 5-minute Calm Pause now. Sign up for 2 more free.</p>
           <p className="mt-1 text-[0.9rem]" style={{ color: "var(--ds-text-secondary)" }}>
             Then{" "}
             {offer.priceInr < offer.listPriceInr ? (

@@ -79,6 +79,8 @@ export {
   FREE_PAUSE_COUNT_SECONDS,
   FREE_PAUSE_KINDS,
   freeKindPlayable,
+  freeSlotFor,
+  GUEST_PAUSE_SECONDS,
   TRIAL_DAYS,
   type FreeKindState,
   type FreePauseKind,

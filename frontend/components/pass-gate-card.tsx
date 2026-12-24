@@ -32,7 +32,7 @@ export function PassGateCard({
         <>
           <h2 className="ds-h3">Create an account to begin</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            Create an account to {what}. Everything you save stays with it, and one Sleep and one Calm Pause are free.
+            Create an account to {what}. Everything you save stays with it, and any 2 Pauses are free.
           </p>
           <Link
             href={`/auth?mode=signup&redirectTo=${encodeURIComponent(redirectTo)}`}
@@ -46,7 +46,7 @@ export function PassGateCard({
         <>
           <h2 className="ds-h3">Want to continue?</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : "You’ve had your free Sleep and Calm Pauses."} The Inner Pause Pass opens everything for one year. You can always read what you saved.
+            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : "You’ve had your 2 free Pauses."} The Inner Pause Pass opens everything for one year. You can always read what you saved.
           </p>
           <p className="mt-3 text-base">
             {offer.priceInr < offer.listPriceInr ? (

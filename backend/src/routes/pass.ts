@@ -1,5 +1,6 @@
 import { FREE_PAUSE_KINDS, FREE_PAUSES, PASS_DURATION_DAYS, TRIAL_DAYS, type FreePauseKind } from "@inner-pause/shared";
 import { Hono } from "hono";
+import { ObjectId } from "mongodb";
 
 import { getVerifiedSession } from "../auth/session";
 import { invalidBody, readJsonObject, stringField } from "../http";
@@ -9,13 +10,24 @@ import { cleanContext, recordServerEvent } from "../events-store";
 import { sendMetaEvent } from "../meta";
 import { passPrice } from "../pass-price";
 import {
+  emailRequestReceived,
+  MAX_REFUND_DETAILS,
+  publicRefund,
+  REFUND_DAYS,
+  REFUND_REASON_LABEL,
+  REFUND_REASONS,
+  refundsCollection,
+  withinRefundWindow,
+  type RefundReason,
+} from "../refund-store";
+import {
   completeFreePause,
   completePassOrder,
-  countFreePause,
   startTrial,
   createPassOrder,
   isValidPaymentSignature,
   isValidWebhookSignature,
+  latestPaidOrder,
   passStateOf,
   razorpayConfigured,
   razorpayKeyId,
@@ -73,7 +85,7 @@ passRoutes.post("/order", async (c) => {
 const kindField = (value: unknown): FreePauseKind | null => (FREE_PAUSE_KINDS as readonly unknown[]).includes(value) ? (value as FreePauseKind) : null;
 
 // Before a Pause plays without the Pass, the app asks here. Newer accounts:
-// one free Sleep and one free Calm Pause (`kind`, the Pause's id, and the
+// any two free Pauses (the Pause's id, and the
 // device's random id, to keep it to one trial per person). Older accounts: the first Pause starts their 3 free
 // days, and later ones within the days are simply allowed. 402 when the
 // trial is used; `reason` says why.
@@ -92,9 +104,8 @@ passRoutes.post("/trial/count", async (c) => {
   const verified = await getVerifiedSession(c);
   if (!verified) return c.json({ error: "Authentication required." }, 401);
   const body = (await readJsonObject(c)) ?? {};
-  const kind = kindField(body.kind);
-  if (!kind) return invalidBody(c);
-  const pass = await countFreePause(verified.record._id, kind, stringField(body.pauseId, 100) ?? "");
+  // The slot is the one this Pause holds (any two Pauses since 23 Dec), whatever `kind` an older app sends.
+  const pass = await completeFreePause(verified.record._id, stringField(body.pauseId, 100) ?? "");
   if (!pass) return c.json({ error: "Authentication required." }, 401);
   return c.json({ pass });
 });
@@ -148,4 +159,61 @@ passRoutes.post("/webhook", async (c) => {
     return c.json({ error: "Couldn't process this event." }, 500);
   }
   return c.json({ ok: true });
+});
+
+// Refunds (refund-store.ts): where their latest payment stands, and their
+// request if they made one. `eligible`: paid, within REFUND_DAYS, and no
+// request for that payment yet.
+passRoutes.get("/refund", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const userId = verified.record._id.toString();
+  const order = await latestPaidOrder(userId);
+  const request = order ? await (await refundsCollection()).findOne({ userId, orderId: order._id }) : null;
+  return c.json({
+    days: REFUND_DAYS,
+    reasons: REFUND_REASONS.map((id) => ({ id, label: REFUND_REASON_LABEL[id] })),
+    payment: order?.paidAt ? { amount: order.amount, paidAt: order.paidAt.toISOString(), withinWindow: withinRefundWindow(order.paidAt) } : null,
+    eligible: Boolean(order?.paidAt && order.paymentId && withinRefundWindow(order.paidAt) && !request),
+    request: request ? publicRefund(request) : null,
+  });
+});
+
+passRoutes.post("/refund", async (c) => {
+  const verified = await getVerifiedSession(c);
+  if (!verified) return c.json({ error: "Authentication required." }, 401);
+  const body = (await readJsonObject(c)) ?? {};
+  const reason = (REFUND_REASONS as readonly unknown[]).includes(body.reason) ? (body.reason as RefundReason) : null;
+  if (!reason) return c.json({ error: "Choose a reason." }, 400);
+  const details = typeof body.details === "string" ? body.details.trim().slice(0, MAX_REFUND_DETAILS) : "";
+  if (reason === "other" && details.length < 3) return c.json({ error: "Tell us a little more." }, 400);
+  const userId = verified.record._id.toString();
+  const order = await latestPaidOrder(userId);
+  if (!order?.paidAt || !order.paymentId) return c.json({ error: "We couldn't find a payment on this account." }, 404);
+  if (!withinRefundWindow(order.paidAt)) return c.json({ error: `Refunds are for ${REFUND_DAYS} days after paying. Write to us if something went wrong.` }, 409);
+  const refunds = await refundsCollection();
+  const request = {
+    _id: new ObjectId(),
+    userId,
+    userEmail: verified.record.email,
+    userName: verified.record.fullName ?? "",
+    orderId: order._id,
+    paymentId: order.paymentId,
+    amount: order.amount,
+    paidAt: order.paidAt,
+    reason,
+    details,
+    status: "pending" as const,
+    createdAt: new Date(),
+  };
+  // One request per payment, even with two taps at once (unique index).
+  await refunds.createIndex({ orderId: 1 }, { unique: true });
+  try {
+    await refunds.insertOne(request);
+  } catch {
+    return c.json({ error: "You've already asked for a refund of this payment." }, 409);
+  }
+  await recordServerEvent("refund_requested", { userId: verified.record._id }, { reason });
+  emailRequestReceived(request);
+  return c.json({ request: publicRefund(request) }, 201);
 });

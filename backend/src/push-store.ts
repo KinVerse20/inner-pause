@@ -1,7 +1,7 @@
 import type { Collection, ObjectId } from "mongodb";
 
 import { getDb } from "./mongo";
-import type { NotificationKind } from "./reminders";
+import type { CalmDays, NotificationKind } from "./reminders";
 
 export interface PlannedMoment {
   id: string;
@@ -30,8 +30,12 @@ export interface PushSubscriptionDocument {
   enabled?: boolean;
   /** Each kind on or off. Missing = its default (KIND_DEFAULTS in reminders.ts). */
   kinds?: Partial<Record<NotificationKind, boolean>>;
-  /** The gentle daily Pause reminder's time, and the evening check in's. */
+  /** Daily calm's time (the kind is still stored as "gentle"), and the evening check in's. */
   gentleTime?: string;
+  /** Daily calm: every day (missing) or Mon, Wed and Fri. */
+  calmDays?: CalmDays;
+  /** The daily calm lines this device has had (index, local date), so none repeats within 60 days. */
+  calmSent?: Array<{ i: number; on: string }>;
   eveningTime?: string;
   /** The local date each daily kind last went out: at most one a day each. */
   sentOn?: Partial<Record<"gentle" | "evening", string>>;
@@ -67,7 +71,7 @@ async function subscriptions(): Promise<Collection<PushSubscriptionDocument>> {
  */
 export async function saveDevice(
   input: Pick<PushSubscriptionDocument, "userId" | "endpoint" | "keys" | "timezone"> &
-    Partial<Pick<PushSubscriptionDocument, "enabled" | "kinds" | "gentleTime" | "eveningTime" | "details">>,
+    Partial<Pick<PushSubscriptionDocument, "enabled" | "kinds" | "gentleTime" | "eveningTime" | "calmDays" | "details">>,
 ) {
   const now = new Date();
   const { kinds, ...rest } = input;
@@ -101,6 +105,11 @@ export async function claimDaily(endpoint: string, kind: "gentle" | "evening", l
 export async function releaseDaily(endpoint: string, kind: "gentle" | "evening", localDate: string) {
   const field = `sentOn.${kind}`;
   await (await subscriptions()).updateOne({ endpoint, [field]: localDate }, { $unset: { [field]: "" } });
+}
+
+/** Remembers the daily calm line sent today (the last 60 kept; reminders.ts calmLineIndex skips them). */
+export async function recordCalmLine(endpoint: string, index: number, localDate: string) {
+  await (await subscriptions()).updateOne({ endpoint }, { $push: { calmSent: { $each: [{ i: index, on: localDate }], $slice: -60 } } });
 }
 
 /** Adds a planned Moment to this device (at most 20 ahead; past ones drop off). */
@@ -154,7 +163,7 @@ export async function findSubscription(userId: string, endpoint: string) {
 export async function updateSubscription(
   userId: string,
   endpoint: string,
-  changes: Partial<Pick<PushSubscriptionDocument, "reminderTime" | "timezone" | "details" | "enabled" | "gentleTime" | "eveningTime">> & { kinds?: Partial<Record<NotificationKind, boolean>> },
+  changes: Partial<Pick<PushSubscriptionDocument, "reminderTime" | "timezone" | "details" | "enabled" | "gentleTime" | "eveningTime" | "calmDays">> & { kinds?: Partial<Record<NotificationKind, boolean>> },
 ) {
   const { kinds, ...rest } = changes;
   const kindFields = Object.fromEntries(Object.entries(kinds ?? {}).map(([kind, on]) => [`kinds.${kind}`, on]));

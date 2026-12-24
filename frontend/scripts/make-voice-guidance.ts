@@ -3,7 +3,7 @@
 // a male voice, in public/audio/voice/<voice>/, and lib/voice-manifest.ts.
 //
 //   # Amazon Polly's standard voices (AWS profile "innerpause", needs polly:SynthesizeSpeech):
-//   npx tsx scripts/make-voice-guidance.ts --engine polly [--female Amy] [--male Matthew]
+//   npx tsx scripts/make-voice-guidance.ts --engine polly [--female Amy] [--male Gregory]
 //   # Also voice the live cards' admin-written lines:
 //   ... --content-url https://theinnerpause.com/api/content
 //   # Samples to compare voices:
@@ -20,6 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { JOURNEY_LINES } from "../lib/breath-journey";
 import { programmes } from "../lib/programme-data";
 import { PAUSE_LINES } from "../lib/session-content";
 import { normaliseLine, voiceKey } from "../lib/voice-key";
@@ -37,7 +38,9 @@ const arg = (name: string) => {
 
 const OPENAI_MODEL = "gpt-4o-mini-tts";
 /** Polly neural voices and their language (Kajal: Indian English). */
-const POLLY_LANGUAGE: Record<string, string> = { Kajal: "en-IN", Amy: "en-GB", Joanna: "en-US", Ruth: "en-US", Matthew: "en-US", Stephen: "en-US" };
+const POLLY_LANGUAGE: Record<string, string> = { Kajal: "en-IN", Amy: "en-GB", Joanna: "en-US", Ruth: "en-US", Matthew: "en-US", Stephen: "en-US", Arthur: "en-GB", Brian: "en-GB", Gregory: "en-US" };
+/** How fast each voice speaks. The male voice goes slower so it sounds as calm as Amy (23 Dec 2026). */
+const POLLY_RATE: Record<string, string> = { Arthur: "80%", Brian: "80%", Gregory: "76%", Stephen: "82%" };
 const INSTRUCTIONS =
   "You are a warm, gentle meditation guide. Speak slowly and softly, with calm pauses between phrases, " +
   "as if to someone resting with their eyes closed. Friendly and reassuring, never dramatic or salesy.";
@@ -65,7 +68,7 @@ const xmlEscape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&
 function pollySpeech(text: string, voice: string): Buffer {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voice-"));
   const mp3 = path.join(dir, "line.mp3");
-  const ssml = `<speak><prosody rate="88%">${xmlEscape(text)}</prosody></speak>`;
+  const ssml = `<speak><prosody rate="${POLLY_RATE[voice] ?? "88%"}">${xmlEscape(text)}</prosody></speak>`;
   execFileSync(
     "aws",
     ["polly", "synthesize-speech", "--engine", "neural", "--voice-id", voice, "--language-code", POLLY_LANGUAGE[voice] ?? "en-IN",
@@ -112,7 +115,7 @@ async function samples(dir: string, engine: string | undefined) {
   fs.mkdirSync(dir, { recursive: true });
   const line = "Welcome. Let yourself arrive. Let your shoulders drop away from your ears. Breathe in. Breathe out.";
   if (engine === "polly") {
-    for (const voice of ["Amy", "Matthew", "Joanna", "Kajal"]) {
+    for (const voice of ["Amy", "Matthew", "Arthur", "Brian", "Stephen", "Gregory"]) {
       fs.writeFileSync(path.join(dir, `polly-${voice}.mp3`), tidy(pollySpeech(line, voice)));
       console.log(`sample: polly-${voice}.mp3`);
     }
@@ -155,12 +158,12 @@ async function main() {
   const sampleDir = arg("samples");
   if (sampleDir) return samples(sampleDir.replace(/^~/, os.homedir()), engine);
 
-  const defaults = { polly: ["Amy", "Matthew"], openai: ["sage", "ash"], say: ["Samantha", "Daniel"] }[engine];
+  const defaults = { polly: ["Amy", "Gregory"], openai: ["sage", "ash"], say: ["Samantha", "Daniel"] }[engine];
   const female = arg("female") ?? defaults[0];
   const male = arg("male") ?? defaults[1];
 
   const practiceLines = programmes.flatMap((programme) => programme.days.map((day) => day.exercise));
-  const lines = [...new Set([...SHARED_SPOKEN_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
+  const lines = [...new Set([...SHARED_SPOKEN_LINES, ...JOURNEY_LINES, ...PAUSE_LINES, ...practiceLines, ...(await cardLines(arg("content-url")))].map(normaliseLine).filter(Boolean))];
 
   // Same engine as last time: keep the clips already made for each voice.
   let previous: Partial<Voices> = {};
