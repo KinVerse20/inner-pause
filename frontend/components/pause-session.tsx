@@ -564,10 +564,13 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (phase === "playing" && playedEnough && trackedRef.current.started !== record.id) {
       trackedRef.current.started = record.id;
       track("pause_started", props);
+      // Signed out, the guest Calm Pause: no props, never a feeling.
+      if (!getAccount()) track("guest_pause_started");
     }
     if (phase === "checkin" && trackedRef.current.started === record.id && trackedRef.current.completed !== record.id) {
       trackedRef.current.completed = record.id;
       track("pause_completed", props);
+      if (!getAccount()) track("guest_pause_completed");
     }
   }, [phase, record, playedEnough]);
 

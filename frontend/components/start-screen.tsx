@@ -6,7 +6,8 @@ import { useEffect, useRef } from "react";
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { getCard } from "@/lib/content-store";
 import { rememberSource } from "@/lib/install-prompt";
-import { composeCardPause } from "@/lib/pause-engine";
+import { getAccount } from "@/lib/account-store";
+import { composeCardPause, composeFeelingsPause } from "@/lib/pause-engine";
 import { createPauseRecord } from "@/lib/pause-storage";
 import { upsertProfile } from "@/lib/mvp-storage";
 
@@ -24,8 +25,23 @@ export function StartScreen() {
     started.current = true;
     rememberSource(window.location.search);
     upsertProfile({ onboardingCompleted: true });
-    // Back from signing up at a Home Pause (?pause=sleep): that Pause, made fresh.
-    const card = getCard(new URLSearchParams(window.location.search).get("pause") ?? "");
+    const params = new URLSearchParams(window.location.search);
+    // The landing page's feeling picker (?feelings=Anxiety,Overthinking): the
+    // Pause it showed. Signed out, sign up first, then back here to play it.
+    const feelings = (params.get("feelings") ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+    const feelingsPause = feelings.length > 0 ? composeFeelingsPause(feelings) : null;
+    if (feelingsPause) {
+      if (!getAccount()) {
+        router.replace(`/auth?mode=signup&redirectTo=${encodeURIComponent(`/start?feelings=${feelings.join(",")}`)}`);
+        return;
+      }
+      const record = createPauseRecord(feelingsPause);
+      router.replace(`/pause/player?session=${record.id}`);
+      return;
+    }
+    // The landing page's main button (?pause=calm, the free guest Pause), or
+    // back from signing up at a Home Pause (?pause=sleep): that Pause, made fresh.
+    const card = getCard(params.get("pause") ?? "");
     if (card) {
       const record = createPauseRecord(composeCardPause(card));
       router.replace(`/pause/player?session=${record.id}`);

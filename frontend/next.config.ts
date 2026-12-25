@@ -31,6 +31,11 @@ const apiOrigin = (process.env.API_URL ?? "http://localhost:4000").replace(/\/$/
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@inner-pause/shared"],
+  // Old ad links went to /explore (Muse's landing review, 25 Dec 2026): send
+  // them to the landing page. The ad's utm_ tags and click id pass through.
+  async redirects() {
+    return [{ source: "/explore", destination: "/welcome", permanent: false }];
+  },
   async rewrites() {
     return [
       {

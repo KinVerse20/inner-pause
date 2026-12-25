@@ -4,6 +4,8 @@ import Link from "next/link";
 
 import { IconLock } from "@/components/pause-icons";
 import { haptic } from "@/lib/haptics";
+import { passPriceLine } from "@/lib/offer";
+import { usePassOffer } from "@/lib/pass-client";
 import { useAppAccess, usePauseMarks } from "@/lib/trial";
 
 /**
@@ -13,6 +15,7 @@ import { useAppAccess, usePauseMarks } from "@/lib/trial";
  */
 export function TrialPassNote({ what }: { what: string }) {
   const markOf = usePauseMarks();
+  const offer = usePassOffer();
   const signedOut = useAppAccess() === "sign-in";
   if (markOf({ pauseType: "practice" }) !== "locked") return null;
   return (
@@ -26,7 +29,7 @@ export function TrialPassNote({ what }: { what: string }) {
           <Link href="/auth?mode=signup" onClick={() => haptic("tap")} className="font-semibold" style={{ color: "var(--ds-accent)" }}>
             Sign up
           </Link>{" "}
-          and any 2 Pauses are free.
+          for any 2 Pauses, free. No card needed.
         </p>
       ) : (
         <p className="text-[0.85rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
@@ -34,7 +37,7 @@ export function TrialPassNote({ what }: { what: string }) {
           <Link href="/profile/pass" onClick={() => haptic("tap")} className="font-semibold" style={{ color: "var(--ds-accent)" }}>
             Pass
           </Link>
-          , now at 50% off.
+          . {passPriceLine(offer)}
         </p>
       )}
     </div>

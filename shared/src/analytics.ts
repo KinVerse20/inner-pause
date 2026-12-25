@@ -19,6 +19,8 @@ export const ANALYTICS_EVENTS = [
   "trial_started", // older accounts: confirmed their 3 free days
   "free_pause_started", // the free Pause began
   "free_pause_completed", // the free Pause reached its check in (it's used)
+  "guest_pause_started", // signed out: the guest Calm Pause played 10 seconds
+  "guest_pause_completed", // signed out: the guest Calm Pause reached its check in
   "first_pause_done_viewed", // the screen after the free Pause
   // Using the app (kinds and counts only)
   "pause_started",

@@ -32,16 +32,18 @@ import { rememberSource } from "@/lib/install-prompt";
 import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
 import { track } from "@/lib/analytics";
-import { CENTRE_HEALING } from "@/lib/centre-healing";
+import { OFFER_LINE, PASS_PROMISE, REFUND_DAYS, passPriceLine } from "@/lib/offer";
 
 // /welcome: where the Instagram ads land, and the page that has to sell the
-// Pass on its own. It leads with what Inner Pause helps with and everything
-// inside the app (real screens), lets people try the Pause it would make for
-// them, then the price and honest answers. The way in is one floating button
-// that stays in reach while they read, plus the buttons in the price and
-// closing sections. Every button goes to /start (into the app, to look
-// around: founder, 16 Dec 2026), keeping the ad's utm_ tags
-// and click id: sign up, then straight into the first Pause, free.
+// Pass on its own. One main action everywhere (Muse's review, 25 Dec 2026):
+// play the free 5-minute Calm Pause, no sign up. The hero has the button; a
+// solid bar at the bottom carries it once the hero's is off screen, and
+// steps aside at the closing section. Every button goes to /start?pause=calm,
+// straight into that Pause, keeping the ad's utm_ tags and click id. The
+// feeling picker's button carries the feelings picked (/start?feelings=):
+// sign up, then that Pause, one of the 2 free. The offer is said the same way
+// as in the app (lib/offer.ts), and the price never shows without "does not
+// renew" and the refund beside it.
 
 const FEELINGS = ["Anxiety", "Overthinking", "Overwhelm", "Sadness", "Anger", "Loneliness", "Self-doubt", "Lack of purpose"];
 const PAUSE_SECONDS = 5 * 60;
@@ -78,8 +80,8 @@ const FEATURES: Feature[] = [
     eyebrow: "Home",
     title: "A Pause for what you need right now",
     body: "Open the app and pick how you want to feel. Music for that feeling plays, with a soft voice to guide you.",
-    points: ["Six Pauses: Sleep, Reset, Focus, Confidence, Calm and Release", "Play for 10 minutes, 30 minutes, 1 hour or until you stop", "The Wellbeing button: music for all seven chakras, one by one"],
-    image: "/landing/app-home.webp",
+    points: ["Six Pauses: Sleep, Reset, Focus, Confidence, Calm and Release", "Play for 5, 10 or 30 minutes, 1 hour or until you stop", "The Wellbeing button: music for all seven chakras, one by one"],
+    image: "/landing/app-home-2026-12.webp",
     alt: "The Inner Pause home screen with Pauses for Sleep, Reset, Focus, Confidence, Calm and Release",
   },
   {
@@ -88,7 +90,7 @@ const FEATURES: Feature[] = [
     title: "Say what's on your mind. Get the right Pause.",
     body: "Not sure how you feel? Just tell us. Write a few lines or speak, and Inner Pause finds the right Pause for you.",
     points: ["Write or speak, in English or Hindi", `Or pick up to ${MAX_TELL_EMOTIONS} of ${tellEmotions.length} feelings, from anxiety to grief`, "Shows the energy centres linked to your feelings"],
-    image: "/landing/app-tell.webp",
+    image: "/landing/app-tell-2026-12.webp",
     alt: "The Tell it screen: write or speak what's on your mind, or choose how you feel",
   },
   {
@@ -97,7 +99,7 @@ const FEATURES: Feature[] = [
     title: "Help for big moments",
     body: "Before, during and after the big moments in life, let out what's going on, then take a Pause made for exactly that moment.",
     points: ["A box to write or say what you're feeling, kept in your journal", "Coming up (5 minutes): an interview, an exam, a big decision, with a reminder before it", "Happening now (3 minutes): an argument, a racing mind, anger rising", "Just happened (7 minutes): a fight, a mistake, hard news"],
-    image: "/landing/app-moments.webp",
+    image: "/landing/app-moments-2026-12.webp",
     alt: "The Moments screen: Coming up, Happening now and Just happened",
   },
   {
@@ -106,17 +108,17 @@ const FEATURES: Feature[] = [
     title: "Build a skill in 14 days",
     body: "Feeling calm takes practice. Each path gives you a few quiet minutes and one small task every day.",
     points: ["Five paths: Confidence, Uncertainty, Focus, Emotional Regulation and Rest", "Each day: a quick check in, a Pause and a task for your day", "A daily reminder on your phone, at the time you choose"],
-    image: "/landing/app-practice.webp",
+    image: "/landing/app-practice-2026-12.webp",
     alt: "The Practice screen with 14 day paths for Confidence, Uncertainty, Focus and Emotional Regulation",
   },
   {
     id: "sound",
     eyebrow: "The sound",
-    title: "Just listen. The sound does the work",
-    body: "Every Pause uses the frequency of one of the seven chakras. The screen tells you what it helps with.",
+    title: "Just listen",
+    body: "Every Pause is tuned to the frequency of one of the seven chakras. The screen shows which one is playing.",
     points: ["Music made for Inner Pause: deep ambient, singing bowls and piano", "Nature: rain, rainforest, ocean and wind", "An optional breathing guide, if you'd like one"],
-    image: "/landing/step-2.webp",
-    alt: "A Pause playing, showing the energy centre, its frequency and what it works on",
+    image: "/landing/step-2-2026-12.webp",
+    alt: "A Pause playing, showing the chakra and its frequency",
   },
   {
     id: "journey",
@@ -124,7 +126,7 @@ const FEATURES: Feature[] = [
     title: "See how you are doing",
     body: "After each Pause, say how you feel. Your feelings, notes and Pauses are saved in one place, only for you.",
     points: ["A quick check in after every Pause", "A private journal you can write or speak into any time", "Your month by month story of what helped"],
-    image: "/landing/step-3.webp",
+    image: "/landing/step-3-2026-12.webp",
     alt: "The check in after a Pause: how do you feel now?",
   },
 ];
@@ -136,25 +138,27 @@ const ALSO = [
   { title: "Private", body: "Your journal is yours. No ads inside.", icon: <IconShield className={icon} /> },
 ];
 
-const FAQ = [
+function faqFor(offer: Offer) {
+  return [
   { q: "What exactly is Inner Pause?", a: "An app that helps you feel calm. It plays calming music for how you feel, helps you before and after big events, has 14 day paths for things like confidence and focus, and keeps a private journal for you." },
-  { q: "How long does it take?", a: "You choose. A Pause can play for 10 minutes, 30 minutes, 1 hour or until you stop it. Before you sign up, a 5-minute Calm Pause is free. A Moment takes 3 to 7 minutes, and you can add 5 more. A Practice day is a 5 or 10 minute Pause plus one small task." },
+  { q: "How long does it take?", a: "You choose. A Pause can play for 5, 10 or 30 minutes, 1 hour or until you stop it. A Moment takes 3 to 7 minutes. A Practice day is a 5 or 10 minute Pause plus one small task." },
   { q: "Can I use it as a journal?", a: "Yes. Write or speak whatever is on your mind, any time, in English or Hindi. You can just let it out and close the app, or get a Pause made for what you said. Your journal is private to you: nobody else reads it." },
   { q: "Do I need experience with meditation?", a: "No. Just press play and listen." },
   { q: "Do I need headphones?", a: "No. Every sound works on the phone speaker. Headphones make it feel closer." },
   { q: "What do the frequencies do?", a: "In old traditions, each of the seven chakras has its own frequency. For example, Root (396 Hz) is for fear and Third Eye (852 Hz) is for thinking too much. Every Pause uses one of them. Science is still studying this, so we do not promise results." },
-  { q: "What do I get free?", a: "Try a 5-minute Calm Pause now, without an account. Sign up for 2 more free, any Pauses you like. No card or payment details needed. After that, everything with the Pass at 50% off." },
+  { q: "What do I get free?", a: `3 Pauses in all. ${OFFER_LINE} ${passPriceLine(offer)} ${PASS_PROMISE}` },
   { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page, with nothing to download from an app store. If you like it, add it to your home screen and it opens like any other app: the steps for iPhone and Android are just above." },
-  { q: "How does paying work?", a: "After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It does not renew on its own, so there is nothing to cancel." },
+  { q: "How does paying work?", a: `After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It does not renew on its own, so there is nothing to cancel. Not for you? Full refund within ${REFUND_DAYS} days.` },
   { q: "Is it a replacement for therapy?", a: "No. Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist." },
-];
+  ];
+}
 
 const PASS_INCLUDES = [
   "Every Pause, as often as you need it",
   "Tell it, in English or Hindi",
   "Every Moment, before, during and after",
   "All five 14 day Practice paths",
-  "All ten sounds and seven frequencies",
+  "Every sound and all seven frequencies",
   "Journey, your journal and reminders",
 ];
 
@@ -162,7 +166,9 @@ export function WelcomeScreen() {
   const [search, setSearch] = useState("");
   const offer = usePassOffer();
   const endRef = useRef<HTMLElement>(null);
+  const heroCtaRef = useRef<HTMLAnchorElement>(null);
   const [atEnd, setAtEnd] = useState(false);
+  const [heroCtaSeen, setHeroCtaSeen] = useState(true);
 
   useEffect(() => {
     rememberSource(window.location.search);
@@ -170,13 +176,20 @@ export function WelcomeScreen() {
     setSearch(window.location.search);
   }, []);
 
-  // The floating button steps aside when the closing section's own button is on screen.
+  // The bottom bar shows only when no other button is on screen: not while
+  // the hero's is, nor at the closing section's.
   useEffect(() => {
     const end = endRef.current;
-    if (!end || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setAtEnd(entry.isIntersecting), { threshold: 0.35 });
-    observer.observe(end);
-    return () => observer.disconnect();
+    const heroCta = heroCtaRef.current;
+    if (!end || !heroCta || typeof IntersectionObserver === "undefined") return;
+    const endObserver = new IntersectionObserver(([entry]) => setAtEnd(entry.isIntersecting), { threshold: 0.35 });
+    const heroObserver = new IntersectionObserver(([entry]) => setHeroCtaSeen(entry.isIntersecting));
+    endObserver.observe(end);
+    heroObserver.observe(heroCta);
+    return () => {
+      endObserver.disconnect();
+      heroObserver.disconnect();
+    };
   }, []);
 
   // Read half the page: counted once as engaged.
@@ -194,11 +207,12 @@ export function WelcomeScreen() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const startHref = `/start${search}`;
+  const startHref = startLink(search, { pause: "calm" });
+  const faq = useMemo(() => faqFor(offer), [offer]);
 
   return (
     <div className="min-h-dvh overflow-x-hidden" style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}>
-      <Hero />
+      <Hero href={startHref} ctaRef={heroCtaRef} />
 
       <main className="mx-auto w-full max-w-[34rem] space-y-24 px-4 pb-24 pt-16 sm:px-6 md:max-w-[60rem]">
         <Reveal>
@@ -241,7 +255,7 @@ export function WelcomeScreen() {
 
         <Reveal>
           <div className="mx-auto max-w-[40rem]">
-            <FeelingPicker startHref={startHref} />
+            <FeelingPicker search={search} />
           </div>
         </Reveal>
 
@@ -267,7 +281,7 @@ export function WelcomeScreen() {
           <div className="mx-auto max-w-[40rem]">
             <Section eyebrow="Questions" title="Good to know">
               <div className="ds-card divide-y divide-[color:var(--ds-border)]">
-                {FAQ.map((item) => (
+                {faq.map((item) => (
                   <FaqItem key={item.q} question={item.q} answer={item.a} />
                 ))}
               </div>
@@ -278,9 +292,9 @@ export function WelcomeScreen() {
 
       <FinalCall startHref={startHref} offer={offer} sectionRef={endRef} />
 
-      <FloatingCta href={startHref} hidden={atEnd} />
+      <BottomBar href={startHref} hidden={atEnd || heroCtaSeen} />
 
-      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 text-[0.82rem] md:pb-8" style={{ color: "var(--ds-text-muted)" }}>
+      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 text-[0.82rem]" style={{ color: "var(--ds-text-muted)" }}>
         <Link href="/terms" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Terms</Link>
         <Link href="/privacy-policy" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Privacy</Link>
         <Link href="/refund-policy" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Refunds</Link>
@@ -326,11 +340,18 @@ function ctaClick(from: string) {
   track("landing_cta", { from });
 }
 
-const PRIMARY_CTA = "Explore the app";
+const PRIMARY_CTA = "Play a free Calm Pause";
+const CTA_NOTE = "5 minutes. No sign up, nothing to download.";
 
-// What Inner Pause is and who it's for, next to the app itself. No button
-// here: the floating one is already in reach.
-function Hero() {
+/** /start with the ad's tags kept, plus what to open. */
+function startLink(search: string, open: Record<string, string>) {
+  const params = new URLSearchParams(search);
+  for (const [key, value] of Object.entries(open)) params.set(key, value);
+  return `/start?${params.toString()}`;
+}
+
+// The moment, the action and the one button, next to the app itself.
+function Hero({ href, ctaRef }: { href: string; ctaRef: React.RefObject<HTMLAnchorElement | null> }) {
   return (
     <header
       className="relative overflow-hidden px-4 pt-[calc(2.25rem+env(safe-area-inset-top))] sm:px-6"
@@ -344,37 +365,43 @@ function Hero() {
             Inner Pause
           </p>
           <h1 className="mt-5 text-[2.2rem] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[2.8rem]">
-            Feel calm in a few minutes.
+            Mind won&rsquo;t slow down? Take a 5&#8209;minute Pause.
           </h1>
           <p className="mx-auto mt-4 max-w-[28rem] text-[1.02rem] leading-7 md:mx-0" style={{ color: "var(--ds-on-navy-muted)" }}>
-            Write or say what&rsquo;s on your mind, then listen to calming music for how you feel. Get help for big moments, and follow 14 day paths for confidence, focus and calm.
+            Press play and listen. Calming music and a soft voice guide you through five quiet minutes, right here in your browser.
           </p>
-          <ul className="mx-auto mt-6 flex max-w-[28rem] flex-wrap justify-center gap-2 md:mx-0 md:justify-start" aria-label="Made for">
+          <div className="mt-7 flex flex-col items-center gap-2 md:items-start">
+            <Link
+              ref={ctaRef}
+              href={href}
+              onClick={() => ctaClick("hero")}
+              className="ds-tap inline-flex min-h-[3.25rem] w-full max-w-[20rem] items-center justify-center gap-2.5 rounded-full px-6 text-[1rem] font-semibold"
+              style={{ background: "#C4B5FD", color: "#1D1B4C" }}
+            >
+              <IconPauseGlyph className="h-5 w-5" />
+              {PRIMARY_CTA}
+            </Link>
+            <p className="text-[0.85rem]" style={{ color: "var(--ds-on-navy-muted)" }}>
+              {CTA_NOTE}
+            </p>
+          </div>
+          <ul className="mx-auto mt-7 flex max-w-[28rem] flex-wrap justify-center gap-2 md:mx-0 md:justify-start" aria-label="Made for">
             {["Journaling", "Letting it out", "Overthinking", "Sleep", "Interviews & exams", "Anger"].map((need) => (
               <li key={need} className="rounded-full px-3 py-1.5 text-[0.82rem] font-medium" style={{ background: "rgba(196,181,253,0.14)", color: "#E4DCFF", boxShadow: "inset 0 0 0 1px rgba(196,181,253,0.25)" }}>
                 {need}
               </li>
             ))}
           </ul>
-          <a
-            href="#helps"
-            onClick={() => track("explore_clicked")}
-            className="ds-tap mt-6 inline-flex min-h-11 items-center gap-1 text-[0.92rem] font-medium"
-            style={{ color: "var(--ds-on-navy-muted)" }}
-          >
-            See how it helps
-            <IconChevronDown className="h-4 w-4" />
-          </a>
         </div>
         {/* The app itself: Home in front, a Pause playing beside it. Both
             phones whole and level at the bottom (founder's feedback,
             15 Dec 2026: they were cut off and out of line). */}
         <div className="relative mx-auto flex w-[min(84vw,21rem)] items-end justify-center pb-12 md:w-[24rem] md:pb-16">
           <div className="relative z-0 -mr-[10%] w-[47%] overflow-hidden rounded-[1.7rem] border-[5px] opacity-90 shadow-2xl" style={{ borderColor: "#0f0e2a", background: "#0f0e2a" }}>
-            <Image src="/landing/step-2.webp" alt="A Pause playing in Inner Pause" width={600} height={1298} priority sizes="(min-width: 768px) 11.5rem, 40vw" className="h-auto w-full rounded-[1.4rem]" />
+            <Image src="/landing/step-2-2026-12.webp" alt="A Pause playing in Inner Pause" width={600} height={1298} priority sizes="(min-width: 768px) 11.5rem, 40vw" className="h-auto w-full rounded-[1.4rem]" />
           </div>
           <div className="relative z-10 w-[55%] overflow-hidden rounded-[1.9rem] border-[5px] shadow-2xl" style={{ borderColor: "#0f0e2a", background: "#0f0e2a" }}>
-            <Image src="/landing/app-home.webp" alt="The Inner Pause app: choose a Pause for Sleep, Reset, Focus, Confidence, Calm or Release" width={600} height={1298} priority sizes="(min-width: 768px) 13.5rem, 46vw" className="h-auto w-full rounded-[1.6rem]" />
+            <Image src="/landing/app-home-2026-12.webp" alt="The Inner Pause app: choose a Pause for Sleep, Reset, Focus, Confidence, Calm or Release" width={600} height={1298} priority sizes="(min-width: 768px) 13.5rem, 46vw" className="h-auto w-full rounded-[1.6rem]" />
           </div>
         </div>
       </div>
@@ -422,7 +449,7 @@ function LetItOutSection() {
     <section id="journal" aria-labelledby="journal-title" className="scroll-mt-6 grid items-center gap-8 md:grid-cols-[0.9fr_1.1fr] md:gap-14">
       <div className="mx-auto w-[min(64vw,15.5rem)] md:order-1 md:w-[17rem]">
         <div className="overflow-hidden rounded-[2rem] border-[5px] shadow-xl" style={{ borderColor: "#1d1b4c", background: "#1d1b4c" }}>
-          <Image src="/landing/app-tell.webp" alt="Writing or speaking what's on your mind in Inner Pause" width={600} height={1298} sizes="(min-width: 768px) 17rem, 64vw" className="h-auto w-full rounded-[1.6rem]" />
+          <Image src="/landing/app-tell-2026-12.webp" alt="Writing or speaking what's on your mind in Inner Pause" width={600} height={1298} sizes="(min-width: 768px) 17rem, 64vw" className="h-auto w-full rounded-[1.6rem]" />
         </div>
       </div>
       <div className="md:order-2">
@@ -491,7 +518,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-6 space-y-4">
       <SectionHead id="pricing-title" eyebrow="Simple pricing" title="One Pass. Everything inside.">
-        Try a 5-minute Calm Pause now. Sign up for 2 more free. Everything with the Pass at 50% off.
+        {OFFER_LINE}
       </SectionHead>
       <div className="relative overflow-hidden rounded-[var(--ds-radius-lg)] px-6 py-7" style={{ background: "linear-gradient(160deg, #2b2766 0%, #1d1b4c 100%)", color: "var(--ds-on-navy)" }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -514,7 +541,10 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
           <span style={{ color: "var(--ds-on-navy-muted)" }}>a year</span>
         </p>
         <p className="mt-1 text-[0.88rem]" style={{ color: "var(--ds-on-navy-muted)" }}>
-          About {rupees(Math.round(offer.priceInr / 12))} a month. You pay once. It does not renew on its own.
+          About {rupees(Math.round(offer.priceInr / 12))} a month. {PASS_PROMISE}{" "}
+          <Link href="/refund-policy" className="underline underline-offset-2">
+            Refund policy
+          </Link>
         </p>
         <ul className="mt-5 grid gap-2 sm:grid-cols-2">
           {PASS_INCLUDES.map((item) => (
@@ -535,9 +565,9 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
       </div>
       <ol className="grid gap-3 sm:grid-cols-3">
         {[
-          ["Create an account", "Any 2 Pauses are free. No card needed."],
-          ["Decide if it helps", "Nothing to install. Add it to your home screen if you like it."],
-          ["Pay once for the year", "By UPI, card or netbanking. It does not renew on its own."],
+          ["Play a Calm Pause", "5 minutes, free, right now. No sign up."],
+          ["Sign up for 2 more", "Any Pauses you like, free. No card needed."],
+          ["Pay once, if it helps", `${rupees(offer.priceInr)} for a year by UPI, card or netbanking. It does not renew on its own. Full refund within ${REFUND_DAYS} days.`],
         ].map(([title, body], index) => (
           <li key={title} className="ds-card px-4 py-4">
             <span className="grid h-7 w-7 place-items-center rounded-full text-[0.8rem] font-semibold" style={{ background: "var(--ds-accent-soft)", color: "var(--ds-accent)" }} aria-hidden="true">
@@ -559,9 +589,9 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
     <section ref={sectionRef} className="relative overflow-hidden px-4 py-16 text-center" style={{ background: "radial-gradient(90% 80% at 50% 100%, #3b3590 0%, #1d1b4c 70%)", color: "var(--ds-on-navy)" }}>
       <span className="welcome-orb welcome-orb--b" aria-hidden="true" />
       <div className="relative mx-auto max-w-[26rem]">
-        <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Feel better in the next few minutes.</h2>
+        <h2 className="text-[1.8rem] font-semibold leading-tight tracking-[-0.01em]">Take five quiet minutes now.</h2>
         <p className="mt-3 text-[0.98rem] leading-7" style={{ color: "var(--ds-on-navy-muted)" }}>
-          No app to download. Try a 5-minute Calm Pause now. Sign up for 2 more free. Then {rupees(offer.priceInr)} for a whole year, if it helps.
+          No app to download. {OFFER_LINE} {passPriceLine(offer)} {PASS_PROMISE}
         </p>
         <Link
           href={startHref}
@@ -579,25 +609,31 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
   );
 }
 
-// The way in, floating over the page from the first screen to the last.
-function FloatingCta({ href, hidden }: { href: string; hidden: boolean }) {
+// The way in while reading: a solid bar along the bottom, so it never sits
+// on top of the words (Muse's review, 25 Dec 2026: the floating pill covered
+// text on narrow phones). The footer keeps room for it.
+function BottomBar({ href, hidden }: { href: string; hidden: boolean }) {
   return (
     <div
       aria-hidden={hidden}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] transition-[transform,opacity] duration-300 md:justify-end md:px-8 md:pb-8"
-      style={{ transform: hidden ? "translateY(140%)" : undefined, opacity: hidden ? 0 : 1 }}
+      inert={hidden}
+      className="welcome-bar fixed inset-x-0 bottom-0 z-40 border-t px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 transition-[transform,opacity] duration-300 motion-reduce:transition-none"
+      style={{ transform: hidden ? "translateY(100%)" : undefined, opacity: hidden ? 0 : 1, visibility: hidden ? "hidden" : undefined }}
     >
-      <Link
-        href={href}
-        tabIndex={hidden ? -1 : 0}
-        onClick={() => ctaClick("floating")}
-        className="welcome-float ds-tap pointer-events-auto inline-flex min-h-[3.5rem] items-center gap-3 rounded-full py-1.5 pl-1.5 pr-5 text-[0.98rem] font-semibold"
-      >
-        <span className="welcome-float-icon relative grid h-11 w-11 shrink-0 place-items-center rounded-full" aria-hidden="true">
+      <div className="mx-auto flex max-w-[60rem] items-center justify-between gap-4">
+        <p className="hidden text-[0.9rem] md:block" style={{ color: "var(--ds-text-secondary)" }}>
+          {CTA_NOTE}
+        </p>
+        <Link
+          href={href}
+          onClick={() => ctaClick("bar")}
+          className="ds-tap inline-flex min-h-[3.25rem] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[1rem] font-semibold md:w-auto"
+          style={{ background: "var(--ds-accent)", color: "var(--ds-accent-on)" }}
+        >
           <IconPauseGlyph className="h-5 w-5" />
-        </span>
-        {PRIMARY_CTA}
-      </Link>
+          {PRIMARY_CTA}
+        </Link>
+      </div>
     </div>
   );
 }
@@ -697,7 +733,7 @@ function Section({ eyebrow, title, children }: { eyebrow: string; title: string;
 
 // Pick how you feel and see the Pause the app would make: the same planner
 // the app uses (planFeelingStops), so what's shown here is what plays there.
-function FeelingPicker({ startHref }: { startHref: string }) {
+function FeelingPicker({ search }: { search: string }) {
   const [picked, setPicked] = useState<string[]>(["Overthinking"]);
   const stops = useMemo(() => planFeelingStops(picked, PAUSE_SECONDS), [picked]);
 
@@ -773,8 +809,13 @@ function FeelingPicker({ startHref }: { startHref: string }) {
                 );
               })}
             </ol>
-            <Link href={startHref} onClick={() => ctaClick("feelings")} className="ds-tap flex min-h-12 items-center justify-center gap-1.5 border-t text-[0.95rem] font-semibold" style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}>
-              Explore the app
+            <Link
+              href={startLink(search, { feelings: picked.join(",") })}
+              onClick={() => ctaClick("feelings")}
+              className="ds-tap flex min-h-12 items-center justify-center gap-1.5 border-t px-4 text-center text-[0.95rem] font-semibold"
+              style={{ borderColor: "var(--ds-border)", color: "var(--ds-accent)" }}
+            >
+              Sign up free to play this Pause
             </Link>
           </>
         )}
@@ -792,7 +833,7 @@ function CentresBand() {
   return (
     <Section eyebrow="Behind every Pause" title="Seven centres, seven frequencies">
       <p className="-mt-1 text-[0.95rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-        In old traditions, each chakra has its own sound frequency. Every Pause uses one. The app shows what it helps with while it plays.
+        In old traditions, each chakra has its own sound frequency. Every Pause uses one, and the app shows which one is playing.
       </p>
       <div
         className="relative mt-2 rounded-full p-1.5"
@@ -832,12 +873,8 @@ function CentresBand() {
           </span>
           <span className="ds-num text-[0.95rem] font-semibold">{current.frequencyHz} Hz</span>
         </p>
-        <p className="mt-0.5 text-[0.92rem] font-medium">{current.theme}</p>
-        <p className="mt-1.5 text-[0.88rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-          <span className="font-semibold" style={{ color: "var(--ds-text)" }}>
-            Works on:
-          </span>{" "}
-          {CENTRE_HEALING[current.id].healing}. {CENTRE_HEALING[current.id].helps}
+        <p className="mt-1 text-[0.9rem] leading-6" style={{ color: "var(--ds-text-secondary)" }}>
+          Traditionally associated with {current.theme.toLowerCase()}.
         </p>
       </div>
     </Section>

@@ -15,6 +15,7 @@ import { VerifyEmail } from "@/components/verify-email";
 import { connectPendingReminder } from "@/lib/programme-notifications";
 import { setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
 import { track } from "@/lib/analytics";
+import { GUEST_USED_OFFER, SIGNUP_OFFER } from "@/lib/offer";
 import { inAppBrowser } from "@/lib/install-prompt";
 import { appleSignIn, getProviders, renderGoogleButton, signInWithIdToken, type Providers } from "@/lib/social-sign-in";
 
@@ -178,8 +179,8 @@ export function AuthScreen() {
       : mode === "login"
         ? "Sign in to continue."
         : fromGuest
-          ? "You’ve heard your free Calm Pause. Sign up for 2 more free, any Pauses you like. No card needed."
-          : "Sign up and any 2 Pauses are free. No card needed.";
+          ? GUEST_USED_OFFER
+          : SIGNUP_OFFER;
 
   return (
     <div

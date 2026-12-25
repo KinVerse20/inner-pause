@@ -2212,58 +2212,16 @@ html {
   from { transform: translate3d(0, 0, 0) scale(1); }
   to { transform: translate3d(3rem, 2rem, 0) scale(1.15); }
 }
-.welcome-float {
-  animation: welcome-float-in 600ms 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes welcome-float-in {
-  from { transform: translateY(140%); opacity: 0; }
-}
-/* Navy on the light page; lavender in dark mode, where navy would sink into the navy cards. */
-.welcome-float {
-  background: #2b2766;
-  color: #fff;
-  box-shadow: 0 14px 36px rgba(29, 27, 76, 0.45), inset 0 0 0 1px rgba(196, 181, 253, 0.25);
-}
-.welcome-float-icon {
-  background: #c4b5fd;
-  color: #1d1b4c;
-}
-:root[data-theme="dark"] .welcome-float {
-  background: #c4b5fd;
-  color: #1d1b4c;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
-}
-:root[data-theme="dark"] .welcome-float-icon {
-  background: #1d1b4c;
-  color: #c4b5fd;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .welcome-float {
-    background: #c4b5fd;
-    color: #1d1b4c;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
-  }
-  :root:not([data-theme="light"]) .welcome-float-icon {
-    background: #1d1b4c;
-    color: #c4b5fd;
-  }
-}
-.welcome-float-icon::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  box-shadow: 0 0 0 0 rgba(196, 181, 253, 0.6);
-  animation: welcome-float-pulse 2.6s ease-out infinite;
-}
-@keyframes welcome-float-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(196, 181, 253, 0.55); }
-  70%, 100% { box-shadow: 0 0 0 12px rgba(196, 181, 253, 0); }
+/* The landing page's bottom bar (welcome-screen.tsx BottomBar): solid, so it never sits on top of the words. */
+.welcome-bar {
+  background: color-mix(in srgb, var(--ds-bg) 96%, transparent);
+  border-color: var(--ds-border);
+  box-shadow: 0 -8px 24px rgba(29, 27, 76, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 @media (prefers-reduced-motion: reduce) {
-  .welcome-orb,
-  .welcome-float,
-  .welcome-float-icon::after {
+  .welcome-orb {
     animation: none;
   }
 }

@@ -34,6 +34,7 @@ import { useVoiceGuidance, VOICE_READY, type VoiceGender } from "@/lib/voice-gui
 import { isOpen, lengthLabel, PLAY_FOR_OPTIONS, SHORT_PLAY_SECONDS, totalSeconds } from "@/lib/play-for";
 import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
+import { FREE_USED, GUEST_USED_OFFER, PASS_PROMISE, SIGNUP_OFFER } from "@/lib/offer";
 import { getTrial } from "@/lib/entitlements";
 import { freeKindOf, freeTrialUsedUp, isFreePause, needsFreePauseCheck, pauseAccess, startTrial, trialNotStarted, type PauseAccess, type TrialRefusal } from "@/lib/trial";
 import { expandName, markPageTransition } from "@/lib/view-transition";
@@ -962,7 +963,7 @@ function TrialGate({
           <>
             <h1 className="mt-8 text-xl font-semibold">Sign up for 2 free Pauses</h1>
             <p className="mt-2 text-sm leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
-              {guestPauseUsed() ? "You’ve heard your free Calm Pause. " : ""}A new account gets any 2 Pauses free, and everything you save stays in it.
+              {guestPauseUsed() ? GUEST_USED_OFFER : SIGNUP_OFFER} Everything you save stays in your account.
             </p>
             <NavyButton onClick={signIn} className="mt-8 px-8">
               Create account to begin
@@ -976,7 +977,7 @@ function TrialGate({
                 ? `Your ${TRIAL_DAYS} free days are over.`
                 : reason === "device" || reason === "email"
                   ? "A free trial was already used on this device or email."
-                  : "You’ve had your 2 free Pauses."}{" "}
+                  : FREE_USED}{" "}
               The Inner Pause Pass opens every Pause for a year{offer.priceInr < offer.listPriceInr ? `, now at ${Math.round((1 - offer.priceInr / offer.listPriceInr) * 100)}% off` : ""}.
             </p>
             <p className="mt-4 text-base">
@@ -986,6 +987,9 @@ function TrialGate({
                 </s>
               ) : null}
               <span className="font-semibold">{rupees(offer.priceInr)}</span> a year
+            </p>
+            <p className="mt-1 text-[0.8rem] leading-5" style={{ color: "var(--ds-on-navy-muted)" }}>
+              {PASS_PROMISE}
             </p>
             <NavyButton
               onClick={() => {

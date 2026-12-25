@@ -8,6 +8,7 @@ import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
 import type { PauseAccess } from "@/lib/trial";
 import { getTrial } from "@/lib/entitlements";
+import { FREE_USED, PASS_PROMISE } from "@/lib/offer";
 
 // The light version of the player's trial gate (pause-player-screen.tsx
 // TrialGate), for screens outside a Pause: sign in for the trial, or, with
@@ -46,7 +47,7 @@ export function PassGateCard({
         <>
           <h2 className="ds-h3">Want to continue?</h2>
           <p className="mt-1.5 text-sm leading-6" style={{ color: "var(--ds-text-secondary)" }}>
-            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : "You’ve had your 2 free Pauses."} The Inner Pause Pass opens everything for one year. You can always read what you saved.
+            {getTrial().kind === "days" ? `Your ${TRIAL_DAYS} free days are over.` : FREE_USED} The Inner Pause Pass opens everything for one year. You can always read what you saved.
           </p>
           <p className="mt-3 text-base">
             {offer.priceInr < offer.listPriceInr ? (
@@ -55,6 +56,9 @@ export function PassGateCard({
               </s>
             ) : null}
             <span className="font-semibold">{rupees(offer.priceInr)}</span> a year
+          </p>
+          <p className="mt-1 text-[0.8rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
+            {PASS_PROMISE}
           </p>
           <Link href="/profile/pass" onClick={() => haptic("tap")} className="ds-filled ds-tap mt-4 inline-flex justify-center px-8">
             See the Pass
