@@ -64,6 +64,15 @@ const AUTO_RETRY_MS = 1500;
 // the volume (Android, computers) the two blend over this long; an iPhone
 // doesn't, so there it's a clean switch.
 const SWAP_BLEND_SECONDS = 2.5;
+// A browser's own loop goes quiet for 15-50 ms at the end of the file, in
+// any format (measured 24 Dec 2026): heard as the music stopping. So the
+// app repeats the sound itself: the same file waits loaded in the spare
+// player and takes over just before the end, blended over LOOP_BLEND_SECONDS
+// (or, where the volume can't be set, a clean switch LOOP_SWITCH_SECONDS
+// before the end). The element's own loop stays on in case it can't.
+const LOOP_READY_SECONDS = 8;
+const LOOP_BLEND_SECONDS = 0.3;
+const LOOP_SWITCH_SECONDS = 0.12;
 // The next centre's file waits ready in the spare player this long before its turn.
 const NEXT_STOP_READY_SECONDS = 15;
 // The other files are fetched this long after the sound starts.
@@ -389,7 +398,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (spare && !spare.paused) spare.pause();
   }, [settleBlend]);
   const swapTo = useCallback(
-    (url: string): Promise<SwapResult> => {
+    (url: string, blendSeconds = SWAP_BLEND_SECONDS): Promise<SwapResult> => {
       const wanted = new URL(url, window.location.href).href;
       if (swapRef.current?.url === wanted) return swapRef.current.result;
       const from = audioRef.current;
@@ -422,7 +431,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
           blendingRef.current = true;
           const startedAt = performance.now();
           const step = () => {
-            const t = Math.min(1, (performance.now() - startedAt) / (SWAP_BLEND_SECONDS * 1000));
+            const t = Math.min(1, (performance.now() - startedAt) / (blendSeconds * 1000));
             // Equal power: the loudness holds steady through the blend.
             setVolume(to, level * Math.sin((t * Math.PI) / 2));
             setVolume(from, level * Math.cos((t * Math.PI) / 2));
@@ -431,7 +440,7 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
             settleBlend();
           };
           step();
-          blendTimerRef.current = window.setInterval(step, 50);
+          blendTimerRef.current = window.setInterval(step, blendSeconds < 1 ? 20 : 50);
           return "done";
         })
         .catch((): SwapResult => {
@@ -782,6 +791,36 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     spare.loop = true;
     spare.load();
   }, [nextStopUrl, nextStopSoon]);
+
+  // The sound's repeat, without the browser's gap (LOOP_READY_SECONDS).
+  const nextStopSoonRef = useRef(false);
+  useEffect(() => {
+    nextStopSoonRef.current = Boolean(nextStopUrl) && nextStopSoon;
+  });
+  useEffect(() => {
+    if (phase !== "playing" || !playing || !builtIn) return;
+    const check = () => {
+      const current = audioRef.current;
+      if (!current || current.paused || swapRef.current || blendingRef.current || closingFadeStartedRef.current) return;
+      const { duration, currentTime } = current;
+      if (!Number.isFinite(duration) || duration < 10) return;
+      const spare = spareOf(current);
+      if (!spare || !spare.paused) return;
+      const left = duration - currentTime;
+      if (spare.src !== current.src) {
+        // The next centre may be waiting in it: that change comes first.
+        if (left > LOOP_READY_SECONDS || nextStopSoonRef.current) return;
+        spare.src = current.src;
+        spare.loop = true;
+        spare.load();
+        return;
+      }
+      const blend = canSetVolume();
+      if (left <= (blend ? LOOP_BLEND_SECONDS : LOOP_SWITCH_SECONDS)) void swapTo(current.src, LOOP_BLEND_SECONDS);
+    };
+    const timer = window.setInterval(check, 25);
+    return () => window.clearInterval(timer);
+  }, [phase, playing, builtIn, swapTo]);
 
   // A rendered file that can't play: carry on with the next one instead of
   // showing an error (the Opus version, then the original tuned live).

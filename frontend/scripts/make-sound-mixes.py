@@ -25,8 +25,9 @@ UNDER = {"soft": 0.02, "balanced": 0.032, "clear": 0.06}
 ALONE = {"soft": 0.03, "balanced": 0.05, "clear": 0.08}
 SECONDS = 60
 # AAC comes in blocks of 1024 samples after 2112 of run-in. A length that
-# fills its last block leaves no silence at the end. The edges still fade
-# for a blink (encode), so the repeat never clicks in any browser.
+# fills its last block leaves no silence at the end. The loop is continuous
+# (circular, whole cycles of the tone), so the edges are not faded: a fade
+# there was a 20-50 ms dip at every repeat, heard as a stop (24 Dec 2026).
 EXTRA = 448
 
 
@@ -105,11 +106,6 @@ def tone(hz, gain, binaural=False, n=None):
 
 def encode(x, name, rate):
     path = f"{OUT}/{name}.m4a"
-    x = x.copy()
-    blink = int(0.03 * SR)
-    ramp = (np.sin(np.linspace(0, np.pi / 2, blink)) ** 2)[:, None]
-    x[:blink] *= ramp
-    x[-blink:] *= ramp[::-1]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "aac_at", "-b:a", rate, "-movflags", "+faststart", "-map_metadata", "-1", "-fflags", "+bitexact", path], input=np.clip(x, -0.98, 0.98).astype(np.float32).tobytes(), check=True)
     return name
 
