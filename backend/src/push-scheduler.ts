@@ -27,6 +27,9 @@ import {
   passEndingMessage,
   plannedMomentMessage,
   reminderMessage,
+  ROUTINE_IDS,
+  routineMessage,
+  routineNearCalm,
 } from "./reminders";
 
 // Sends due notifications by web push (the five kinds, reminders.ts), once a minute, from this same
@@ -130,6 +133,8 @@ export async function sendDueReminders(now = new Date()) {
       const time = kind === "gentle" ? (subscription.gentleTime ?? DEFAULT_GENTLE_TIME) : (subscription.eveningTime ?? DEFAULT_EVENING_TIME);
       // Quiet hours: daily calm never goes out before 07:00 or after 22:30, whatever an older setting says.
       if (kind === "gentle" && !isCalmTime(time)) continue;
+      // A routine within the hour says enough: daily calm stays quiet then.
+      if (kind === "gentle" && kindOn(subscription, "routine") && routineNearCalm(subscription.routines, time)) continue;
       const localDate = dueLocalDate({ reminderTime: time, timezone: subscription.timezone, lastSentLocalDate: subscription.sentOn?.[kind] }, now);
       if (!localDate) continue;
       if (kind === "gentle" && !calmDayDue(subscription.calmDays, localDate)) continue;
@@ -139,6 +144,21 @@ export async function sendDueReminders(now = new Date()) {
       count(result);
       if (result === "failed") await releaseDaily(subscription.endpoint, kind, localDate);
       if (result === "sent" && kind === "gentle") await recordCalmLine(subscription.endpoint, line, localDate);
+    }
+
+    // Daily routines: each at its own time, once a local day; a tap opens its Pause.
+    if (kindOn(subscription, "routine")) {
+      for (const id of ROUTINE_IDS) {
+        const time = subscription.routines?.[id];
+        if (!time) continue;
+        const kind = `routine-${id}` as const;
+        const localDate = dueLocalDate({ reminderTime: time, timezone: subscription.timezone, lastSentLocalDate: subscription.sentOn?.[kind] }, now);
+        if (!localDate || !(await claimDaily(subscription.endpoint, kind, localDate))) continue;
+        const result = await deliver(subscription, "routine", routineMessage(id, localDate));
+        count(result);
+        if (result === "failed") await releaseDaily(subscription.endpoint, kind, localDate);
+        if (result === "gone") break;
+      }
     }
 
     // Moments planned in Coming up: 15 minutes before, while it's still ahead.

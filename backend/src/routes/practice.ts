@@ -25,6 +25,7 @@ import {
   isCalmTime,
   isNotificationKind,
   isPracticePathId,
+  isRoutineId,
   isValidTimeZone,
   kindsOf,
   MAX_TASK_LENGTH,
@@ -32,6 +33,7 @@ import {
   PRACTICE_PATH_NAMES,
   testMessage,
   type NotificationKind,
+  type RoutineId,
 } from "../reminders";
 
 // Practice reminders (ported from Kinverse's /practices/push-subscriptions,
@@ -120,7 +122,10 @@ function kindsField(value: unknown): Partial<Record<NotificationKind, boolean>> 
 
 /** The settings a request may change, checked; or what's wrong. */
 function settingsChanges(body: Record<string, unknown>) {
-  const changes: Partial<Pick<PushSubscriptionDocument, "enabled" | "gentleTime" | "eveningTime" | "calmDays" | "details">> & { kinds?: Partial<Record<NotificationKind, boolean>> } = {};
+  const changes: Partial<Pick<PushSubscriptionDocument, "enabled" | "gentleTime" | "eveningTime" | "calmDays" | "details">> & {
+    kinds?: Partial<Record<NotificationKind, boolean>>;
+    routines?: Partial<Record<RoutineId, string | null>>;
+  } = {};
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== "boolean") return { error: "Enabled must be true or false." } as const;
     changes.enabled = body.enabled;
@@ -142,6 +147,17 @@ function settingsChanges(body: Record<string, unknown>) {
     if (typeof body.details !== "boolean") return { error: "Details must be true or false." } as const;
     changes.details = body.details;
   }
+  // Daily routines: { morning: "07:30" } switches one on at that time, null switches it off.
+  if (body.routines !== undefined) {
+    if (typeof body.routines !== "object" || body.routines === null || Array.isArray(body.routines)) return { error: "Unknown routine." } as const;
+    const routines: Partial<Record<RoutineId, string | null>> = {};
+    for (const [id, time] of Object.entries(body.routines as Record<string, unknown>)) {
+      if (!isRoutineId(id)) return { error: "Unknown routine." } as const;
+      if (time !== null && parseReminderTime(time) === null) return { error: "Times must look like 07:30." } as const;
+      routines[id] = time as string | null;
+    }
+    changes.routines = routines;
+  }
   return { value: changes } as const;
 }
 
@@ -159,7 +175,10 @@ practiceRoutes.post("/notifications/device", async (c) => {
   if (!isValidTimeZone(body.timezone)) return c.json({ error: "Unknown time zone." }, 400);
   const parsed = settingsChanges(body);
   if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-  await saveDevice({ userId: verified.record._id.toString(), ...target, timezone: body.timezone, enabled: true, ...parsed.value });
+  const { routines, ...settings } = parsed.value;
+  const userId = verified.record._id.toString();
+  await saveDevice({ userId, ...target, timezone: body.timezone, enabled: true, ...settings });
+  if (routines) await updateSubscription(userId, target.endpoint, { routines });
   return c.json({ ok: true });
 });
 
@@ -227,6 +246,7 @@ practiceRoutes.post("/push-status", async (c) => {
           gentleTime: found.gentleTime ?? DEFAULT_GENTLE_TIME,
           eveningTime: found.eveningTime ?? DEFAULT_EVENING_TIME,
           calmDays: found.calmDays ?? "daily",
+          routines: found.routines ?? {},
           details: found.details === true,
           plannedMoments: (found.plannedMoments ?? [])
             .filter((moment) => moment.at.getTime() > now)

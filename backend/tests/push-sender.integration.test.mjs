@@ -130,6 +130,31 @@ test("due reminders are sent once, encrypted, and dead subscriptions retire", { 
     assert.equal(Object.keys(message).sort().join(","), "body,tag,title,url", "no buttons");
     const stored = (await listActiveSubscriptions()).find((item) => item.endpoint.endsWith("/calm"));
     assert.deepEqual(stored.calmSent.map((item) => item.on), ["2026-11-30"]);
+
+    // Daily routines: each at its own time, once a day, opening its Pause.
+    // A routine within the hour of daily calm keeps daily calm quiet.
+    const { updateSubscription } = await import("../src/push-store.ts");
+    await saveDevice({ userId: "u3", endpoint: origin + "/routine", keys: subscriptionKeys, timezone: "Asia/Kolkata", enabled: true, kinds: { gentle: true, practice: false }, gentleTime: "07:45" });
+    await updateSubscription("u3", origin + "/routine", { routines: { morning: "07:30", evening: "21:30" } });
+    received.length = 0;
+    // 07:30 in Kolkata is 02:00 UTC; 07:45 is 02:15.
+    await sendDueReminders(new Date("2026-12-01T02:01:00Z"));
+    await sendDueReminders(new Date("2026-12-01T02:05:00Z"));
+    await sendDueReminders(new Date("2026-12-01T02:16:00Z"));
+    const morning = received.filter((item) => item.path === "/routine").map((item) => JSON.parse(decrypt(item.body, receiver, authSecret)));
+    assert.equal(morning.length, 1, "once, and daily calm stays quiet next to it");
+    assert.equal(morning[0].url, "/routine/morning");
+    assert.equal(morning[0].tag, "routine-morning-2026-12-01");
+    // 21:30 Kolkata = 16:00 UTC.
+    received.length = 0;
+    await sendDueReminders(new Date("2026-12-01T16:00:30Z"));
+    assert.deepEqual(received.filter((item) => item.path === "/routine").map((item) => JSON.parse(decrypt(item.body, receiver, authSecret)).url), ["/routine/evening"]);
+    // Switched off: nothing the next day.
+    await updateSubscription("u3", origin + "/routine", { routines: { morning: null } });
+    received.length = 0;
+    await sendDueReminders(new Date("2026-12-02T02:01:00Z"));
+    assert.equal(received.filter((item) => item.path === "/routine").length, 0);
+    assert.equal((await listActiveSubscriptions()).find((item) => item.endpoint.endsWith("/routine")).routines.morning, undefined);
   } finally {
     server.close();
     await db.collection("push_subscriptions").deleteMany({});

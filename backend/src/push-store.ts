@@ -1,7 +1,7 @@
 import type { Collection, ObjectId } from "mongodb";
 
 import { getDb } from "./mongo";
-import type { CalmDays, NotificationKind } from "./reminders";
+import type { CalmDays, NotificationKind, RoutineId } from "./reminders";
 
 export interface PlannedMoment {
   id: string;
@@ -37,8 +37,10 @@ export interface PushSubscriptionDocument {
   /** The daily calm lines this device has had (index, local date), so none repeats within 60 days. */
   calmSent?: Array<{ i: number; on: string }>;
   eveningTime?: string;
+  /** Daily routines switched on, each with its time ("07:30"). Missing = that routine is off. */
+  routines?: Partial<Record<RoutineId, string>>;
   /** The local date each daily kind last went out: at most one a day each. */
-  sentOn?: Partial<Record<"gentle" | "evening", string>>;
+  sentOn?: Partial<Record<DailyKind, string>>;
   /** Moments planned in Coming up, each reminded 15 minutes before. */
   plannedMoments?: PlannedMoment[];
   /** The task the last Practice day gave, quoted by the reminder. */
@@ -51,6 +53,9 @@ export interface PushSubscriptionDocument {
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** What goes out at most once a local day: daily calm, the evening check in, each routine. */
+export type DailyKind = "gentle" | "evening" | `routine-${RoutineId}`;
 
 let indexesReady = false;
 
@@ -95,14 +100,14 @@ export async function clearPracticeReminder(userId: string, endpoint: string) {
 }
 
 /** Claims today's gentle or evening notification before sending it (one per local date). */
-export async function claimDaily(endpoint: string, kind: "gentle" | "evening", localDate: string) {
+export async function claimDaily(endpoint: string, kind: DailyKind, localDate: string) {
   const field = `sentOn.${kind}`;
   const result = await (await subscriptions()).updateOne({ endpoint, active: true, [field]: { $ne: localDate } }, { $set: { [field]: localDate } });
   return result.modifiedCount === 1;
 }
 
 /** Gives a daily claim back after a passing failure. */
-export async function releaseDaily(endpoint: string, kind: "gentle" | "evening", localDate: string) {
+export async function releaseDaily(endpoint: string, kind: DailyKind, localDate: string) {
   const field = `sentOn.${kind}`;
   await (await subscriptions()).updateOne({ endpoint, [field]: localDate }, { $unset: { [field]: "" } });
 }
@@ -163,11 +168,20 @@ export async function findSubscription(userId: string, endpoint: string) {
 export async function updateSubscription(
   userId: string,
   endpoint: string,
-  changes: Partial<Pick<PushSubscriptionDocument, "reminderTime" | "timezone" | "details" | "enabled" | "gentleTime" | "eveningTime" | "calmDays">> & { kinds?: Partial<Record<NotificationKind, boolean>> },
+  changes: Partial<Pick<PushSubscriptionDocument, "reminderTime" | "timezone" | "details" | "enabled" | "gentleTime" | "eveningTime" | "calmDays">> & {
+    kinds?: Partial<Record<NotificationKind, boolean>>;
+    /** Each routine's time, or null to switch it off. */
+    routines?: Partial<Record<RoutineId, string | null>>;
+  },
 ) {
-  const { kinds, ...rest } = changes;
+  const { kinds, routines, ...rest } = changes;
   const kindFields = Object.fromEntries(Object.entries(kinds ?? {}).map(([kind, on]) => [`kinds.${kind}`, on]));
-  const result = await (await subscriptions()).updateOne({ userId, endpoint }, { $set: { ...rest, ...kindFields, updatedAt: new Date() } });
+  const routineSet = Object.fromEntries(Object.entries(routines ?? {}).filter(([, time]) => time).map(([id, time]) => [`routines.${id}`, time]));
+  const routineUnset = Object.fromEntries(Object.entries(routines ?? {}).filter(([, time]) => !time).map(([id]) => [`routines.${id}`, "" as const]));
+  const result = await (await subscriptions()).updateOne(
+    { userId, endpoint },
+    { $set: { ...rest, ...kindFields, ...routineSet, updatedAt: new Date() }, ...(Object.keys(routineUnset).length ? { $unset: routineUnset } : {}) },
+  );
   return result.matchedCount === 1;
 }
 

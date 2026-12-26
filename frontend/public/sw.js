@@ -283,7 +283,8 @@ self.addEventListener("notificationclick", (event) => {
   // removes the mark from the address at once.
   const target = new URL(event.notification.data?.url || "/practice", self.location.origin);
   target.searchParams.set("from", "notification");
-  target.searchParams.set("kind", (event.notification.tag || "").startsWith("practice-") ? "practice" : (event.notification.tag || "").startsWith("calm-") ? "calm" : event.notification.tag === "innerpause-test" ? "test" : "other");
+  const tag = event.notification.tag || "";
+  target.searchParams.set("kind", tag.startsWith("practice-") ? "practice" : tag.startsWith("calm-") ? "calm" : tag.startsWith("routine-") ? "routine" : tag === "innerpause-test" ? "test" : "other");
   const destination = target.href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
