@@ -123,7 +123,7 @@ export function testMessage() {
 // The five kinds of notification (You → Notifications, founder's feedback 15
 // Dec 2026): one main switch, then each kind on or off.
 
-export const NOTIFICATION_KINDS = ["gentle", "practice", "moments", "evening", "pass"] as const;
+export const NOTIFICATION_KINDS = ["gentle", "practice", "moments", "evening", "pass", "routine"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** What each kind is when the device hasn't chosen: Practice, Moments and the Pass on; daily calm and the evening check in off. */
@@ -134,6 +134,8 @@ export const KIND_DEFAULTS: Record<NotificationKind, boolean> = {
   moments: true,
   evening: false,
   pass: true,
+  // Daily routines: on, but nothing goes out until a routine has a time.
+  routine: true,
 };
 
 export const DEFAULT_GENTLE_TIME = "13:00";
@@ -237,4 +239,39 @@ export function passEndingMessage(daysLeft: number, endsOn: string, fromInvite =
     tag: `pass-${endsOn}-${daysLeft}`,
     url: "/profile/pass",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Daily routines (26 Dec 2026): a morning, afternoon and evening Pause, each
+// at the time the person picks on Home. A tap on the notification opens that
+// routine's Pause (frontend/lib/routines.ts).
+
+export const ROUTINE_IDS = ["morning", "afternoon", "evening"] as const;
+export type RoutineId = (typeof ROUTINE_IDS)[number];
+export const isRoutineId = (value: unknown): value is RoutineId => typeof value === "string" && (ROUTINE_IDS as readonly string[]).includes(value);
+
+const ROUTINE_TEXT: Record<RoutineId, string> = {
+  morning: "Your morning routine is ready. A quiet start to the day.",
+  afternoon: "Time for your afternoon breather. A few slow breaths.",
+  evening: "Your evening wind down is ready. Let the day go.",
+};
+
+/** A routine's notification: names only the routine, nothing personal. */
+export function routineMessage(id: RoutineId, localDate: string) {
+  return { title: "Inner Pause", body: ROUTINE_TEXT[id], tag: `routine-${id}-${localDate}`, url: `/routine/${id}` };
+}
+
+/** Daily calm stays quiet when a routine comes within this many minutes of it. */
+export const ROUTINE_CALM_GAP_MINUTES = 60;
+
+/** Whether one of these routine times is within an hour of the daily calm time (then only the routine goes out). */
+export function routineNearCalm(routines: Partial<Record<RoutineId, string>> | undefined, calmTime: string) {
+  const calm = parseReminderTime(calmTime);
+  if (calm === null) return false;
+  return Object.values(routines ?? {}).some((time) => {
+    const at = parseReminderTime(time);
+    if (at === null) return false;
+    const gap = Math.abs(at - calm);
+    return Math.min(gap, 24 * 60 - gap) < ROUTINE_CALM_GAP_MINUTES;
+  });
 }

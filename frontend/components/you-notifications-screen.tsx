@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { RoutineReminderRows } from "@/components/daily-routines";
 import { IconBell } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { YouScreenHeader } from "@/components/settings-row";
@@ -279,6 +280,7 @@ export function YouNotificationsScreen() {
                       </span>
                       <ToggleSwitch checked={kinds[kind.id]} onChange={(next) => toggleKind(kind.id, next)} label={kind.label} disabled={busy === kind.id} />
                     </div>
+                    {kind.id === "routine" && kinds.routine ? <RoutineReminderRows /> : null}
                     {kind.id === "gentle" && kinds.gentle ? (
                       <div className="mt-2 flex items-center gap-3">
                         <span className="min-w-0 flex-1 text-[0.82rem]" style={{ color: "var(--ds-text-secondary)" }}>

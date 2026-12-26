@@ -1,6 +1,7 @@
 'use client';
 
 import { track } from "@/lib/analytics";
+import type { RoutineId } from "@/lib/routine-ids";
 import { apiFetch } from "@/lib/api";
 import { inAppBrowser, installPlatform, iosVersion, isStandalone } from "@/lib/install-prompt";
 import type { CalmDays, NotificationKind } from "@/lib/notification-preferences";
@@ -306,6 +307,8 @@ export interface DeviceSettings {
   eveningTime: string;
   /** Daily calm: every day or 3 a week. */
   calmDays: CalmDays;
+  /** Daily routines on this device, each with its time. */
+  routines?: Partial<Record<RoutineId, string>>;
   details: boolean;
   plannedMoments: PlannedMomentReminder[];
 }
@@ -478,6 +481,8 @@ export async function changeNotificationSettings(changes: {
   gentleTime?: string;
   eveningTime?: string;
   calmDays?: CalmDays;
+  /** A routine's time, or null to switch it off. */
+  routines?: Partial<Record<RoutineId, string | null>>;
 }): Promise<SettingsResult> {
   const subscription = await currentSubscription();
   if (!subscription) return { ok: false, message: 'Turn on notifications on this device first.' };

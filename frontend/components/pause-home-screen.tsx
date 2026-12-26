@@ -21,6 +21,7 @@ import { usePauseMarks } from "@/lib/trial";
 import { PauseMarkBadge } from "@/components/pause-mark-badge";
 import { StreakCard } from "@/components/streak-card";
 import { HomeOffer } from "@/components/home-offer";
+import { DailyRoutines } from "@/components/daily-routines";
 
 // The server render (and the first client paint) use the six shipped cards
 // so hydration matches; the admin-managed list from the content store is
@@ -128,6 +129,10 @@ export function PauseHomeScreen() {
               );
             })}
           </section>
+        </StaggerItem>
+
+        <StaggerItem>
+          <DailyRoutines />
         </StaggerItem>
 
         <StaggerItem>

@@ -512,7 +512,8 @@ ${text}` : text });
             </div>
             {record.requiresArrive ? (
               <NavyButton onClick={session.begin} className="mt-6 px-8">
-                I&rsquo;m ready
+                {/* A daily routine opens from its notification: one tap to start the sound. */}
+                {record.pauseType === "routine" ? "Start" : <>I&rsquo;m ready</>}
               </NavyButton>
             ) : null}
             {session.canChooseLength ? (

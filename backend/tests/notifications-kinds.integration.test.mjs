@@ -46,7 +46,7 @@ test("main switch, kinds and planned Moments decide what is sent", { skip }, asy
     assert.equal((await call("POST", "/api/practice/notifications/device", { subscription: sub, timezone: "Asia/Kolkata" })).status, 200);
     let status = await (await call("POST", "/api/practice/push-status", { endpoint: sub.endpoint })).json();
     assert.equal(status.device.enabled, true);
-    assert.deepEqual(status.device.kinds, { gentle: false, practice: true, moments: true, evening: false, pass: true });
+    assert.deepEqual(status.device.kinds, { gentle: false, practice: true, moments: true, evening: false, pass: true, routine: true });
     assert.equal(status.device.calmDays, "daily");
 
     // Daily calm on, 3 a week, at a time inside quiet hours only.
@@ -83,7 +83,7 @@ test("main switch, kinds and planned Moments decide what is sent", { skip }, asy
     assert.equal((await call("PATCH", "/api/practice/push-subscriptions", { endpoint: sub.endpoint, enabled: false })).status, 200);
     status = await (await call("POST", "/api/practice/push-status", { endpoint: sub.endpoint })).json();
     assert.equal(status.device.enabled, false);
-    assert.equal(Object.values(kindsOf({ enabled: false })).length, 5);
+    assert.equal(Object.values(kindsOf({ enabled: false })).length, 6);
   } finally {
     await db.collection("push_subscriptions").deleteMany({ endpoint: sub.endpoint });
     await users.deleteMany({ email: "kinds@example.com" });

@@ -153,6 +153,14 @@ const DURING_MIDDLE = "Feel your feet on the ground. You're here.";
 const GROUND_LINES = ["Notice your breath.", "Let your shoulders soften.", "Take one last slow breath."] as const;
 
 /** Every line a Pause's own words can be, for the spoken guidance (scripts/make-voice-guidance.ts). */
+// Daily routines (26 Dec 2026, lib/routines.ts): each routine's own words,
+// spoken between the shared calm lines.
+export const ROUTINE_GUIDANCE = {
+  morning: ["Think of one small thing you would like from today. Hold it gently.", "Breathe in fresh air. Let your body wake up slowly."],
+  afternoon: ["Let go of the morning. Breathe out slowly, and soften your face."],
+  evening: ["Let today go, one breath at a time. There is nothing more to do tonight.", "Feel your body grow heavy and warm. You can rest now."],
+} as const;
+
 export const PAUSE_LINES: string[] = [
   ...Object.values(THEME_GUIDANCE).flat(),
   ...Object.values(THEME_QUOTES),
@@ -162,6 +170,7 @@ export const PAUSE_LINES: string[] = [
   ...GENERIC_GUIDANCE_LINES,
   DURING_MIDDLE,
   ...GROUND_LINES,
+  ...Object.values(ROUTINE_GUIDANCE).flat(),
 ];
 
 export function buildBigMomentPlaybackCues(mode: BigMomentMode, chakraName: string, frequencyLabel: string): PlaybackCue[] {

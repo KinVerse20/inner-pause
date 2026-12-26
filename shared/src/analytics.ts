@@ -44,6 +44,7 @@ export const ANALYTICS_EVENTS = [
   "notification_permission", // granted / denied / default
   "notifications_enabled", // the main switch turned on in Settings → Notifications
   "daily_calm_on", // said yes to one calm line a day (first check-in ask)
+  "routine_on", // set a daily routine's reminder (kind: morning, afternoon or evening)
   "notification_opened", // a reminder was tapped
   "notification_sent", // server: the push service accepted a reminder (kind)
   "notification_failed", // server: a reminder couldn't be sent (reason: gone / failed)

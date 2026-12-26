@@ -41,7 +41,7 @@ import type { ChakraId } from "@/lib/types";
 // tracks, not final licensed production audio; `audioPath` is the one
 // swappable seam that changes when real content lands, nothing else here
 // needs to.
-export type PauseType = "right-now" | "center-pause" | "big-moment" | "practice";
+export type PauseType = "right-now" | "center-pause" | "big-moment" | "practice" | "routine";
 
 export interface PauseDefinition {
   pauseType: PauseType;
