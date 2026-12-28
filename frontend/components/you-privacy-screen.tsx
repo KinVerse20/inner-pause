@@ -238,14 +238,15 @@ function ConfirmRow({
 }
 
 /**
- * The cookie banner's question, to change later: may Meta (and PostHog)
- * measure our ads. Off stops them from the next page on (a script already
- * loaded on this page can't be unloaded) and the server stops sending.
+ * May Meta (and PostHog) measure our ads. On by default for Meta's Pixel;
+ * off stops it from the next page load on (a script already loaded can't be
+ * unloaded) and the server stops sending.
  */
 function AdsConsentSetting() {
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
-    const read = () => setAllowed(getConsent()?.marketing === true);
+    // On unless switched off: Meta's Pixel runs on every page by default (lib/meta-pixel.ts).
+    const read = () => setAllowed(getConsent()?.marketing !== false);
     read();
     return subscribeConsent(read);
   }, []);
@@ -256,7 +257,7 @@ function AdsConsentSetting() {
         <span className="min-w-0 flex-1">
           <span className="block text-[0.9rem] font-medium">Let Meta measure our Instagram ads</span>
           <span className="block text-[0.76rem]" style={{ color: "var(--ds-text-secondary)" }}>
-            Meta learns when someone signs up or buys the Pass. Never what you do or feel in Inner Pause.
+            Meta counts page views and a few steps: the landing page, the free Calm Pause, sign up and payment. Never what you do or feel in Inner Pause.
           </span>
         </span>
         <ToggleSwitch checked={allowed} onChange={(value) => setConsent(value)} label="Let Meta measure our Instagram ads" />

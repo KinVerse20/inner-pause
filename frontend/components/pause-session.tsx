@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import type { PauseStop } from "@inner-pause/shared";
 
+import { pixelEvent } from "@/lib/meta-pixel";
 import { track } from "@/lib/analytics";
 import { restWhileLocked, silentClipUrl, UNLOCK_EVENTS, unlockSharedAudio } from "@/lib/audio-unlock";
 import { haptic } from "@/lib/haptics";
@@ -573,6 +574,15 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       if (!getAccount()) track("guest_pause_completed");
     }
   }, [phase, record, playedEnough]);
+
+  // Meta's Lead (lib/meta-pixel.ts): signed out, the guest Calm Pause has
+  // started playing. Once per Pause, nothing else about it.
+  const leadRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!record || phase !== "playing" || !playing || getAccount() || leadRef.current === record.id) return;
+    leadRef.current = record.id;
+    pixelEvent("Lead");
+  }, [phase, playing, record]);
 
   // A free Pause is used once it has played 10 seconds (founder, 16 Dec
   // 2026); it can still be finished. The server records it

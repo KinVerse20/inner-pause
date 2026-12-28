@@ -2,6 +2,7 @@ import { AnalyticsAgent } from "@/components/analytics-agent";
 import { ConsentBanner } from "@/components/consent-banner";
 import { IntroGate } from "@/components/intro-tour";
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import { PauseSessionProvider } from "@/components/pause-session";
 import { PwaRegistration } from "@/components/pwa-registration";
@@ -12,6 +13,7 @@ import { EntryGate } from "@/components/entry-gate";
 import { JournalSyncAgent } from "@/components/journal-sync-agent";
 import { ThemeApplier } from "@/components/theme-applier";
 import { brandIcons } from "@/lib/brand-assets";
+import { META_PIXEL_BASE_CODE } from "@/lib/meta-pixel";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -92,6 +94,10 @@ export default function RootLayout({
           <ConsentBanner />
           <IntroGate />
         </PauseSessionProvider>
+        {/* Meta Pixel base code: always placed in <head> by beforeInteractive (lib/meta-pixel.ts). */}
+        <Script id="meta-pixel" strategy="beforeInteractive">
+          {META_PIXEL_BASE_CODE}
+        </Script>
       </body>
     </html>
   );

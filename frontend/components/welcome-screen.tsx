@@ -145,7 +145,7 @@ function faqFor(offer: Offer) {
   { q: "Can I use it as a journal?", a: "Yes. Write or speak whatever is on your mind, any time, in English or Hindi. You can just let it out and close the app, or get a Pause made for what you said. Your journal is private to you: nobody else reads it." },
   { q: "Do I need experience with meditation?", a: "No. Just press play and listen." },
   { q: "Do I need headphones?", a: "No. Every sound works on the phone speaker. Headphones make it feel closer." },
-  { q: "What do the frequencies do?", a: "In old traditions, each of the seven chakras has its own frequency. For example, Root (396 Hz) is for fear and Third Eye (852 Hz) is for thinking too much. Every Pause uses one of them. Science is still studying this, so we do not promise results." },
+  { q: "What do the frequencies do?", a: "In old traditions, each of the seven chakras has its own frequency. For example: 396 Hz linked to the root and feeling steady. 852 Hz linked to the third eye and clarity. Every Pause uses one of them. Science is still studying this, so we do not promise results." },
   { q: "What do I get free?", a: `3 Pauses in all. ${OFFER_LINE} ${passPriceLine(offer)} ${PASS_PROMISE}` },
   { q: "Do I need to download an app?", a: "No. Inner Pause works in your phone's browser, straight from this page, with nothing to download from an app store. If you like it, add it to your home screen and it opens like any other app: the steps for iPhone and Android are just above." },
   { q: "How does paying work?", a: `After your free Pauses, the Inner Pause Pass opens everything for a year, paid once by UPI, card or netbanking. It does not renew on its own, so there is nothing to cancel. Not for you? Full refund within ${REFUND_DAYS} days.` },
@@ -295,9 +295,11 @@ export function WelcomeScreen() {
       <BottomBar href={startHref} hidden={atEnd || heroCtaSeen} />
 
       <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 text-[0.82rem]" style={{ color: "var(--ds-text-muted)" }}>
-        <Link href="/terms" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Terms</Link>
         <Link href="/privacy-policy" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Privacy</Link>
+        <Link href="/terms" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Terms</Link>
         <Link href="/refund-policy" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Refunds</Link>
+        <Link href="/contact" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Contact</Link>
+        <Link href="/data-deletion" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Data deletion</Link>
       </footer>
     </div>
   );

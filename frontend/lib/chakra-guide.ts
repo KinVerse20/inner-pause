@@ -40,7 +40,7 @@ export const CHAKRA_GUIDE: ChakraGuideEntry[] = [
     frequencyHz: 852,
     about: "The third eye is about seeing things clearly and trusting yourself.",
     off: "You may think the same thing again and again, or find it hard to decide.",
-    pause: "Focus Pauses use 852 Hz to help you think clearly.",
+    pause: "852 Hz linked to the third eye and clarity. Focus Pauses use it.",
   },
   {
     id: "throat",
@@ -90,7 +90,7 @@ export const CHAKRA_GUIDE: ChakraGuideEntry[] = [
     frequencyHz: 396,
     about: "The root is about feeling safe and steady, with your feet on the ground.",
     off: "Life may feel too fast, and you may not feel safe.",
-    pause: "Reset Pauses use 396 Hz, a low, steady tone. The Pause for Overall Wellbeing starts here too.",
+    pause: "396 Hz linked to the root and feeling steady. Reset Pauses use it, and the Pause for Overall Wellbeing starts here too.",
   },
 ];
 
