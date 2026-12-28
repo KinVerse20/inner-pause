@@ -14,6 +14,8 @@ const DOCUMENTS = [
   { href: "/terms", label: "Terms of Service" },
   { href: "/privacy-policy", label: "Privacy Policy" },
   { href: "/refund-policy", label: "Refund and cancellation policy" },
+  { href: "/data-deletion", label: "Data deletion" },
+  { href: "/contact", label: "Contact" },
 ];
 
 // The shared layout for the legal pages (Terms, Privacy Policy, Refund and

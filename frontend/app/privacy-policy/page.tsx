@@ -54,11 +54,13 @@ const sections: LegalSection[] = [
           or anything you write or say.
         </li>
         <li>
-          <strong>Ads measurement, only if you agree</strong>: when you say yes in the cookie banner, the Meta Pixel and PostHog may also
-          run on our public pages, and we tell Meta when someone signs up, starts paying or buys the Pass, so we can see which Instagram
-          ads work. Meta gets the page address of a public page, your browser&apos;s details and a scrambled (hashed) account id, and
-          for a purchase the amount. It never gets anything about your Pauses, feelings, Moments, Practice or reminders. Say no, and none
-          of this runs; you can change your answer any time in You → Data &amp; Privacy.
+          <strong>Ads measurement (Meta Pixel)</strong>: our pages load Meta&apos;s Pixel so we can see which Instagram and Facebook
+          ads work. It tells Meta that a page was viewed, and these steps only: the landing page was seen, the free Calm Pause started
+          and finished, someone signed up, the payment screen opened, and a Pass was bought (with the amount, in rupees). Meta gets the
+          page address, your browser&apos;s details and its own cookie. It never gets your name, email, phone number, how you feel,
+          anything you write or say, or anything about your health. To stop it, turn off &ldquo;Let Meta measure our Instagram
+          ads&rdquo; in You &rarr; Data &amp; Privacy, or block Meta&apos;s cookies in your browser. PostHog, if we use it, runs only
+          if you agree.
         </li>
         <li>
           <strong>Your free Pauses</strong>: every new account gets any 2 Pauses free. So that it&apos;s one per person, we keep a scrambled
@@ -105,7 +107,7 @@ const sections: LegalSection[] = [
             <strong>Our email provider</strong>, to send password reset and trial or Pass reminder emails.
           </li>
           <li>
-            <strong>PostHog and Meta</strong>, only if you agree in the cookie banner, to measure our ads as described above.
+            <strong>Meta</strong>, to measure our ads as described above, and <strong>PostHog</strong>, only if you agree.
           </li>
           <li>
             <strong>Your browser&apos;s push service</strong> (Google, Apple or Mozilla, depending on your browser), to deliver reminders

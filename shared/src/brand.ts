@@ -8,7 +8,7 @@ export const SUPPORT_EMAIL = "yogeshyadavcsk@gmail.com";
 export const OPERATOR_COUNTRY = "India";
 
 /** The date the Terms, Privacy Policy and Refund policy last changed. */
-export const LEGAL_UPDATED = "14 December 2026";
+export const LEGAL_UPDATED = "28 December 2026";
 
 /**
  * The Inner Pause Pass (docs/COMMERCIAL_PLAN.md): one year of every Pause,

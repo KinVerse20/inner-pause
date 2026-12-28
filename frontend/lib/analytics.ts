@@ -1,8 +1,9 @@
 "use client";
 
-import { META_EVENT_MAP, META_PIXEL_PAGES, type AnalyticsEventName, type MetaEventName } from "@inner-pause/shared";
+import type { AnalyticsEventName, MetaEventName } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
+import { pixelEvent, pixelPageView, type PixelEvent } from "@/lib/meta-pixel";
 import { inAppBrowser, installPlatform, isStandalone, readSource } from "@/lib/install-prompt";
 
 // Counting the funnel from an Instagram ad to a paying listener. Three places
@@ -12,12 +13,11 @@ import { inAppBrowser, installPlatform, isStandalone, readSource } from "@/lib/i
 //    sign up, only names from the shared list and short labels, never what
 //    anyone wrote or felt. Events the server sees happen itself (sign up,
 //    login, checkout, purchase, the free Pause) aren't sent from here.
-// 2. Meta's Pixel, only when the admin switched Meta on (Admin →
-//    Advertising), the visitor allowed it (the cookie banner, when consent is
-//    required), on public pages only (never inside the app, where an address
-//    says what someone is doing), and only the few events Meta may have
-//    (shared META_EVENT_MAP). Each carries the same event id the server's
-//    Conversions API uses, so Meta counts it once.
+// 2. Meta's Pixel (lib/meta-pixel.ts, 28 Dec 2026): base code in the page
+//    head with a PageView on every route, plus six events sent by hand
+//    (PIXEL_FOR below, ViewContent on /welcome, Lead in pause-session.tsx).
+//    Each carries the same event id the server's Conversions API would use,
+//    so Meta counts it once.
 // 3. PostHog, when NEXT_PUBLIC_POSTHOG_KEY is set at build time and the
 //    visitor allowed it: no autocapture, no recordings, page paths only.
 //
@@ -31,8 +31,6 @@ type Props = Record<string, string | number | boolean | null | undefined>;
 
 /** Counted by the server where it happens; the app only tells Meta and PostHog. */
 const SERVER_EVENTS = new Set<AnalyticsEvent>(["sign_up", "login", "checkout_opened", "purchase", "free_pause_started", "free_pause_completed"]);
-
-const META_FOR = Object.fromEntries(Object.entries(META_EVENT_MAP).map(([meta, event]) => [event, meta])) as Partial<Record<AnalyticsEvent, MetaEventName>>;
 
 interface PostHogLike {
   capture: (event: string, props?: Props) => void;
@@ -180,12 +178,9 @@ function allowed() {
   return !config.consentRequired || Boolean(getConsent()?.marketing);
 }
 
-const onMetaPage = () => META_PIXEL_PAGES.some((page) => window.location.pathname === page || window.location.pathname.startsWith(`${page}/`));
-
-/** Starts Meta (on a public page) and PostHog once config and consent allow. Safe to call often. */
+/** Starts PostHog once config and consent allow (Meta's Pixel is in the page head: lib/meta-pixel.ts). Safe to call often. */
 export function startThirdParties() {
   if (!isBrowser() || !config || !allowed()) return;
-  if (config.meta && onMetaPage()) loadMetaPixel(config.meta.pixelId);
   if (POSTHOG_KEY) loadPostHog();
 }
 
@@ -231,20 +226,23 @@ export interface TrackOptions {
   eventId?: string;
 }
 
+/** Our events that Meta's Pixel hears (lib/meta-pixel.ts), and as what. */
+const PIXEL_FOR: Partial<Record<AnalyticsEvent, PixelEvent>> = {
+  guest_pause_completed: "GuestCalmComplete",
+  sign_up: "CompleteRegistration",
+  checkout_opened: "InitiateCheckout",
+  purchase: "Purchase",
+};
+
 export function track(event: AnalyticsEvent, props: Props = {}, options: TrackOptions = {}) {
   if (!isBrowser()) return;
   if (!SERVER_EVENTS.has(event)) sendToServer(event, props);
+  const pixel = PIXEL_FOR[event];
+  if (pixel) pixelEvent(pixel, { value: typeof props.value === "number" ? props.value : undefined, eventId: options.eventId });
   if (!allowed()) return;
   try {
     window.posthog?.capture(event, props);
   } catch {}
-  const meta = META_FOR[event];
-  if (meta && window.fbq && config?.meta?.events.includes(meta) && onMetaPage()) {
-    try {
-      const money = typeof props.value === "number" ? { value: props.value, currency: "INR" } : {};
-      window.fbq("track", meta, money, options.eventId ? { eventID: options.eventId } : undefined);
-    } catch {}
-  }
 }
 
 const LANDING_PAGES = ["/welcome", "/install"];
@@ -253,16 +251,13 @@ const LANDING_PAGES = ["/welcome", "/install"];
 export function trackPageView(path: string) {
   if (!isBrowser()) return;
   if (LANDING_PAGES.includes(path)) sendToServer("landing_view", { from: path.slice(1) });
+  pixelPageView();
+  if (path === "/welcome") pixelEvent("ViewContent");
   startThirdParties();
   if (!allowed()) return;
   try {
     window.posthog?.capture("$pageview", { $current_url: window.location.origin + path });
   } catch {}
-  if (window.fbq && onMetaPage() && config?.meta?.events.includes("PageView")) {
-    try {
-      window.fbq("track", "PageView");
-    } catch {}
-  }
 }
 
 /** Joins this browser's PostHog visits to the account (its id only). */
@@ -286,30 +281,6 @@ export function arrivalPayload() {
 }
 
 // ---------------------------------------------------------------- loaders
-
-// Meta's loader, trimmed: automatic event collection off (autoConfig), and
-// no automatic page views on in-app navigation (disablePushState), so Meta
-// only ever hears what's sent on purpose.
-function loadMetaPixel(pixelId: string) {
-  if (window.fbq) return;
-  const fbq: Fbq = function (...args: unknown[]) {
-    if (fbq.callMethod) fbq.callMethod(...args);
-    else fbq.queue!.push(args);
-  };
-  fbq.push = fbq;
-  fbq.loaded = true;
-  fbq.version = "2.0";
-  fbq.queue = [];
-  fbq.disablePushState = true;
-  window.fbq = fbq;
-  window._fbq = fbq;
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = "https://connect.facebook.net/en_US/fbevents.js";
-  document.head.appendChild(script);
-  fbq("set", "autoConfig", false, pixelId);
-  fbq("init", pixelId);
-}
 
 function loadPostHog() {
   if (window.posthog) return;
