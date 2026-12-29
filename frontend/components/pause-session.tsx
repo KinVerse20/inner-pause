@@ -623,11 +623,10 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!record || !pastCount || phase !== "playing" || countedRef.current === record.id) return;
     // Signed out: the guest Pause is used on this device (lib/guest-pause.ts),
-    // only once its sound has really played (a sound that never loaded
-    // leaves it free to try again).
+    // only once its sound has really been heard (the same check as Meta's
+    // Lead above): a sound that never loaded leaves it free to try again.
     if (!getAccount()) {
-      const audio = audioRef.current;
-      if (soundUrl && audio && audio.currentTime < 3) return;
+      if (leadRef.current !== record.id) return;
       countedRef.current = record.id;
       countGuestPause(record.id);
       return;
@@ -637,7 +636,6 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     countedRef.current = record.id;
     void countFreePause(kind, record.id);
     // Each second, signed out: the guest Pause waits for its sound.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pastCount, phase, record, wholeSeconds]);
 
   // Only a Pause without "I'm ready" moves on by itself: the Ground Pause
