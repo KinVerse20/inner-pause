@@ -150,6 +150,13 @@ function withChosenLength(record: PauseRecord): PauseRecord {
   return withPlayFor(record, canPlayLonger() || isShortPlay(chosen) ? chosen : 600);
 }
 
+// Signed out, what the guest Pause's events carry: the landing page's
+// version code (lib/landing-variants.ts), if it came from one. Nothing else.
+function guestProps(record: PauseRecord): { variant?: string } {
+  return record.landingVariant ? { variant: record.landingVariant } : {};
+}
+const guestParams = guestProps;
+
 // Until it's stopped, the lock screen still needs an end: iPhones refuse
 // "no end" (WebKit bug 259642) and then show the looping clip's own time.
 // A long one, so the time played is right and the bar hardly moves.
@@ -565,34 +572,62 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (phase === "playing" && playedEnough && trackedRef.current.started !== record.id) {
       trackedRef.current.started = record.id;
       track("pause_started", props);
-      // Signed out, the guest Calm Pause: no props, never a feeling.
-      if (!getAccount()) track("guest_pause_started");
+      // Signed out, the guest Pause: the landing page's version code only, never a feeling.
+      if (!getAccount()) track("guest_pause_started", guestProps(record));
     }
     if (phase === "checkin" && trackedRef.current.started === record.id && trackedRef.current.completed !== record.id) {
       trackedRef.current.completed = record.id;
       track("pause_completed", props);
-      if (!getAccount()) track("guest_pause_completed");
+      if (!getAccount()) track("guest_pause_completed", guestProps(record));
     }
   }, [phase, record, playedEnough]);
 
+  // Signed out: how far the guest Pause got, at 25, 50 and 75% (ours and
+  // Meta's), once each. The version code and the step, nothing else.
+  const progressRef = useRef<{ id: string | null; sent: number[] }>({ id: null, sent: [] });
+  const total = record ? totalSeconds(record) : 0;
+  const progressStep = total > 0 ? [75, 50, 25].find((step) => elapsed >= (total * step) / 100) ?? 0 : 0;
+  useEffect(() => {
+    if (!record || !progressStep || getAccount()) return;
+    if (progressRef.current.id !== record.id) progressRef.current = { id: record.id, sent: [] };
+    for (const step of [25, 50, 75]) {
+      if (step > progressStep || progressRef.current.sent.includes(step)) continue;
+      progressRef.current.sent.push(step);
+      track("guest_pause_progress", { ...guestProps(record), progress: step });
+    }
+  }, [progressStep, record]);
+
   // Meta's Lead (lib/meta-pixel.ts): signed out, the guest Calm Pause has
   // started playing. Once per Pause, nothing else about it.
+  // Only once the sound is really heard: its file is playing and moving on
+  // (one that never loads sends nothing). Checked each second until then.
   const leadRef = useRef<string | null>(null);
+  const [leadCheck, setLeadCheck] = useState(0);
   useEffect(() => {
     if (!record || phase !== "playing" || !playing || getAccount() || leadRef.current === record.id) return;
+    const audio = audioRef.current;
+    if (soundUrl && (!audio || audio.paused || audio.currentTime < 0.3 || audio.error)) {
+      const timer = window.setTimeout(() => setLeadCheck((n) => n + 1), 500);
+      return () => window.clearTimeout(timer);
+    }
     leadRef.current = record.id;
-    pixelEvent("Lead");
-  }, [phase, playing, record]);
+    pixelEvent("Lead", { params: guestParams(record) });
+  }, [phase, playing, record, soundUrl, leadCheck]);
 
   // A free Pause is used once it has played 10 seconds (founder, 16 Dec
   // 2026); it can still be finished. The server records it
   // (lib/trial.ts).
   const countedRef = useRef<string | null>(null);
   const pastCount = elapsed >= FREE_PAUSE_COUNT_SECONDS;
+  const wholeSeconds = Math.floor(elapsed);
   useEffect(() => {
     if (!record || !pastCount || phase !== "playing" || countedRef.current === record.id) return;
-    // Signed out: the guest Calm Pause is used on this device (lib/guest-pause.ts).
+    // Signed out: the guest Pause is used on this device (lib/guest-pause.ts),
+    // only once its sound has really played (a sound that never loaded
+    // leaves it free to try again).
     if (!getAccount()) {
+      const audio = audioRef.current;
+      if (soundUrl && audio && audio.currentTime < 3) return;
       countedRef.current = record.id;
       countGuestPause(record.id);
       return;
@@ -601,7 +636,9 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     if (!kind || !isFreePause(record) || freePauseCounted(record)) return;
     countedRef.current = record.id;
     void countFreePause(kind, record.id);
-  }, [pastCount, phase, record]);
+    // Each second, signed out: the guest Pause waits for its sound.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pastCount, phase, record, wholeSeconds]);
 
   // Only a Pause without "I'm ready" moves on by itself: the Ground Pause
   // after its brief "Get comfortable", Happening now at once.
@@ -642,11 +679,14 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     audio
       .play()
       .then(() => setPlaying(true))
-      .catch(() => {
+      .catch((error: unknown) => {
         if (audio.src !== startedWith) return;
         if (audio.error && playSavedRef.current()) return;
-        setAudioError(true);
         setPlaying(false);
+        // Started without a tap on this page (the landing page's one-tap
+        // guest Pause) and the phone wants one: the play button, no error.
+        if (record.guestStart && !audio.error && error instanceof DOMException && error.name === "NotAllowedError") return;
+        setAudioError(true);
       });
     // Only on entering "playing" for a given record: volume and mute are
     // applied by useTunedSound, not by restarting.
@@ -1060,7 +1100,12 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     const src = audio.src;
     audio
       .play()
-      .then(() => setAudioError(false))
+      .then(() => {
+        setAudioError(false);
+        // The first tap on this page may also be unlocking the spare player,
+        // which hides this one's "playing" event: say so here as well.
+        if (audioRef.current === audio && !audio.paused) setPlaying(true);
+      })
       .catch(() => playFailed(audio, src));
   }, [tunedSound, playFailed, stopSpare]);
 

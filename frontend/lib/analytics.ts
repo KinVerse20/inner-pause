@@ -3,6 +3,7 @@
 import type { AnalyticsEventName, MetaEventName } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
+import { variantFromSearch } from "@/lib/landing-variants";
 import { pixelEvent, pixelPageView, type PixelEvent } from "@/lib/meta-pixel";
 import { inAppBrowser, installPlatform, isStandalone, readSource } from "@/lib/install-prompt";
 
@@ -229,6 +230,7 @@ export interface TrackOptions {
 /** Our events that Meta's Pixel hears (lib/meta-pixel.ts), and as what. */
 const PIXEL_FOR: Partial<Record<AnalyticsEvent, PixelEvent>> = {
   guest_pause_completed: "GuestCalmComplete",
+  guest_pause_progress: "GuestPauseProgress",
   sign_up: "CompleteRegistration",
   checkout_opened: "InitiateCheckout",
   purchase: "Purchase",
@@ -238,7 +240,12 @@ export function track(event: AnalyticsEvent, props: Props = {}, options: TrackOp
   if (!isBrowser()) return;
   if (!SERVER_EVENTS.has(event)) sendToServer(event, props);
   const pixel = PIXEL_FOR[event];
-  if (pixel) pixelEvent(pixel, { value: typeof props.value === "number" ? props.value : undefined, eventId: options.eventId });
+  if (pixel)
+    pixelEvent(pixel, {
+      value: typeof props.value === "number" ? props.value : undefined,
+      eventId: options.eventId,
+      params: { variant: typeof props.variant === "string" ? props.variant : undefined, progress: typeof props.progress === "number" ? props.progress : undefined },
+    });
   if (!allowed()) return;
   try {
     window.posthog?.capture(event, props);
@@ -252,7 +259,7 @@ export function trackPageView(path: string) {
   if (!isBrowser()) return;
   if (LANDING_PAGES.includes(path)) sendToServer("landing_view", { from: path.slice(1) });
   pixelPageView();
-  if (path === "/welcome") pixelEvent("ViewContent");
+  if (path === "/welcome") pixelEvent("ViewContent", { params: { variant: variantFromSearch(window.location.search)?.code } });
   startThirdParties();
   if (!allowed()) return;
   try {

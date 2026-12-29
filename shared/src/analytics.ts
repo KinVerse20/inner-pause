@@ -20,7 +20,8 @@ export const ANALYTICS_EVENTS = [
   "free_pause_started", // the free Pause began
   "free_pause_completed", // the free Pause reached its check in (it's used)
   "guest_pause_started", // signed out: the guest Calm Pause played 10 seconds
-  "guest_pause_completed", // signed out: the guest Calm Pause reached its check in
+  "guest_pause_completed", // signed out: the guest Pause reached its check in (variant)
+  "guest_pause_progress", // signed out: the guest Pause got to 25, 50 or 75% (variant, progress)
   "first_pause_done_viewed", // the screen after the free Pause
   // Using the app (kinds and counts only)
   "pause_started",
@@ -58,7 +59,7 @@ export const isAnalyticsEvent = (value: unknown): value is AnalyticsEventName =>
   typeof value === "string" && (ANALYTICS_EVENTS as readonly string[]).includes(value);
 
 /** The only properties an event may carry: short labels and numbers, never free text. */
-export const ANALYTICS_PROPS = ["from", "method", "kind", "centres", "card", "value", "with_phone", "state", "standalone", "reason"] as const;
+export const ANALYTICS_PROPS = ["from", "method", "kind", "centres", "card", "value", "with_phone", "state", "standalone", "reason", "variant", "progress"] as const;
 
 /**
  * What may go to Meta (Pixel in the browser, Conversions API from the

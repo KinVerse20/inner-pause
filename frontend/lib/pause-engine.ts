@@ -1,3 +1,4 @@
+import type { LandingVariantCode } from "@/lib/landing-variants";
 import {
   CHAKRA_FREQUENCY_HZ,
   CHAKRA_IDS,
@@ -112,6 +113,10 @@ export interface PauseDefinition {
   /** How long it was chosen to play (lib/play-for.ts). Missing: its own length. */
   playFor?: Timing["playFor"];
   openFrom?: Timing["openFrom"];
+  /** Signed out, from the landing page: starts without "I'm ready". */
+  guestStart?: boolean;
+  /** The ad's version of the landing page it came from (lib/landing-variants.ts). */
+  landingVariant?: LandingVariantCode;
 }
 
 // The user's default built-in sound, for a Pause whose card has none.
