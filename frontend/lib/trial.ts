@@ -5,6 +5,7 @@ import { FREE_PAUSE_KINDS, freeKindPlayable, freeSlotFor, type FreePauseKind, ty
 
 import { getAccount, subscribeAccount } from "@/lib/account-store";
 import { guestPauseOpen, subscribeGuestPause } from "@/lib/guest-pause";
+import { variantByCode } from "@/lib/landing-variants";
 import { apiFetch } from "@/lib/api";
 import { getTrial, hasActivePass, setServerPass, subscribeEntitlements, trialOpen, trialStarted } from "@/lib/entitlements";
 
@@ -23,6 +24,7 @@ export interface PauseKindSource {
   id?: string;
   pauseType: string;
   outcomeId?: string;
+  landingVariant?: string;
 }
 
 /** The free slot a Pause would use (any two Pauses, shared/src/brand.ts freeSlotFor), else null. */
@@ -33,7 +35,10 @@ export function freeKindOf(pause: PauseKindSource | null | undefined): FreePause
 
 /** Signed out, the Pause that plays without an account: the Home Calm Pause. */
 export function isGuestPause(pause: PauseKindSource | null | undefined) {
-  return Boolean(pause && pause.pauseType === "right-now" && pause.outcomeId === "calm");
+  if (!pause || pause.pauseType !== "right-now") return false;
+  // Or the Pause an ad's version of the landing page plays (lib/landing-variants.ts).
+  const variant = variantByCode(pause.landingVariant);
+  return pause.outcomeId === "calm" || Boolean(variant && pause.outcomeId === variant.cardId);
 }
 
 /**

@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
 import { getCard } from "@/lib/content-store";
+import { variantByCode } from "@/lib/landing-variants";
 import { rememberSource } from "@/lib/install-prompt";
 import { getAccount } from "@/lib/account-store";
 import { composeCardPause, composeFeelingsPause } from "@/lib/pause-engine";
@@ -43,7 +44,16 @@ export function StartScreen() {
     // back from signing up at a Home Pause (?pause=sleep): that Pause, made fresh.
     const card = getCard(params.get("pause") ?? "");
     if (card) {
-      const record = createPauseRecord(composeCardPause(card));
+      const pause = composeCardPause(card);
+      // Signed out, from the landing page: the guest Pause starts at once,
+      // without "I'm ready" (one tap, Utkarsh 29 Dec 2026); a phone that
+      // won't play sound before a tap on this page shows the play button.
+      // An ad's version of the page (?lv=v_a1) plays its own Pause.
+      const variant = variantByCode(params.get("lv"));
+      const guest = !getAccount() && (card.id === "calm" || variant?.cardId === card.id);
+      const record = createPauseRecord(
+        guest ? { ...pause, requiresArrive: false, arrivalGuidance: [], guestStart: true, ...(variant ? { landingVariant: variant.code } : {}) } : pause,
+      );
       router.replace(`/pause/player?session=${record.id}`);
       return;
     }

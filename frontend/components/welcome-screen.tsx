@@ -18,6 +18,7 @@ import {
   IconMoon,
   IconPencil,
   IconPauseGlyph,
+  IconPlayGlyph,
   IconReset,
   IconShield,
   IconSpark,
@@ -28,6 +29,7 @@ import { NavGuideIcon } from "@/components/nav-icons";
 import { Reveal } from "@/components/reveal";
 import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
 import { haptic } from "@/lib/haptics";
+import { variantFromSearch, type LandingVariant } from "@/lib/landing-variants";
 import { rememberSource } from "@/lib/install-prompt";
 import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
@@ -207,12 +209,16 @@ export function WelcomeScreen() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const startHref = startLink(search, { pause: "calm" });
+  // The ad's version of the page (lib/landing-variants.ts): its hero, its
+  // button and its own Pause. Any other visit: the Calm Pause.
+  const variant = useMemo(() => variantFromSearch(search), [search]);
+  const startHref = startLink(search, variant ? { pause: variant.cardId, lv: variant.code } : { pause: "calm" });
+  const cta = variant?.cta ?? PRIMARY_CTA;
   const faq = useMemo(() => faqFor(offer), [offer]);
 
   return (
     <div className="min-h-dvh overflow-x-hidden" style={{ background: "var(--ds-bg)", color: "var(--ds-text)", fontFamily: "var(--ds-font-sans)" }}>
-      <Hero href={startHref} ctaRef={heroCtaRef} />
+      <Hero href={startHref} ctaRef={heroCtaRef} variant={variant} cta={cta} offer={offer} />
 
       <main className="mx-auto w-full max-w-[34rem] space-y-24 px-4 pb-24 pt-16 sm:px-6 md:max-w-[60rem]">
         <Reveal>
@@ -267,7 +273,7 @@ export function WelcomeScreen() {
 
         <Reveal>
           <div className="mx-auto max-w-[40rem]">
-            <Pricing startHref={startHref} offer={offer} />
+            <Pricing startHref={startHref} offer={offer} cta={cta} />
           </div>
         </Reveal>
 
@@ -290,9 +296,9 @@ export function WelcomeScreen() {
         </Reveal>
       </main>
 
-      <FinalCall startHref={startHref} offer={offer} sectionRef={endRef} />
+      <FinalCall startHref={startHref} offer={offer} sectionRef={endRef} cta={cta} />
 
-      <BottomBar href={startHref} hidden={atEnd || heroCtaSeen} />
+      <BottomBar href={startHref} hidden={atEnd || heroCtaSeen} cta={cta} />
 
       <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 text-[0.82rem]" style={{ color: "var(--ds-text-muted)" }}>
         <Link href="/privacy-policy" className="ds-tap inline-flex min-h-11 items-center underline underline-offset-4">Privacy</Link>
@@ -345,6 +351,11 @@ function ctaClick(from: string) {
 const PRIMARY_CTA = "Play a free Calm Pause";
 const CTA_NOTE = "5 minutes. No sign up, nothing to download.";
 
+/** Beside the hero's button: the Pause is free, and what the Pass costs if it helps. */
+function reassurance(offer: Offer) {
+  return `Free Pause, no sign up. The full Pass is ${rupees(offer.priceInr)} a year, paid once. No auto-renewal.`;
+}
+
 /** /start with the ad's tags kept, plus what to open. */
 function startLink(search: string, open: Record<string, string>) {
   const params = new URLSearchParams(search);
@@ -353,7 +364,7 @@ function startLink(search: string, open: Record<string, string>) {
 }
 
 // The moment, the action and the one button, next to the app itself.
-function Hero({ href, ctaRef }: { href: string; ctaRef: React.RefObject<HTMLAnchorElement | null> }) {
+function Hero({ href, ctaRef, variant, cta, offer }: { href: string; ctaRef: React.RefObject<HTMLAnchorElement | null>; variant: LandingVariant | null; cta: string; offer: Offer }) {
   return (
     <header
       className="relative overflow-hidden px-4 pt-[calc(2.25rem+env(safe-area-inset-top))] sm:px-6"
@@ -367,10 +378,10 @@ function Hero({ href, ctaRef }: { href: string; ctaRef: React.RefObject<HTMLAnch
             Inner Pause
           </p>
           <h1 className="mt-5 text-[2.2rem] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[2.8rem]">
-            Mind won&rsquo;t slow down? Take a 5&#8209;minute Pause.
+            {variant ? variant.headline : <>Mind won&rsquo;t slow down? Take a 5&#8209;minute Pause.</>}
           </h1>
           <p className="mx-auto mt-4 max-w-[28rem] text-[1.02rem] leading-7 md:mx-0" style={{ color: "var(--ds-on-navy-muted)" }}>
-            Press play and listen. Calming music and a soft voice guide you through five quiet minutes, right here in your browser.
+            {variant ? variant.subcopy : "Press play and listen. Calming music and a soft voice guide you through five quiet minutes, right here in your browser."}
           </p>
           <div className="mt-7 flex flex-col items-center gap-2 md:items-start">
             <Link
@@ -380,11 +391,11 @@ function Hero({ href, ctaRef }: { href: string; ctaRef: React.RefObject<HTMLAnch
               className="ds-tap inline-flex min-h-[3.25rem] w-full max-w-[20rem] items-center justify-center gap-2.5 rounded-full px-6 text-[1rem] font-semibold"
               style={{ background: "#C4B5FD", color: "#1D1B4C" }}
             >
-              <IconPauseGlyph className="h-5 w-5" />
-              {PRIMARY_CTA}
+              <IconPlayGlyph className="h-5 w-5" />
+              {cta}
             </Link>
-            <p className="text-[0.85rem]" style={{ color: "var(--ds-on-navy-muted)" }}>
-              {CTA_NOTE}
+            <p className="max-w-[20rem] text-[0.85rem] leading-5" style={{ color: "var(--ds-on-navy-muted)" }} data-testid="cta-reassurance">
+              {reassurance(offer)}
             </p>
           </div>
           <ul className="mx-auto mt-7 flex max-w-[28rem] flex-wrap justify-center gap-2 md:mx-0 md:justify-start" aria-label="Made for">
@@ -514,7 +525,7 @@ function FeatureRow({ feature, flip }: { feature: Feature; flip: boolean }) {
   );
 }
 
-function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
+function Pricing({ startHref, offer, cta }: { startHref: string; offer: Offer; cta: string }) {
   const onOffer = offer.priceInr < offer.listPriceInr;
   const off = onOffer ? Math.round((1 - offer.priceInr / offer.listPriceInr) * 100) : 0;
   return (
@@ -562,7 +573,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
           className="ds-tap mt-7 flex min-h-[3.25rem] items-center justify-center rounded-full px-4 text-center text-[1rem] font-semibold"
           style={{ background: "#C4B5FD", color: "#1D1B4C" }}
         >
-          {PRIMARY_CTA}
+          {cta}
         </Link>
       </div>
       <ol className="grid gap-3 sm:grid-cols-3">
@@ -586,7 +597,7 @@ function Pricing({ startHref, offer }: { startHref: string; offer: Offer }) {
   );
 }
 
-function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer: Offer; sectionRef: React.RefObject<HTMLElement | null> }) {
+function FinalCall({ startHref, offer, sectionRef, cta }: { startHref: string; offer: Offer; sectionRef: React.RefObject<HTMLElement | null>; cta: string }) {
   return (
     <section ref={sectionRef} className="relative overflow-hidden px-4 py-16 text-center" style={{ background: "radial-gradient(90% 80% at 50% 100%, #3b3590 0%, #1d1b4c 70%)", color: "var(--ds-on-navy)" }}>
       <span className="welcome-orb welcome-orb--b" aria-hidden="true" />
@@ -601,7 +612,7 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
           className="ds-tap mt-7 inline-flex min-h-[3.25rem] items-center justify-center rounded-full px-7 text-[1rem] font-semibold"
           style={{ background: "#C4B5FD", color: "#1D1B4C" }}
         >
-          {PRIMARY_CTA}
+          {cta}
         </Link>
         <p className="mt-6 text-[0.78rem] leading-5" style={{ color: "var(--ds-on-navy-muted)" }}>
           Inner Pause helps with everyday wellbeing. It does not replace a doctor or a therapist.
@@ -614,7 +625,7 @@ function FinalCall({ startHref, offer, sectionRef }: { startHref: string; offer:
 // The way in while reading: a solid bar along the bottom, so it never sits
 // on top of the words (Muse's review, 25 Dec 2026: the floating pill covered
 // text on narrow phones). The footer keeps room for it.
-function BottomBar({ href, hidden }: { href: string; hidden: boolean }) {
+function BottomBar({ href, hidden, cta }: { href: string; hidden: boolean; cta: string }) {
   return (
     <div
       aria-hidden={hidden}
@@ -632,8 +643,8 @@ function BottomBar({ href, hidden }: { href: string; hidden: boolean }) {
           className="ds-tap inline-flex min-h-[3.25rem] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[1rem] font-semibold md:w-auto"
           style={{ background: "var(--ds-accent)", color: "var(--ds-accent-on)" }}
         >
-          <IconPauseGlyph className="h-5 w-5" />
-          {PRIMARY_CTA}
+          <IconPlayGlyph className="h-5 w-5" />
+          {cta}
         </Link>
       </div>
     </div>
