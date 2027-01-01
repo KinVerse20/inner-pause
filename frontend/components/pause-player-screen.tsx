@@ -43,7 +43,7 @@ import { track } from "@/lib/analytics";
 // How long a change of centre is named in the player.
 const MOVING_SECONDS = 3;
 
-type CheckinStage = "question" | "same-options" | "not-better-options" | "acknowledged";
+type CheckinStage = "question" | "same-options" | "not-better-options" | "acknowledged" | "guest-save";
 
 // The player: a view of the running Pause (components/pause-session.tsx).
 // Leaving it, by the chevron or by going back, keeps the Pause playing; the
@@ -287,9 +287,10 @@ ${text}` : text });
     haptic("success");
     saveNote();
     completePauseRecord(record.id, feedback, feeling);
-    // Signed out (the guest Calm Pause): on to sign up, for two more free.
+    // Signed out (the guest Pause): why to sign up, with a quiet way out.
     if (!getAccount()) {
-      finalizeAndLeave(feedback === "better" ? "Good to hear that." : "Thank you for telling us.", "/auth?mode=signup&from=guest&redirectTo=%2F");
+      session.finish();
+      setCheckinStage("guest-save");
       return;
     }
     // The last free Pause of the trial: on to what comes next (install,
@@ -329,7 +330,8 @@ ${text}` : text });
     completePauseRecord(record.id, undefined);
     session.finish();
     if (!getAccount()) {
-      leaveTo("/auth?mode=signup&from=guest&redirectTo=%2F");
+      if (checkinStage === "guest-save") leaveTo("/");
+      else setCheckinStage("guest-save");
       return;
     }
     leaveTo(freePauseId === record.id && freeTrialUsedUp() ? "/first-pause-done" : (record.returnTo ?? "/"));
@@ -779,6 +781,8 @@ ${text}` : text });
               </button>
               {!momentMode ? <DailyCalmAsk /> : null}
             </div>
+          ) : checkinStage === "guest-save" ? (
+            <GuestSave onSignUp={() => leaveTo(GUEST_SIGNUP)} onLater={() => leaveTo("/")} />
           ) : checkinStage === "same-options" ? (
             <div className="ds-settle w-full max-w-[20rem] space-y-4">
               <p className="text-base font-medium" style={{ color: "var(--ds-on-navy)" }}>What would help?</p>
@@ -1097,6 +1101,43 @@ function CheckinButton({ label, onClick, wide = false }: { label: string; onClic
 // The end of the brand story ("You return to yourself", BRAND_IDENTITY.md
 // Harmony Form board): after the session the rings settle into one quiet,
 // glowing center. Peak-end: the last thing felt is calm, not a scoreboard.
+const GUEST_SIGNUP = "/auth?mode=signup&from=guest&redirectTo=%2F";
+
+// Signed out, after the guest Pause (1 Jan 2027): one reason to sign up, one
+// button, and "Maybe later" back to Home. No wall: the Pause was already free.
+function GuestSave({ onSignUp, onLater }: { onSignUp: () => void; onLater: () => void }) {
+  return (
+    <div className="ds-settle grid w-full max-w-[21rem] justify-items-center gap-5" data-testid="guest-save">
+      <CompletionGlow />
+      <div className="space-y-2">
+        <h1 className="ds-h1" style={{ color: "var(--ds-on-navy)" }}>
+          Save your Pause and get 2 more free.
+        </h1>
+        <p className="text-[0.95rem] leading-6" style={{ color: "var(--ds-on-navy-muted)" }}>
+          Sign up to keep this Pause in your history and play any 2 more Pauses free. No card needed.
+        </p>
+      </div>
+      <NavyButton
+        onClick={() => {
+          haptic("tap");
+          onSignUp();
+        }}
+        className="w-full"
+      >
+        Sign up free
+      </NavyButton>
+      <button
+        type="button"
+        onClick={onLater}
+        className="ds-tap inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium"
+        style={{ color: "var(--ds-on-navy-muted)" }}
+      >
+        Maybe later
+      </button>
+    </div>
+  );
+}
+
 function CompletionGlow() {
   return (
     <div className="relative grid h-28 w-28 place-items-center" aria-hidden="true">

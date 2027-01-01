@@ -190,6 +190,15 @@ function clearPersonalData() {
   }
 }
 
+function guestPauseRecords(): unknown[] {
+  try {
+    const records = JSON.parse(window.localStorage.getItem("inner-pause:pause-records") ?? "[]") as Array<{ guestStart?: boolean }>;
+    return Array.isArray(records) ? records.filter((record) => record?.guestStart === true) : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Makes this browser's personal data belong to `userId`. Data written by a
  * different account is cleared first. With no owner recorded yet (data from
@@ -200,7 +209,12 @@ export function claimLocalDataFor(userId: string, options: { newAccount?: boolea
   if (!isBrowser() || !userId) return false;
   const owner = window.localStorage.getItem(DATA_OWNER_KEY);
   const foreign = owner ? owner !== userId : options.newAccount === true;
+  // The guest Pause is kept on a new account (1 Jan 2027: "Save your Pause"):
+  // only its own Pause record, from a device with no account yet. Notes, the
+  // journal and everything else still go.
+  const guestPauses = foreign && !owner ? guestPauseRecords() : [];
   if (foreign) clearPersonalData();
+  if (guestPauses.length) window.localStorage.setItem("inner-pause:pause-records", JSON.stringify(guestPauses));
   if (owner !== userId) window.localStorage.setItem(DATA_OWNER_KEY, userId);
   return foreign;
 }

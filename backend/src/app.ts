@@ -8,6 +8,7 @@ import { authRoutes } from "./routes/auth";
 import { configRoutes } from "./routes/config";
 import { contentRoutes } from "./routes/content";
 import { eventRoutes } from "./routes/events";
+import { funnelRoutes } from "./routes/funnel";
 import { journalRoutes } from "./routes/journal";
 import { bugRoutes } from "./routes/bugs";
 import { inviteRoutes } from "./routes/invites";
@@ -57,6 +58,7 @@ export function createApp() {
   app.route("/api/invites", inviteRoutes);
   app.route("/api/admin", adminRoutes);
   app.route("/api/events", eventRoutes);
+  app.route("/api/funnel", funnelRoutes);
   app.route("/api/config", configRoutes);
 
   return app;

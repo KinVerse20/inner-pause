@@ -24,6 +24,8 @@ import { getDb, usersCollection, type UserDocument } from "../mongo";
 import { endPass, extendPass, passStateOf, razorpayConfigured, refundPayment } from "../pass-store";
 import { emailDeclined, emailRefunded, publicRefund, refundsCollection, rupeesOf } from "../refund-store";
 import { recordServerEvent } from "../events-store";
+import { FUNNEL_ADS_LIVE } from "@inner-pause/shared";
+import { formatFunnelReport, funnelEstimateFromEvents, funnelReport } from "../funnel-store";
 import { checkInviteInput, invitesCollection, publicInvite } from "../invite-store";
 import { DEFAULT_PASS_PRICE, checkPassPrice, passPrice, savePassPrice } from "../pass-price";
 import { adminInsightsRoutes } from "./admin-insights";
@@ -88,6 +90,19 @@ adminRoutes.use("*", async (c, next) => {
 });
 
 adminRoutes.get("/me", (c) => c.json({ admin: true }));
+
+// The ad funnel (funnel-store.ts): each step's sessions since ?since=
+// (default the day the ads went live), split A1 / B1 / generic, with
+// step-to-step conversion; `estimate` is the same from the older events.
+// ?format=text for a plain table. docs/FUNNEL.md.
+adminRoutes.get("/funnel", async (c) => {
+  const sinceRaw = c.req.query("since") ?? FUNNEL_ADS_LIVE;
+  const since = new Date(/^\d{4}-\d{2}-\d{2}$/.test(sinceRaw) ? `${sinceRaw}T00:00:00+05:30` : sinceRaw);
+  if (Number.isNaN(since.getTime())) return c.json({ error: "since must be a date like 2026-12-28." }, 400);
+  const [report, estimate] = await Promise.all([funnelReport(since), funnelEstimateFromEvents(since)]);
+  if (c.req.query("format") === "text") return c.text(`${formatFunnelReport(report)}\n\nEstimate from the older events:\n${formatFunnelReport(estimate)}\n`);
+  return c.json({ report, estimate });
+});
 
 // Admin → Pricing: the Pass's MRP (struck out) and the price charged.
 adminRoutes.get("/pricing", async (c) => c.json({ ...(await passPrice()), defaults: DEFAULT_PASS_PRICE }));

@@ -100,3 +100,14 @@ export {
   type AnalyticsEventName,
   type MetaEventName,
 } from "./analytics";
+export {
+  FUNNEL_ADS_LIVE,
+  FUNNEL_STEPS,
+  FUNNEL_VARIANTS,
+  SERVER_FUNNEL_STEPS,
+  funnelVariantOf,
+  isFunnelSessionId,
+  isFunnelStep,
+  type FunnelStep,
+  type FunnelVariant,
+} from "./funnel";

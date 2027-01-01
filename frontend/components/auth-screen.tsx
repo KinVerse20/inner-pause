@@ -17,6 +17,7 @@ import { setMvpAuthenticatedUser, upsertProfile } from "@/lib/mvp-storage";
 import { track } from "@/lib/analytics";
 import { GUEST_USED_OFFER, SIGNUP_OFFER } from "@/lib/offer";
 import { inAppBrowser } from "@/lib/install-prompt";
+import { funnelStep } from "@/lib/funnel";
 import { appleSignIn, getProviders, renderGoogleButton, signInWithIdToken, type Providers } from "@/lib/social-sign-in";
 
 export function AuthScreen() {
@@ -72,6 +73,7 @@ export function AuthScreen() {
   useEffect(() => {
     if (mode !== "signup" || signupCounted.current) return;
     signupCounted.current = true;
+    funnelStep("signup_view");
     track("sign_up_started", { from: redirectTo === "/start" ? "landing" : redirectTo.split("/")[1] || "home" });
   }, [mode, redirectTo]);
 
