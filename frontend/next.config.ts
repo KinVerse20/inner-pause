@@ -36,8 +36,16 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/explore", destination: "/welcome", permanent: false }];
   },
+  // The soundscapes review page is internal: open to anyone with the link,
+  // not listed by search engines.
+  async headers() {
+    return [{ source: "/soundscapes/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
+  },
   async rewrites() {
     return [
+      // /soundscapes is a page of its own (public/soundscapes), outside the
+      // app's layout: no sign in, no Meta Pixel and no event counts.
+      { source: "/soundscapes", destination: "/soundscapes/index.html" },
       {
         source: "/api/:path*",
         destination: `${apiOrigin}/api/:path*`,
