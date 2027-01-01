@@ -7,7 +7,7 @@ import { PASS_DURATION_DAYS, TRIAL_DAYS } from "@inner-pause/shared";
 import { knownPassPrice } from "@/lib/pass-price";
 
 import { HarmonyFormVisual } from "@/components/harmony-form-visual";
-import { IconCheck } from "@/components/pause-icons";
+import { IconCheck, IconLock, IconShield } from "@/components/pause-icons";
 import { PauseShell } from "@/components/pause-shell";
 import { YouScreenHeader } from "@/components/settings-row";
 import { getAccount, subscribeAccount, type LocalAccount } from "@/lib/account-store";
@@ -16,6 +16,8 @@ import { haptic } from "@/lib/haptics";
 import { PaymentCancelledError, buyPass, getPassOffer, type PassOffer } from "@/lib/pass-client";
 import { formatPassDate, formatTrialEnd, getPassSummary, rupees, trialDaysLine, type PassSummary } from "@/lib/pass-summary";
 import { track } from "@/lib/analytics";
+import { funnelStep } from "@/lib/funnel";
+import { REFUND_DAYS } from "@/lib/offer";
 import { RefundSection } from "@/components/refund-section";
 
 const PASS_INCLUDES = [
@@ -42,6 +44,7 @@ export function YouPassScreen() {
 
   useEffect(() => {
     track("pass_viewed");
+    funnelStep("price_view");
   }, []);
 
   useEffect(() => {
@@ -184,14 +187,15 @@ export function YouPassScreen() {
                 </p>
               </>
             )}
+            <PayTrust price={price} />
             <p className="text-center text-[0.75rem] leading-5" style={{ color: "var(--ds-text-muted)" }}>
-              Pay with UPI, card, netbanking or wallet. You pay once for the year. It does not renew on its own. Not for you? Full refund within 14 days. By buying, you agree to the{" "}
+              By buying, you agree to the{" "}
               <Link href="/terms" className="underline underline-offset-2">
                 Terms of Service
-              </Link>{" "}
-              and{" "}
-              <Link href="/refund-policy" className="underline underline-offset-2">
-                Refund policy
+              </Link>
+              . See how we keep your data in the{" "}
+              <Link href="/privacy" className="underline underline-offset-2">
+                Privacy policy
               </Link>
               .
             </p>
@@ -217,5 +221,35 @@ export function YouPassScreen() {
 
       </div>
     </PauseShell>
+  );
+}
+
+// Beside the Pay button (1 Jan 2027): the price and that it never renews,
+// the refund with its policy, and who takes the payment.
+function PayTrust({ price }: { price: number }) {
+  const row = "flex items-start gap-2.5 text-[0.84rem] leading-5";
+  const icon = "mt-0.5 h-4 w-4 shrink-0";
+  return (
+    <ul className="space-y-2 rounded-[var(--ds-radius-md)] px-4 py-3" style={{ background: "var(--ds-surface)", boxShadow: "var(--ds-elevation-1)" }} data-testid="pay-trust">
+      <li className={row}>
+        <IconCheck className={icon} style={{ color: "var(--ds-success)" }} />
+        <span>
+          <strong className="font-semibold">{rupees(price)}/year.</strong> Pay once, no auto-renewal.
+        </span>
+      </li>
+      <li className={row}>
+        <IconShield className={icon} style={{ color: "var(--ds-success)" }} />
+        <span>
+          Full refund within {REFUND_DAYS} days if it is not for you.{" "}
+          <Link href="/refund-policy" className="underline underline-offset-2">
+            Refund policy
+          </Link>
+        </span>
+      </li>
+      <li className={row}>
+        <IconLock className={icon} style={{ color: "var(--ds-success)" }} />
+        <span>Secure payment by Razorpay: UPI, card, netbanking or wallet.</span>
+      </li>
+    </ul>
   );
 }

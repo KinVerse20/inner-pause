@@ -6,6 +6,7 @@ import { PASS_DURATION_DAYS, PASS_LIST_PRICE_INR, PASS_PRICE_INR, type PassState
 import { apiFetch } from "@/lib/api";
 import { setServerPass } from "@/lib/entitlements";
 import { arrivalPayload, track } from "@/lib/analytics";
+import { funnelSession, funnelStep } from "@/lib/funnel";
 import { knownPassPrice, rememberPassPrice } from "@/lib/pass-price";
 
 // Buying the Inner Pause Pass: the server creates a Razorpay order, Razorpay
@@ -114,6 +115,7 @@ export async function buyPass(): Promise<PassState> {
               orderId: response.razorpay_order_id,
               paymentId: response.razorpay_payment_id,
               signature: response.razorpay_signature,
+              funnel: funnelSession(),
             }),
           });
           if (!verifyResponse.ok) {
@@ -135,6 +137,7 @@ export async function buyPass(): Promise<PassState> {
       },
     });
     checkout.on("payment.failed", (response) => {
+      funnelStep("payment_failed");
       lastFailure = response.error?.description ? `Payment failed: ${response.error.description}` : "Payment failed. No money was taken.";
     });
     track("checkout_opened", { value: order.amount / 100 }, { eventId: `checkout-${order.orderId}` });

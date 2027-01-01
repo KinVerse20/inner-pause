@@ -7,6 +7,7 @@ import { invalidBody, readJsonObject, stringField } from "../http";
 import { deviceIdField } from "../free-pause-guard";
 import { clientIp } from "../client-ip";
 import { cleanContext, recordServerEvent } from "../events-store";
+import { funnelSessionOf, recordFunnelStep } from "../funnel-store";
 import { sendMetaEvent } from "../meta";
 import { passPrice } from "../pass-price";
 import {
@@ -63,6 +64,7 @@ passRoutes.post("/order", async (c) => {
     const body = (await readJsonObject(c)) ?? {};
     const record = verified.record;
     await recordServerEvent("checkout_opened", { ...cleanContext(body.context), userId: record._id }, { value: order.amount / 100 });
+    await recordFunnelStep("checkout_open", funnelSessionOf(body.funnel));
     await sendMetaEvent({
       event: "InitiateCheckout",
       eventId: `checkout-${order.orderId}`,
@@ -134,6 +136,8 @@ passRoutes.post("/verify", async (c) => {
   }
   const pass = await completePassOrder(orderId, paymentId, verified.record._id.toString());
   if (!pass) return c.json({ error: "This payment doesn't belong to your account." }, 404);
+  // The ad funnel: a payment whose signature was checked above. Step and funnel id only.
+  await recordFunnelStep("purchase", funnelSessionOf(body.funnel));
   return c.json({ pass });
 });
 

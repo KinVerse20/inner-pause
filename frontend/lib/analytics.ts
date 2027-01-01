@@ -3,6 +3,7 @@
 import type { AnalyticsEventName, MetaEventName } from "@inner-pause/shared";
 
 import { apiFetch } from "@/lib/api";
+import { funnelSession } from "@/lib/funnel";
 import { variantFromSearch } from "@/lib/landing-variants";
 import { pixelEvent, pixelPageView, type PixelEvent } from "@/lib/meta-pixel";
 import { inAppBrowser, installPlatform, isStandalone, readSource } from "@/lib/install-prompt";
@@ -284,7 +285,7 @@ export function metaBrowserId() {
 
 /** What sign up, sign in and checkout send along (backend arrivalOf). */
 export function arrivalPayload() {
-  return { context: analyticsContext(), marketingConsent: Boolean(getConsent()?.marketing), fbp: metaBrowserId() };
+  return { context: analyticsContext(), marketingConsent: Boolean(getConsent()?.marketing), fbp: metaBrowserId(), funnel: funnelSession() };
 }
 
 // ---------------------------------------------------------------- loaders

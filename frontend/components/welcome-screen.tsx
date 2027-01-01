@@ -31,6 +31,7 @@ import { CHAKRA_GUIDE } from "@/lib/chakra-guide";
 import { haptic } from "@/lib/haptics";
 import { variantFromSearch, type LandingVariant } from "@/lib/landing-variants";
 import { rememberSource } from "@/lib/install-prompt";
+import { funnelStep, rememberFunnelVariant } from "@/lib/funnel";
 import { rupees } from "@/lib/pass-summary";
 import { usePassOffer } from "@/lib/pass-client";
 import { track } from "@/lib/analytics";
@@ -174,6 +175,9 @@ export function WelcomeScreen() {
 
   useEffect(() => {
     rememberSource(window.location.search);
+    // The ad funnel (lib/funnel.ts): this visit's landing version, and one landing view.
+    rememberFunnelVariant(window.location.search);
+    funnelStep("landing_view");
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSearch(window.location.search);
   }, []);

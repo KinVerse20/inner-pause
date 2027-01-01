@@ -32,6 +32,7 @@ import { removeSubscriptionsForUser } from "../push-store";
 import { clearEvents, countRecent, recordEvent } from "../rate-limit";
 import { clientIp } from "../client-ip";
 import { cleanContext, recordServerEvent } from "../events-store";
+import { funnelSessionOf, recordFunnelStep } from "../funnel-store";
 import { sendMetaEvent } from "../meta";
 import { ObjectId } from "mongodb";
 
@@ -103,6 +104,7 @@ function arrivalOf(body: Record<string, unknown>) {
     context: cleanContext({ ...(typeof body.context === "object" && body.context ? body.context : {}) }),
     marketingConsent: body.marketingConsent === true,
     fbp: typeof body.fbp === "string" && /^fb\.\d\.\d+\.\d+$/.test(body.fbp) ? body.fbp : undefined,
+    funnel: funnelSessionOf(body.funnel),
   };
 }
 
@@ -112,6 +114,8 @@ const publicUrl = () => (process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL 
 // CompleteRegistration with the id the browser's Pixel uses too (signup-<id>).
 async function countSignUp(c: Parameters<typeof clientIp>[0], id: string, record: UserDocument, method: string, arrival: ReturnType<typeof arrivalOf>) {
   await recordServerEvent("sign_up", { ...arrival.context, userId: new ObjectId(id) }, { method, with_phone: Boolean(record.phone) });
+  // The ad funnel: the step and the browser's funnel id only, no account.
+  await recordFunnelStep("registration", arrival.funnel);
   await sendMetaEvent({
     event: "CompleteRegistration",
     eventId: `signup-${id}`,

@@ -22,6 +22,7 @@ import { canPlayLonger, countFreePause, freeKindOf, freePauseCounted, isFreePaus
 import { FREE_PAUSE_COUNT_SECONDS, GUEST_PAUSE_SECONDS } from "@inner-pause/shared";
 import { getAccount } from "@/lib/account-store";
 import { countGuestPause } from "@/lib/guest-pause";
+import { funnelStep } from "@/lib/funnel";
 import { brandIcons } from "@/lib/brand-assets";
 
 // The running Pause, for the whole app. It lives in the root layout, so the
@@ -594,8 +595,16 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
       if (step > progressStep || progressRef.current.sent.includes(step)) continue;
       progressRef.current.sent.push(step);
       track("guest_pause_progress", { ...guestProps(record), progress: step });
+      funnelStep(step === 25 ? "progress_25" : step === 50 ? "progress_50" : "progress_75");
     }
   }, [progressStep, record]);
+
+  // The ad funnel (lib/funnel.ts): signed out, the guest Pause played to its
+  // end (not ended early), once.
+  const playedToEnd = phase === "checkin" && total > 0 && elapsed >= total - 5;
+  useEffect(() => {
+    if (record && playedToEnd && !getAccount()) funnelStep("completion");
+  }, [playedToEnd, record]);
 
   // Meta's Lead (lib/meta-pixel.ts): signed out, the guest Calm Pause has
   // started playing. Once per Pause, nothing else about it.
@@ -612,6 +621,8 @@ export function PauseSessionProvider({ children }: { children: ReactNode }) {
     }
     leadRef.current = record.id;
     pixelEvent("Lead", { params: guestParams(record) });
+    // The same moment on our server's funnel: the sound really started.
+    funnelStep("calm_start");
   }, [phase, playing, record, soundUrl, leadCheck]);
 
   // A free Pause is used once it has played 10 seconds (founder, 16 Dec
